@@ -1,22 +1,19 @@
--- Zagle D1 initial schema
--- Data tables used by chat, groups, rooms, channels and communities.
+-- Zagle D1 schema.
 -- Supabase Auth remains the identity provider.
--- User IDs are stored as TEXT because D1 is a separate database.
--- All access must go through the authenticated Cloudflare Worker.
--- Never expose the D1 binding or privileged credentials to the Android app.
+-- All D1 access must go through an authenticated Cloudflare Worker.
+-- Generate IDs in the Worker; never expose D1 bindings to Android.
 
 PRAGMA foreign_keys = ON;
 
--- Conversations and direct messages
 CREATE TABLE IF NOT EXISTS conversations (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL DEFAULT '',
     is_direct INTEGER NOT NULL DEFAULT 1 CHECK (is_direct IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS conversation_members (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
@@ -26,7 +23,7 @@ CREATE TABLE IF NOT EXISTS conversation_members (
 );
 
 CREATE TABLE IF NOT EXISTS messages (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     sender_id TEXT NOT NULL,
     body TEXT NOT NULL DEFAULT '',
@@ -35,10 +32,9 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- R2 object metadata. The Worker sets expires_at no later than
--- 30 days after creation and removes expired objects from R2.
+-- R2 object metadata. The Worker must enforce a maximum 30-day lifetime.
 CREATE TABLE IF NOT EXISTS media_objects (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     owner_id TEXT NOT NULL,
     object_key TEXT NOT NULL UNIQUE,
     mime_type TEXT,
@@ -48,19 +44,20 @@ CREATE TABLE IF NOT EXISTS media_objects (
     deleted_at TEXT
 );
 
+-- Keep the fields currently requested by SupabaseChatRepository.
 CREATE TABLE IF NOT EXISTS attachments (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    media_object_id TEXT NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     mime_type TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (message_id, media_object_id)
+    storage_path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+    media_object_id TEXT REFERENCES media_objects(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- Groups
 CREATE TABLE IF NOT EXISTS groups (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
     avatar_url TEXT,
@@ -70,7 +67,7 @@ CREATE TABLE IF NOT EXISTS groups (
 );
 
 CREATE TABLE IF NOT EXISTS group_members (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
@@ -79,9 +76,8 @@ CREATE TABLE IF NOT EXISTS group_members (
     UNIQUE (group_id, user_id)
 );
 
--- Rooms and room messages
 CREATE TABLE IF NOT EXISTS rooms (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
     owner_id TEXT NOT NULL,
@@ -90,7 +86,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 );
 
 CREATE TABLE IF NOT EXISTS room_members (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
@@ -100,16 +96,15 @@ CREATE TABLE IF NOT EXISTS room_members (
 );
 
 CREATE TABLE IF NOT EXISTS room_messages (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     sender_id TEXT NOT NULL,
     body TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- Channels, memberships, posts and invitations
 CREATE TABLE IF NOT EXISTS channels (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
     owner_id TEXT NOT NULL,
@@ -119,7 +114,7 @@ CREATE TABLE IF NOT EXISTS channels (
 );
 
 CREATE TABLE IF NOT EXISTS channel_members (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
@@ -129,7 +124,7 @@ CREATE TABLE IF NOT EXISTS channel_members (
 );
 
 CREATE TABLE IF NOT EXISTS channel_posts (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     author_id TEXT NOT NULL,
     body TEXT NOT NULL,
@@ -137,7 +132,7 @@ CREATE TABLE IF NOT EXISTS channel_posts (
 );
 
 CREATE TABLE IF NOT EXISTS channel_invites (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     token TEXT NOT NULL UNIQUE,
     created_by TEXT NOT NULL,
@@ -146,9 +141,8 @@ CREATE TABLE IF NOT EXISTS channel_invites (
     used_at TEXT
 );
 
--- Communities and their links to groups and channels
 CREATE TABLE IF NOT EXISTS communities (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
     owner_id TEXT NOT NULL,
@@ -156,7 +150,7 @@ CREATE TABLE IF NOT EXISTS communities (
 );
 
 CREATE TABLE IF NOT EXISTS community_members (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
@@ -176,7 +170,6 @@ CREATE TABLE IF NOT EXISTS community_channels (
     PRIMARY KEY (community_id, channel_id)
 );
 
--- Query indexes
 CREATE INDEX IF NOT EXISTS idx_conversation_members_user
     ON conversation_members(user_id, created_at DESC);
 
@@ -191,6 +184,9 @@ CREATE INDEX IF NOT EXISTS idx_media_objects_expiry
 
 CREATE INDEX IF NOT EXISTS idx_media_objects_owner
     ON media_objects(owner_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_attachments_message
+    ON attachments(message_id);
 
 CREATE INDEX IF NOT EXISTS idx_group_members_user
     ON group_members(user_id, joined_at DESC);
@@ -215,4 +211,3 @@ CREATE INDEX IF NOT EXISTS idx_channel_posts_channel_created
 
 CREATE INDEX IF NOT EXISTS idx_community_members_user
     ON community_members(user_id, created_at DESC);
-  
