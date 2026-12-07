@@ -1,5 +1,5 @@
 import { authenticateSupabaseUser } from "./auth.js";
-import { getD1 } from "./d1.js";
+import { checkD1, getD1 } from "./d1.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -76,6 +76,15 @@ export default {
         return json({
           ready: false,
           error: "database_not_configured",
+        }, 503);
+      }
+
+      const ready = await checkD1(db);
+
+      if (!ready) {
+        return json({
+          ready: false,
+          error: "database_unavailable",
         }, 503);
       }
 
