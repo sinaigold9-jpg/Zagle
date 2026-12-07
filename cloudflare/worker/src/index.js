@@ -89,16 +89,23 @@ export default {
         );
       }
 
-      const ready = await checkD1(db);
+      try {
+        const ready = await checkD1(db);
 
-      if (!ready) {
+        if (!ready) {
+          return errorResponse(
+            "database_unavailable",
+            503
+          );
+        }
+
+        return json({ ready: true });
+      } catch {
         return errorResponse(
           "database_unavailable",
           503
         );
       }
-
-      return json({ ready: true });
     }
 
     const messagesMatch = url.pathname.match(
@@ -134,14 +141,20 @@ async function getConversationMessages(
       encodedConversationId
     );
   } catch {
-    return errorResponse("invalid_conversation_id", 400);
+    return errorResponse(
+      "invalid_conversation_id",
+      400
+    );
   }
 
   if (
     !conversationId ||
     conversationId.length > 128
   ) {
-    return errorResponse("invalid_conversation_id", 400);
+    return errorResponse(
+      "invalid_conversation_id",
+      400
+    );
   }
 
   const rawLimit = url.searchParams.get("limit");
@@ -189,7 +202,10 @@ async function getConversationMessages(
     );
 
     if (!membership) {
-      return errorResponse("conversation_not_found", 404);
+      return errorResponse(
+        "conversation_not_found",
+        404
+      );
     }
 
     const messages = await d1All(
@@ -226,4 +242,4 @@ async function getConversationMessages(
     );
   }
         }
-      
+  
