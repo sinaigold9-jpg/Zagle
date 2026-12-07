@@ -8,6 +8,22 @@ export function getD1(env) {
   return db;
 }
 
+export async function checkD1(db) {
+  if (!db || typeof db.prepare !== "function") {
+    return false;
+  }
+
+  try {
+    const result = await db
+      .prepare("SELECT 1 AS ok")
+      .first();
+
+    return result?.ok === 1;
+  } catch {
+    return false;
+  }
+}
+
 export async function d1Run(db, sql, values = []) {
   const statement = db.prepare(sql);
 
