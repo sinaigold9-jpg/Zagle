@@ -3,7 +3,10 @@ import { d1First } from "./d1.js";
 /**
  * Checks whether a user is a member of a conversation.
  * Returns the membership record, including joined_at,
- * or null when access is not permitted.
+ * or null when the user is not a member.
+ *
+ * Database errors are intentionally propagated so callers
+ * can distinguish unavailable storage from denied access.
  */
 export async function getConversationMembership(
   db,
@@ -20,23 +23,19 @@ export async function getConversationMembership(
     return null;
   }
 
-  try {
-    return await d1First(
-      db,
-      `SELECT
-         conversation_id,
-         user_id,
-         role,
-         joined_at
-       FROM conversation_members
-       WHERE conversation_id = ?
-         AND user_id = ?
-       LIMIT 1`,
-      [conversationId, userId]
-    );
-  } catch {
-    return null;
-  }
+  return d1First(
+    db,
+    `SELECT
+       conversation_id,
+       user_id,
+       role,
+       joined_at
+     FROM conversation_members
+     WHERE conversation_id = ?
+       AND user_id = ?
+     LIMIT 1`,
+    [conversationId, userId]
+  );
 }
 
 /**
@@ -109,8 +108,12 @@ export async function isCommunityMember(
 
 /**
  * Shared membership checker.
- * Table and column names are internal constants supplied
- * by the functions above. User values are always bound.
+ *
+ * Table and column names are restricted to internal
+ * constants. User-provided values are always bound.
+ *
+ * Returns false when membership does not exist.
+ * Database errors propagate to the calling API handler.
  */
 async function checkMembership(
   db,
@@ -150,19 +153,15 @@ async function checkMembership(
     return false;
   }
 
-  try {
-    const membership = await d1First(
-      db,
-      `SELECT 1 AS allowed
-       FROM ${table}
-       WHERE ${resourceColumn} = ?
-         AND user_id = ?
-       LIMIT 1`,
-      [resourceId, userId]
-    );
+  const membership = await d1First(
+    db,
+    `SELECT 1 AS allowed
+     FROM ${table}
+     WHERE ${resourceColumn} = ?
+       AND user_id = ?
+     LIMIT 1`,
+    [resourceId, userId]
+  );
 
-    return membership?.allowed === 1;
-  } catch {
-    return false;
-  }
-  }
+  return membership?.allowed === 1;
+}
