@@ -1,18 +1,32 @@
-export async function authenticateSupabaseUser(request, env) {
-  const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\s+(\S+)$/i);
+import { Errors, jsonResponse } from "./errors.js";
+
+export async function authenticateSupabaseUser(
+  request,
+  env
+) {
+  const authorization =
+    request.headers.get("Authorization") || "";
+
+  const match = authorization.match(
+    /^Bearer\s+(\S+)$/i
+  );
 
   if (!match) {
     return {
       ok: false,
-      response: unauthorized("unauthorized"),
+      response: Errors.unauthorized("unauthorized"),
     };
   }
 
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+  if (
+    !env.SUPABASE_URL ||
+    !env.SUPABASE_ANON_KEY
+  ) {
     return {
       ok: false,
-      response: json({ error: "server_not_configured" }, 503),
+      response: Errors.serviceUnavailable(
+        "server_not_configured"
+      ),
     };
   }
 
@@ -23,14 +37,22 @@ export async function authenticateSupabaseUser(request, env) {
   } catch {
     return {
       ok: false,
-      response: json({ error: "server_not_configured" }, 503),
+      response: Errors.serviceUnavailable(
+        "server_not_configured"
+      ),
     };
   }
 
-  if (supabaseUrl.protocol !== "https:") {
+  if (
+    supabaseUrl.protocol !== "https:" ||
+    supabaseUrl.username ||
+    supabaseUrl.password
+  ) {
     return {
       ok: false,
-      response: json({ error: "server_not_configured" }, 503),
+      response: Errors.serviceUnavailable(
+        "server_not_configured"
+      ),
     };
   }
 
@@ -46,29 +68,52 @@ export async function authenticateSupabaseUser(request, env) {
       }
     );
 
-    if (response.status === 401 || response.status === 403) {
+    if (
+      response.status === 401 ||
+      response.status === 403
+    ) {
       return {
         ok: false,
-        response: unauthorized("invalid_session"),
+        response: Errors.unauthorized(
+          "invalid_session"
+        ),
       };
     }
 
     if (!response.ok) {
       return {
         ok: false,
-        response: json(
+        response: jsonResponse(
           { error: "authentication_unavailable" },
           502
         ),
       };
     }
 
-    const user = await response.json();
+    let user;
 
-    if (!user || typeof user.id !== "string" || !user.id) {
+    try {
+      user = await response.json();
+    } catch {
       return {
         ok: false,
-        response: unauthorized("invalid_session"),
+        response: jsonResponse(
+          { error: "authentication_unavailable" },
+          502
+        ),
+      };
+    }
+
+    if (
+      !user ||
+      typeof user.id !== "string" ||
+      user.id.length === 0
+    ) {
+      return {
+        ok: false,
+        response: Errors.unauthorized(
+          "invalid_session"
+        ),
       };
     }
 
@@ -81,25 +126,10 @@ export async function authenticateSupabaseUser(request, env) {
   } catch {
     return {
       ok: false,
-      response: json(
+      response: jsonResponse(
         { error: "authentication_unavailable" },
         502
       ),
     };
   }
-}
-
-function unauthorized(error) {
-  return json({ error }, 401);
-}
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-                     }
+      }
