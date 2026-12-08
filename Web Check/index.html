@@ -5,60 +5,120 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
   <title>تأكيد البريد الإلكتروني | زاجل</title>
+
   <style>
     * { box-sizing: border-box; }
+
     body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      padding: 22px; background: #0b1220; color: #f4f7fb;
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: #0b1220;
+      color: #f4f7fb;
       font-family: system-ui, Tahoma, Arial, sans-serif;
     }
+
     main {
-      width: min(100%, 460px); padding: 30px 24px;
-      border: 1px solid #26354c; border-radius: 24px;
-      background: #121d30; text-align: center;
+      width: min(100%, 460px);
+      padding: 30px 24px;
+      border: 1px solid #26354c;
+      border-radius: 24px;
+      background: #121d30;
+      text-align: center;
     }
+
     .logo {
-      width: 64px; height: 64px; display: grid; place-items: center;
-      margin: 0 auto 18px; border-radius: 20px;
-      background: #203a4b; color: #65d6b3;
-      font-size: 32px; font-weight: 800;
+      width: 64px;
+      height: 64px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 18px;
+      border-radius: 20px;
+      background: #203a4b;
+      color: #65d6b3;
+      font-size: 32px;
+      font-weight: 800;
     }
+
     h1 { font-size: 25px; margin: 0 0 12px; }
-    p { line-height: 1.9; color: #a9b7ca; }
+
+    p {
+      line-height: 1.9;
+      color: #a9b7ca;
+    }
+
     #status {
-      padding: 14px; border: 1px solid #26354c; border-radius: 14px;
-      background: #0b1423; line-height: 1.8; overflow-wrap: anywhere;
+      padding: 14px;
+      border: 1px solid #26354c;
+      border-radius: 14px;
+      background: #0b1423;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
     }
-    #status.ok { border-color: #286d5c; color: #65d6b3; }
-    #status.bad { border-color: #7d3d4a; color: #ff8e8e; }
+
+    #status.ok {
+      border-color: #286d5c;
+      color: #65d6b3;
+    }
+
+    #status.bad {
+      border-color: #7d3d4a;
+      color: #ff8e8e;
+    }
+
     button {
-      display: none; width: 100%; margin-top: 16px; padding: 14px;
-      border: 0; border-radius: 12px; background: #65d6b3;
-      color: #092019; font-size: 16px; font-weight: 800;
+      display: none;
+      width: 100%;
+      margin-top: 16px;
+      padding: 14px;
+      border: 0;
+      border-radius: 12px;
+      background: #65d6b3;
+      color: #092019;
+      font-size: 16px;
+      font-weight: 800;
     }
-    small { display: block; margin-top: 20px; color: #8293aa; line-height: 1.7; }
+
+    small {
+      display: block;
+      margin-top: 20px;
+      color: #8293aa;
+      line-height: 1.7;
+    }
   </style>
 </head>
+
 <body>
 <main>
   <div class="logo">ز</div>
   <h1>تأكيد البريد الإلكتروني</h1>
-  <p>نتحقق من رابط التأكيد لدى خوادم Supabase.</p>
+  <p>صفحة تأكيد حسابك في تطبيق زاجل.</p>
+
   <div id="status" role="status" aria-live="polite">
-    جارٍ فحص رابط التأكيد…
+    جارٍ فحص نتيجة التأكيد…
   </div>
-  <button id="open-app" type="button">العودة إلى تطبيق زاجل</button>
-  <small>إذا انتهت صلاحية الرابط، اطلب رسالة تأكيد جديدة.</small>
+
+  <button id="open-app" type="button">
+    العودة إلى تطبيق زاجل
+  </button>
+
+  <small>
+    إذا انتهت صلاحية الرابط، ارجع إلى التطبيق وسجّل الدخول
+    أو اطلب رسالة تأكيد جديدة.
+  </small>
 </main>
 
 <script>
 (() => {
-  const SUPABASE_URL = "https://qdykibguldqswohqfbos.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_OT4kcR_UL5yVX0_Mh5bAWw_x7_zcJHt";
+  "use strict";
+
   const APP_CALLBACK = "com.zajel.app://auth-callback";
 
   const statusBox = document.getElementById("status");
   const button = document.getElementById("open-app");
+
   let appUrl = "";
 
   function show(message, state) {
@@ -66,91 +126,87 @@
     statusBox.className = state || "";
   }
 
-  button.addEventListener("click", () => {
-    if (appUrl) window.location.href = appUrl;
-  });
+  function readParameters() {
+    const query = new URLSearchParams(
+      window.location.search
+    );
 
-  async function verify() {
-    const params = new URLSearchParams(window.location.search);
-    const tokenHash = params.get("token_hash");
-    const type = params.get("type");
+    const fragment = new URLSearchParams(
+      window.location.hash.replace(/^#/, "")
+    );
 
-    if (!tokenHash) {
-      show(
-        "لم يصل رمز التأكيد. يجب ضبط رابط رسالة Supabase أولاً.",
-        "bad"
-      );
-      return;
-    }
-
-    const allowedTypes = [
-      "signup", "email", "magiclink",
-      "recovery", "invite", "email_change"
-    ];
-
-    if (!allowedTypes.includes(type)) {
-      show("نوع رابط التأكيد غير صالح.", "bad");
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        SUPABASE_URL + "/auth/v1/verify",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "apikey": SUPABASE_ANON_KEY
-          },
-          body: JSON.stringify({
-            token_hash: tokenHash,
-            type: type
-          })
-        }
-      );
-
-      const result = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(
-          result.msg || result.message ||
-          "الرابط غير صالح أو انتهت صلاحيته."
-        );
-      }
-
-      if (!result.access_token || !result.refresh_token) {
-        show(
-          "استجاب Supabase دون إرجاع جلسة دخول. تم فحص الاستجابة، لكن لا يمكن إكمال تسجيل الدخول تلقائياً بهذه الطريقة.",
-          "bad"
-        );
-        return;
-      }
-
-      const session = new URLSearchParams({
-        access_token: result.access_token,
-        refresh_token: result.refresh_token,
-        token_type: result.token_type || "bearer",
-        expires_in: String(result.expires_in || "")
-      });
-
-      appUrl = APP_CALLBACK + "#" + session.toString();
-
-      show(
-        "نجح تأكيد البريد لدى Supabase. اضغط للعودة إلى التطبيق.",
-        "ok"
-      );
-      button.style.display = "block";
-
-    } catch (error) {
-      show(
-        "تعذر تأكيد البريد: " +
-        (error.message || "حدث خطأ غير معروف"),
-        "bad"
-      );
-    }
+    return { query, fragment };
   }
 
-  verify();
+  function initialize() {
+    const { query, fragment } = readParameters();
+
+    const errorCode =
+      query.get("error_code") ||
+      fragment.get("error_code");
+
+    const errorDescription =
+      query.get("error_description") ||
+      fragment.get("error_description");
+
+    if (errorCode || errorDescription) {
+      show(
+        "لم يكتمل تأكيد الحساب: " +
+        (errorDescription || errorCode),
+        "bad"
+      );
+      return;
+    }
+
+    const accessToken = fragment.get("access_token");
+    const refreshToken = fragment.get("refresh_token");
+
+    if (!accessToken || !refreshToken) {
+      show(
+        "لم تصل بيانات جلسة التأكيد. لا يمكن اعتبار الحساب مؤكداً من هذه الصفحة وحدها. تأكد من فتح رابط التأكيد الأصلي الذي وصلك من Supabase.",
+        "bad"
+      );
+      return;
+    }
+
+    const session = new URLSearchParams();
+
+    session.set("access_token", accessToken);
+    session.set("refresh_token", refreshToken);
+    session.set(
+      "token_type",
+      fragment.get("token_type") || "bearer"
+    );
+
+    const expiresIn = fragment.get("expires_in");
+
+    if (expiresIn) {
+      session.set("expires_in", expiresIn);
+    }
+
+    const authType = fragment.get("type");
+
+    if (authType) {
+      session.set("type", authType);
+    }
+
+    appUrl = APP_CALLBACK + "#" + session.toString();
+
+    show(
+      "وصلت نتيجة التأكيد مع بيانات الجلسة. اضغط للعودة إلى التطبيق بعد تجهيز استقبال الجلسة داخله.",
+      "ok"
+    );
+
+    button.style.display = "block";
+  }
+
+  button.addEventListener("click", () => {
+    if (appUrl) {
+      window.location.href = appUrl;
+    }
+  });
+
+  initialize();
 })();
 </script>
 </body>
