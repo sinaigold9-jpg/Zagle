@@ -1,25 +1,10 @@
 import { authenticateSupabaseUser } from "./auth.js";
-import {
-  d1All,
-  getD1,
-} from "./d1.js";
-import {
-  Errors,
-  jsonResponse,
-} from "./errors.js";
-import {
-  parseBoundedInteger,
-} from "./validation.js";
+import { d1All, getD1 } from "./d1.js";
+import { Errors, jsonResponse } from "./errors.js";
+import { parseBoundedInteger } from "./validation.js";
 
-export async function listConversations(
-  request,
-  env,
-  url
-) {
-  const auth = await authenticateSupabaseUser(
-    request,
-    env
-  );
+export async function listConversations(request, env, url) {
+  const auth = await authenticateSupabaseUser(request, env);
 
   if (!auth.ok) {
     return auth.response;
@@ -27,11 +12,7 @@ export async function listConversations(
 
   const parsedLimit = parseBoundedInteger(
     url.searchParams.get("limit"),
-    {
-      defaultValue: 30,
-      min: 1,
-      max: 100,
-    }
+    { defaultValue: 30, min: 1, max: 100 }
   );
 
   if (!parsedLimit.ok) {
@@ -41,9 +22,7 @@ export async function listConversations(
   const db = getD1(env);
 
   if (!db) {
-    return Errors.serviceUnavailable(
-      "database_not_configured"
-    );
+    return Errors.serviceUnavailable("database_not_configured");
   }
 
   try {
@@ -80,17 +59,14 @@ export async function listConversations(
          COALESCE(last_message_at, c.created_at) DESC,
          c.id DESC
        LIMIT ?`,
-      [
-        auth.user.id,
-        parsedLimit.value,
-      ]
+      [auth.user.id, parsedLimit.value]
     );
 
     return jsonResponse({
       conversations,
-      limit: parsedLimit.value,
+      limit: parsedLimit.value
     });
   } catch {
-    return Errors.serviceUnavailable(
-      "database_unavailable"
-    );
+    return Errors.serviceUnavailable("database_unavailable");
+  }
+}
