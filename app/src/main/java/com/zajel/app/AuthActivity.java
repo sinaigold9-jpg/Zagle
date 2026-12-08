@@ -400,5 +400,5 @@ public final class AuthActivity extends Activity {
         view.setPadding(0, 12, 0, 12);
         return view;
     }
-        }
+                    }
             
