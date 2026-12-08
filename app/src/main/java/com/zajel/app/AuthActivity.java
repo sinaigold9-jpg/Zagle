@@ -1,12 +1,22 @@
 package com.zajel.app;
 
+import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AppCompatActivity;
-
+import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.SupabaseConfig;
+import com.zajel.app.data.AuthRepository;
 import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.domain.UserSession;
 
@@ -21,29 +31,47 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class AuthActivity extends AppCompatActivity {
+public final class AuthActivity extends Activity {
 
-    private SecureSessionStore store;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private AppContainer container;
+    private LinearLayout form;
+    private EditText firstName, lastName, identifier, password, confirmation;
+    private TextView status;
+    private boolean registration;
+    private boolean processingCallback;
+
+    private final ExecutorService authExecutor =
+            Executors.newSingleThreadExecutor();
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
 
-        store = new SecureSessionStore(this);
+        container = ((ZajelApplication) getApplication()).container();
 
         if (handleCallback(getIntent())) {
+            if (status == null) {
+                render(false);
+            }
+            status.setText("جارٍ التحقق من جلسة تسجيل الدخول...");
             return;
         }
 
-        showAuthScreen();
+        if (container.auth.current() != null) {
+            openHome();
+        } else {
+            render(false);
+        }
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleCallback(intent);
+
+        if (handleCallback(intent) && status != null) {
+            status.setText("جارٍ التحقق من جلسة تسجيل الدخول...");
+        }
     }
 
     private boolean handleCallback(Intent intent) {
@@ -58,39 +86,44 @@ public class AuthActivity extends AppCompatActivity {
             return false;
         }
 
+        if (processingCallback) {
+            return true;
+        }
+
         String fragment = uri.getFragment();
 
         if (fragment == null || fragment.isEmpty()) {
-            Toast.makeText(
-                    this,
-                    "لم تصل بيانات جلسة تسجيل الدخول. حاول تسجيل الدخول مرة أخرى.",
-                    Toast.LENGTH_LONG
-            ).show();
-            showAuthScreen();
+            showCallbackError("رابط العودة لا يحتوي على بيانات الجلسة.");
             return true;
         }
 
-        Uri fragmentUri = Uri.parse("https://callback.local/?" + fragment);
+        Uri parameters = Uri.parse(
+                "https://callback.invalid/?" + fragment
+        );
 
-        String accessToken = fragmentUri.getQueryParameter("access_token");
-        String refreshToken = fragmentUri.getQueryParameter("refresh_token");
+        String accessToken =
+                parameters.getQueryParameter("access_token");
+
+        String refreshToken =
+                parameters.getQueryParameter("refresh_token");
 
         if (accessToken == null || accessToken.trim().isEmpty()) {
-            Toast.makeText(
-                    this,
-                    "لم يتم العثور على رمز الدخول. حاول مرة أخرى.",
-                    Toast.LENGTH_LONG
-            ).show();
-            showAuthScreen();
+            showCallbackError(
+                    "لم يتم العثور على رمز الدخول. حاول تسجيل الدخول مرة أخرى."
+            );
             return true;
         }
 
+        processingCallback = true;
         verifyAndSaveSession(accessToken, refreshToken);
         return true;
     }
 
-    private void verifyAndSaveSession(String accessToken, String refreshToken) {
-        executor.execute(() -> {
+    private void verifyAndSaveSession(
+            String accessToken,
+            String refreshToken) {
+
+        authExecutor.execute(() -> {
             HttpURLConnection connection = null;
 
             try {
@@ -101,27 +134,36 @@ public class AuthActivity extends AppCompatActivity {
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
-                connection.setReadTimeout(15000);
+                connection.setReadTimeout(20000);
+
                 connection.setRequestProperty(
                         "apikey",
                         SupabaseConfig.key()
                 );
+
                 connection.setRequestProperty(
                         "Authorization",
                         "Bearer " + accessToken
                 );
 
-                int status = connection.getResponseCode();
+                connection.setRequestProperty(
+                        "Accept",
+                        "application/json"
+                );
 
-                InputStream stream = status >= 200 && status < 300
+                int responseCode = connection.getResponseCode();
+
+                InputStream input = responseCode >= 200
+                        && responseCode < 300
                         ? connection.getInputStream()
                         : connection.getErrorStream();
 
-                String responseText = readStream(stream);
+                String responseText = readStream(input);
 
-                if (status < 200 || status >= 300) {
+                if (responseCode < 200 || responseCode >= 300) {
                     throw new Exception(
-                            "تعذر التحقق من جلسة الدخول. رمز الاستجابة: " + status
+                            "فشل التحقق من الجلسة. رمز الاستجابة: "
+                                    + responseCode
                     );
                 }
 
@@ -134,8 +176,13 @@ public class AuthActivity extends AppCompatActivity {
                 );
 
                 if (userId.isEmpty()) {
-                    throw new Exception("لم يتم العثور على بيانات المستخدم.");
+                    throw new Exception(
+                            "لم يتم العثور على هوية المستخدم."
+                    );
                 }
+
+                SecureSessionStore store =
+                        new SecureSessionStore(getApplicationContext());
 
                 store.save(new UserSession(
                         accessToken,
@@ -145,36 +192,22 @@ public class AuthActivity extends AppCompatActivity {
                 ));
 
                 runOnUiThread(() -> {
-                    Toast.makeText(
-                            AuthActivity.this,
-                            "تم التحقق من الحساب بنجاح",
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    Intent mainIntent = new Intent(
-                            AuthActivity.this,
-                            MainActivity.class
-                    );
-
-                    mainIntent.addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK
-                                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    );
-
-                    startActivity(mainIntent);
-                    finish();
+                    processingCallback = false;
+                    openHome();
                 });
 
             } catch (Exception error) {
                 runOnUiThread(() -> {
-                    Toast.makeText(
-                            AuthActivity.this,
-                            "فشل التحقق من تسجيل الدخول: " + error.getMessage(),
-                            Toast.LENGTH_LONG
-                    ).show();
+                    processingCallback = false;
 
-                    showAuthScreen();
+                    showCallbackError(
+                            "تعذر التحقق من الجلسة: "
+                                    + (error.getMessage() == null
+                                    ? "حدث خطأ غير معروف"
+                                    : error.getMessage())
+                    );
                 });
+
             } finally {
                 if (connection != null) {
                     connection.disconnect();
@@ -183,15 +216,18 @@ public class AuthActivity extends AppCompatActivity {
         });
     }
 
-    private String readStream(InputStream stream) throws Exception {
-        if (stream == null) {
+    private String readStream(InputStream input) throws Exception {
+        if (input == null) {
             return "";
         }
 
         StringBuilder result = new StringBuilder();
 
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(stream, StandardCharsets.UTF_8)
+                new InputStreamReader(
+                        input,
+                        StandardCharsets.UTF_8
+                )
         )) {
             String line;
 
@@ -203,19 +239,210 @@ public class AuthActivity extends AppCompatActivity {
         return result.toString();
     }
 
-    private void showAuthScreen() {
-        /*
-         * احتفظ هنا بكود واجهة التسجيل وتسجيل الدخول الأصلي
-         * الموجود في مشروعك.
-         *
-         * لا يمكنني إعادة بناء واجهتك الأصلية بدقة من هذا الجزء
-         * وحده دون الاطلاع على بقية الملف.
-         */
+    private void showCallbackError(String message) {
+        if (form == null || status == null) {
+            render(false);
+        }
+
+        if (status != null) {
+            status.setText(message);
+        }
+    }
+
+    private void render(boolean signup) {
+        registration = signup;
+
+        ScrollView scroll = new ScrollView(this);
+
+        form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setGravity(Gravity.CENTER_HORIZONTAL);
+        form.setPadding(48, 64, 48, 36);
+        form.setBackgroundColor(Color.rgb(247, 249, 252));
+
+        scroll.addView(form);
+        setContentView(scroll);
+
+        TextView brand = text(
+                "ZAJEL",
+                30,
+                Color.rgb(24, 45, 61)
+        );
+        brand.setGravity(Gravity.CENTER);
+        form.addView(brand);
+
+        TextView subtitle = text(
+                signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك",
+                20,
+                Color.rgb(55, 70, 85)
+        );
+        subtitle.setGravity(Gravity.CENTER);
+        form.addView(subtitle);
+
+        if (signup) {
+            firstName = field("الاسم الأول");
+            lastName = field("اسم العائلة");
+            form.addView(firstName);
+            form.addView(lastName);
+        }
+
+        identifier = field("البريد الإلكتروني أو رقم الهاتف");
+        identifier.setInputType(InputType.TYPE_CLASS_TEXT);
+        form.addView(identifier);
+
+        password = field("كلمة المرور");
+        password.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_PASSWORD
+        );
+        form.addView(password);
+
+        if (signup) {
+            confirmation = field("تأكيد كلمة المرور");
+            confirmation.setInputType(
+                    InputType.TYPE_CLASS_TEXT
+                            | InputType.TYPE_TEXT_VARIATION_PASSWORD
+            );
+            form.addView(confirmation);
+        }
+
+        Button submit = button(
+                signup ? "إنشاء الحساب" : "تسجيل الدخول"
+        );
+        form.addView(submit);
+        submit.setOnClickListener(v -> submit());
+
+        Button toggle = button(
+                signup
+                        ? "لديك حساب؟ تسجيل الدخول"
+                        : "مستخدم جديد؟ إنشاء حساب"
+        );
+        form.addView(toggle);
+        toggle.setOnClickListener(v -> render(!registration));
+
+        status = text("", 14, Color.rgb(180, 55, 55));
+        form.addView(status);
+    }
+
+    private void submit() {
+        String value = identifier.getText().toString().trim();
+        String pass = password.getText().toString();
+
+        if (value.isEmpty() || pass.length() < 6) {
+            status.setText(
+                    "أدخل بيانات التسجيل وكلمة مرور من 6 أحرف على الأقل"
+            );
+            return;
+        }
+
+        if (registration) {
+            String first = firstName.getText().toString().trim();
+            String last = lastName.getText().toString().trim();
+
+            if (first.isEmpty() || last.isEmpty()) {
+                status.setText("اكتب الاسم الأول واسم العائلة");
+                return;
+            }
+
+            if (!pass.equals(confirmation.getText().toString())) {
+                status.setText("كلمتا المرور غير متطابقتين");
+                return;
+            }
+
+            status.setText("جارٍ إنشاء الحساب...");
+
+            container.auth.signUpIdentifier(
+                    first,
+                    last,
+                    value,
+                    pass,
+                    resultCallback()
+            );
+
+        } else {
+            status.setText("جارٍ تسجيل الدخول...");
+
+            container.auth.signInIdentifier(
+                    value,
+                    pass,
+                    resultCallback()
+            );
+        }
+    }
+
+    private AuthRepository.Callback<UserSession> resultCallback() {
+        return new AuthRepository.Callback<UserSession>() {
+
+            @Override
+            public void success(UserSession session) {
+                runOnUiThread(() -> {
+                    if (session == null) {
+                        status.setText(
+                                "تم إرسال طلب التسجيل. تحقق من بريدك الإلكتروني."
+                        );
+                    } else {
+                        openHome();
+                    }
+                });
+            }
+
+            @Override
+            public void error(Exception error) {
+                runOnUiThread(() -> status.setText(
+                        "تعذر إتمام العملية: "
+                                + (error.getMessage() == null
+                                ? "تحقق من البيانات"
+                                : error.getMessage())
+                ));
+            }
+        };
+    }
+
+    private void openHome() {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+        startActivity(intent);
+        finish();
+    }
+
+    private EditText field(String hint) {
+        EditText edit = new EditText(this);
+        edit.setHint(hint);
+        edit.setTextSize(16);
+        edit.setSingleLine(true);
+        edit.setPadding(24, 8, 24, 8);
+        edit.setLayoutParams(
+                new LinearLayout.LayoutParams(-1, 64)
+        );
+        return edit;
+    }
+
+    private Button button(String label) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(15);
+        button.setAllCaps(false);
+        button.setLayoutParams(
+                new LinearLayout.LayoutParams(-1, 62)
+        );
+        return button;
+    }
+
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setPadding(0, 12, 0, 12);
+        return view;
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        executor.shutdown();
+        authExecutor.shutdown();
     }
-            }
+                    }
