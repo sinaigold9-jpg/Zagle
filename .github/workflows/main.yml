@@ -29,10 +29,22 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Missing GitHub Actions secrets: SUPABASE_URL or SUPABASE_ANON_KEY"
+            exit 1
+          fi
+
           sed -i 's/compileSdk[[:space:]]*=[[:space:]]*33/compileSdk = 34/g' app/build.gradle
           sed -i 's/compileSdk[[:space:]]*33/compileSdk 34/g' app/build.gradle
-          ./gradlew assembleDebug --stacktrace
+
+          ./gradlew assembleDebug \
+            -PzajelSupabaseUrl="$SUPABASE_URL" \
+            -PzajelSupabaseAnonKey="$SUPABASE_ANON_KEY" \
+            --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -40,3 +52,4 @@ jobs:
           name: Native-Android-APK
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
+          
