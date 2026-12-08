@@ -95,9 +95,12 @@ export async function d1All(
 
   const result = await statement.all();
 
-  if (!result || !Array.isArray(result.results)) {
+  if (
+    !result ||
+    !Array.isArray(result.results)
+  ) {
     throw new Error("invalid_database_result");
   }
 
   return result.results;
-  }
+}
