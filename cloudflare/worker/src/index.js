@@ -4,23 +4,18 @@ import {
   d1All,
   getD1,
 } from "./d1.js";
-import {
-  getConversationMembership,
-} from "./permissions.js";
-import {
-  Errors,
-  jsonResponse,
-} from "./errors.js";
+import { listConversations } from "./conversations.js";
+import { sendConversationMessage } from "./messages.js";
+import { getConversationMembership } from "./permissions.js";
+import { Errors, jsonResponse } from "./errors.js";
 import {
   isValidIdentifier,
   parseBoundedInteger,
 } from "./validation.js";
 
 const CORS_HEADERS = {
-  "Access-Control-Allow-Methods":
-    "GET, POST, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Authorization, Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -41,9 +36,7 @@ function withCors(response) {
 export default {
   async fetch(request, env) {
     try {
-      return withCors(
-        await handleRequest(request, env)
-      );
+      return withCors(await handleRequest(request, env));
     } catch {
       return withCors(Errors.internal());
     }
@@ -74,10 +67,7 @@ async function handleRequest(request, env) {
     url.pathname === "/v1/me" &&
     request.method === "GET"
   ) {
-    const auth = await authenticateSupabaseUser(
-      request,
-      env
-    );
+    const auth = await authenticateSupabaseUser(request, env);
 
     if (!auth.ok) {
       return auth.response;
@@ -93,10 +83,7 @@ async function handleRequest(request, env) {
     url.pathname === "/v1/db/ready" &&
     request.method === "GET"
   ) {
-    const auth = await authenticateSupabaseUser(
-      request,
-      env
-    );
+    const auth = await authenticateSupabaseUser(request, env);
 
     if (!auth.ok) {
       return auth.response;
@@ -127,19 +114,31 @@ async function handleRequest(request, env) {
     }
   }
 
+  if (
+    url.pathname === "/v1/conversations" &&
+    request.method === "GET"
+  ) {
+    return listConversations(request, env, url);
+  }
+
   const messagesMatch = url.pathname.match(
     /^\/v1\/conversations\/([^/]+)\/messages$/
   );
 
-  if (
-    messagesMatch &&
-    request.method === "GET"
-  ) {
+  if (messagesMatch && request.method === "GET") {
     return getConversationMessages(
       request,
       env,
       messagesMatch[1],
       url
+    );
+  }
+
+  if (messagesMatch && request.method === "POST") {
+    return sendConversationMessage(
+      request,
+      env,
+      messagesMatch[1]
     );
   }
 
@@ -155,19 +154,13 @@ async function getConversationMessages(
   let conversationId;
 
   try {
-    conversationId = decodeURIComponent(
-      encodedConversationId
-    );
+    conversationId = decodeURIComponent(encodedConversationId);
   } catch {
-    return Errors.badRequest(
-      "invalid_conversation_id"
-    );
+    return Errors.badRequest("invalid_conversation_id");
   }
 
   if (!isValidIdentifier(conversationId)) {
-    return Errors.badRequest(
-      "invalid_conversation_id"
-    );
+    return Errors.badRequest("invalid_conversation_id");
   }
 
   const parsedLimit = parseBoundedInteger(
@@ -183,12 +176,7 @@ async function getConversationMessages(
     return Errors.badRequest("invalid_limit");
   }
 
-  const limit = parsedLimit.value;
-
-  const auth = await authenticateSupabaseUser(
-    request,
-    env
-  );
+  const auth = await authenticateSupabaseUser(request, env);
 
   if (!auth.ok) {
     return auth.response;
@@ -210,9 +198,7 @@ async function getConversationMessages(
     );
 
     if (!membership) {
-      return Errors.notFound(
-        "conversation_not_found"
-      );
+      return Errors.notFound("conversation_not_found");
     }
 
     const messages = await d1All(
@@ -233,16 +219,18 @@ async function getConversationMessages(
       [
         conversationId,
         membership.joined_at,
-        limit,
+        parsedLimit.value,
       ]
     );
 
     return jsonResponse({
       conversation_id: conversationId,
       messages,
-      limit,
+      limit: parsedLimit.value,
     });
   } catch {
     return Errors.serviceUnavailable(
       "database_unavailable"
     );
+  }
+}
