@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+
+test("GET /health returns healthy status", async () => {
+  const request = new Request("https://api.example.test/health");
+
+  const response = await worker.fetch(request, {});
+
+  assert.equal(response.status, 200);
+  assert.match(
+    response.headers.get("content-type") || "",
+    /application\/json/i,
+  );
+  assert.equal(
+    response.headers.get("access-control-allow-methods"),
+    "GET, POST, PATCH, DELETE, OPTIONS",
+  );
+
+  assert.deepEqual(await response.json(), {
+    service: "zagle-api",
+    status: "ok",
+  });
+});
+
+test("OPTIONS returns CORS preflight headers", async () => {
+  const request = new Request(
+    "https://api.example.test/v1/me",
+    { method: "OPTIONS" },
+  );
+
+  const response = await worker.fetch(request, {});
+
+  assert.equal(response.status, 204);
+  assert.equal(
+    response.headers.get("access-control-allow-methods"),
+    "GET, POST, PATCH, DELETE, OPTIONS",
+  );
+  assert.equal(
+    response.headers.get("access-control-allow-headers"),
+    "Authorization, Content-Type",
+  );
+});
+
+test("unknown route returns a JSON 404", async () => {
+  const request = new Request(
+    "https://api.example.test/not-a-route",
+  );
+
+  const response = await worker.fetch(request, {});
+
+  assert.equal(response.status, 404);
+  assert.match(
+    response.headers.get("content-type") || "",
+    /application\/json/i,
+  );
+
+  assert.deepEqual(await response.json(), {
+    error: "not_found",
+  });
+});
+
+test("unsupported method on health returns 404", async () => {
+  const request = new Request(
+    "https://api.example.test/health",
+    { method: "POST" },
+  );
+
+  const response = await worker.fetch(request, {});
+
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), {
+    error: "not_found",
+  });
+});
