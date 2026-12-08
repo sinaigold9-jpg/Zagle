@@ -1,0 +1,14 @@
+{
+  "name": "zagle-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "node --check src/index.js && node --check src/auth.js && node --check src/conversations.js && node --check src/d1.js && node --check src/errors.js && node --check src/messages.js && node --check src/permissions.js && node --check src/validation.js",
+    "test": "node --test",
+    "verify": "npm run check && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
