@@ -246,6 +246,3 @@ async function getConversationMessages(
     return Errors.serviceUnavailable(
       "database_unavailable"
     );
-  }
-  }
-      
