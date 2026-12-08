@@ -1,15 +1,8 @@
 import { Errors, jsonResponse } from "./errors.js";
 
-export async function authenticateSupabaseUser(
-  request,
-  env
-) {
-  const authorization =
-    request.headers.get("Authorization") || "";
-
-  const match = authorization.match(
-    /^Bearer\s+(\S+)$/i
-  );
+export async function authenticateSupabaseUser(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(\S+)$/i);
 
   if (!match) {
     return {
@@ -18,15 +11,10 @@ export async function authenticateSupabaseUser(
     };
   }
 
-  if (
-    !env.SUPABASE_URL ||
-    !env.SUPABASE_ANON_KEY
-  ) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     return {
       ok: false,
-      response: Errors.serviceUnavailable(
-        "server_not_configured"
-      ),
+      response: Errors.serviceUnavailable("server_not_configured"),
     };
   }
 
@@ -37,9 +25,7 @@ export async function authenticateSupabaseUser(
   } catch {
     return {
       ok: false,
-      response: Errors.serviceUnavailable(
-        "server_not_configured"
-      ),
+      response: Errors.serviceUnavailable("server_not_configured"),
     };
   }
 
@@ -50,9 +36,7 @@ export async function authenticateSupabaseUser(
   ) {
     return {
       ok: false,
-      response: Errors.serviceUnavailable(
-        "server_not_configured"
-      ),
+      response: Errors.serviceUnavailable("server_not_configured"),
     };
   }
 
@@ -65,18 +49,13 @@ export async function authenticateSupabaseUser(
           apikey: env.SUPABASE_ANON_KEY,
           Authorization: `Bearer ${match[1]}`,
         },
-      }
+      },
     );
 
-    if (
-      response.status === 401 ||
-      response.status === 403
-    ) {
+    if (response.status === 401 || response.status === 403) {
       return {
         ok: false,
-        response: Errors.unauthorized(
-          "invalid_session"
-        ),
+        response: Errors.unauthorized("invalid_session"),
       };
     }
 
@@ -85,7 +64,7 @@ export async function authenticateSupabaseUser(
         ok: false,
         response: jsonResponse(
           { error: "authentication_unavailable" },
-          502
+          502,
         ),
       };
     }
@@ -99,7 +78,7 @@ export async function authenticateSupabaseUser(
         ok: false,
         response: jsonResponse(
           { error: "authentication_unavailable" },
-          502
+          502,
         ),
       };
     }
@@ -111,25 +90,21 @@ export async function authenticateSupabaseUser(
     ) {
       return {
         ok: false,
-        response: Errors.unauthorized(
-          "invalid_session"
-        ),
+        response: Errors.unauthorized("invalid_session"),
       };
     }
 
     return {
       ok: true,
-      user: {
-        id: user.id,
-      },
+      user: { id: user.id },
     };
   } catch {
     return {
       ok: false,
       response: jsonResponse(
         { error: "authentication_unavailable" },
-        502
+        502,
       ),
     };
   }
-  
+  }
