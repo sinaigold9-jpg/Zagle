@@ -3,12 +3,13 @@ package com.zajel.app.data;
 import com.zajel.app.core.SupabaseClient;
 import com.zajel.app.domain.UserSession;
 
+import java.net.URLEncoder;
+import java.io.UnsupportedEncodingException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.json.JSONObject;
 
-/** Supabase authentication repository for Zajel. */
 public final class SupabaseAuthRepository implements AuthRepository {
 
     private static final String EMAIL_CONFIRMATION_URL =
@@ -16,6 +17,7 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
     private final SupabaseClient api;
     private final SecureSessionStore store;
+
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor();
 
@@ -52,6 +54,7 @@ public final class SupabaseAuthRepository implements AuthRepository {
             String identifier,
             String password,
             Callback<UserSession> callback) {
+
         executor.execute(() -> {
             try {
                 String field = isEmail(identifier) ? "email" : "phone";
@@ -117,10 +120,10 @@ public final class SupabaseAuthRepository implements AuthRepository {
                         body
                 );
 
-                String token = response.optString(
-                        "access_token", "");
+                String accessToken =
+                        response.optString("access_token", "");
 
-                if (token.isEmpty()) {
+                if (accessToken.isEmpty()) {
                     callback.success(null);
                 } else {
                     callback.success(save(session(response)));
@@ -157,7 +160,8 @@ public final class SupabaseAuthRepository implements AuthRepository {
                 );
 
         return new UserSession(
-                response.optString("access_token"),
+                response.optString("access_token", ""),
+                response.optString("refresh_token", ""),
                 id,
                 email
         );
@@ -169,10 +173,12 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
     private String encodeQueryValue(String value) {
         try {
-            return java.net.URLEncoder.encode(value, "UTF-8");
-        } catch (java.io.UnsupportedEncodingException error) {
+            return URLEncoder.encode(value, "UTF-8");
+        } catch (UnsupportedEncodingException error) {
             throw new IllegalStateException(
-                    "UTF-8 encoding is unavailable", error);
+                    "UTF-8 encoding is unavailable",
+                    error
+            );
         }
     }
-                    }
+            }
