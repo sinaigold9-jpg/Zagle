@@ -2,13 +2,10 @@ package com.zajel.app.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import com.zajel.app.domain.UserSession;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 
@@ -17,132 +14,115 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+
 public final class SecureSessionStore {
 
-    private static final String ALIAS = "zajel_session_key";
-    private static final String PREFS = "zajel_session";
+    private static final String PREFS_NAME = "zajel_secure_session";
+    private static final String KEY_ALIAS = "zajel_session_key";
+
+    private static final String ACCESS_TOKEN = "access_token";
+    private static final String REFRESH_TOKEN = "refresh_token";
+    private static final String USER_ID = "user_id";
+    private static final String EMAIL = "email";
+
     private static final int IV_LENGTH = 12;
     private static final int TAG_LENGTH_BITS = 128;
 
     private final SharedPreferences preferences;
 
     public SecureSessionStore(Context context) {
-        preferences = context.getApplicationContext()
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Context appContext = context.getApplicationContext();
+
+        preferences = appContext.getSharedPreferences(
+                PREFS_NAME,
+                Context.MODE_PRIVATE
+        );
     }
 
     public synchronized void save(UserSession session) {
         if (session == null) {
-            clear();
-            return;
-        }
-
-        if (session.accessToken == null
-                || session.accessToken.trim().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Cannot save a session with an empty access token"
-            );
+            throw new IllegalArgumentException("Session cannot be null");
         }
 
         try {
-            String encryptedAccess = seal(session.accessToken);
-            String encryptedRefresh = session.refreshToken.isEmpty()
-                    ? ""
-                    : seal(session.refreshToken);
+            String encryptedAccessToken = seal(session.accessToken);
+            String encryptedRefreshToken = seal(session.refreshToken);
+            String encryptedUserId = seal(session.userId);
+            String encryptedEmail = seal(session.email);
 
-            SharedPreferences.Editor editor = preferences.edit()
-                    .putString("token", encryptedAccess)
-                    .putString("id", session.userId)
-                    .putString("email", session.email);
+            boolean saved = preferences.edit()
+                    .putString(ACCESS_TOKEN, encryptedAccessToken)
+                    .putString(REFRESH_TOKEN, encryptedRefreshToken)
+                    .putString(USER_ID, encryptedUserId)
+                    .putString(EMAIL, encryptedEmail)
+                    .commit();
 
-            if (encryptedRefresh.isEmpty()) {
-                editor.remove("refresh_token");
-            } else {
-                editor.putString("refresh_token", encryptedRefresh);
-            }
-
-            if (!editor.commit()) {
-                throw new IOException(
-                        "SharedPreferences commit returned false"
+            if (!saved) {
+                throw new IllegalStateException(
+                        "Unable to write the session to storage"
                 );
             }
-
-            // Verify that the saved values are readable.
-            String savedToken = preferences.getString("token", "");
-            if (!encryptedAccess.equals(savedToken)) {
-                throw new IOException(
-                        "Saved session token could not be verified"
-                );
-            }
-
         } catch (Exception error) {
-            String reason = error.getClass().getSimpleName()
-                    + ": " + String.valueOf(error.getMessage());
-
             throw new IllegalStateException(
-                    "Unable to encrypt and save the session: " + reason,
+                    "Unable to encrypt and save the session",
                     error
             );
         }
     }
 
-    public synchronized UserSession read() {
+    public synchronized UserSession load() {
+        String encryptedAccessToken =
+                preferences.getString(ACCESS_TOKEN, null);
+
+        if (encryptedAccessToken == null) {
+            return null;
+        }
+
         try {
-            String token = preferences.getString("token", "");
-
-            if (token.isEmpty()) {
-                return null;
-            }
-
-            String encryptedRefresh =
-                    preferences.getString("refresh_token", "");
-
-            String refreshToken = encryptedRefresh.isEmpty()
-                    ? ""
-                    : open(encryptedRefresh);
-
-            return new UserSession(
-                    open(token),
-                    refreshToken,
-                    preferences.getString("id", ""),
-                    preferences.getString("email", "")
+            String accessToken = unseal(encryptedAccessToken);
+            String refreshToken = unseal(
+                    preferences.getString(REFRESH_TOKEN, null)
+            );
+            String userId = unseal(
+                    preferences.getString(USER_ID, null)
+            );
+            String email = unseal(
+                    preferences.getString(EMAIL, null)
             );
 
+            return new UserSession(
+                    accessToken,
+                    refreshToken,
+                    userId,
+                    email
+            );
         } catch (Exception error) {
             clear();
-            return null;
+            throw new IllegalStateException(
+                    "Unable to decrypt the saved session",
+                    error
+            );
         }
     }
 
     public synchronized void clear() {
         preferences.edit().clear().commit();
-
-        try {
-            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
-            keyStore.load(null);
-
-            if (keyStore.containsAlias(ALIAS)) {
-                keyStore.deleteEntry(ALIAS);
-            }
-        } catch (Exception ignored) {
-            // Keep logout and local cleanup available.
-        }
     }
 
     private String seal(String value) throws Exception {
-        byte[] iv = new byte[IV_LENGTH];
-
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+
+        // دع Android Keystore يولّد IV عشوائيًا جديدًا.
         cipher.init(
                 Cipher.ENCRYPT_MODE,
-                key(),
-                new GCMParameterSpec(TAG_LENGTH_BITS, iv)
+                key()
         );
 
-        // Android Keystore generates a fresh IV for GCM encryption.
-        byte[] actualIv = cipher.getIV();
+        byte[] iv = cipher.getIV();
 
-        if (actualIv == null || actualIv.length != IV_LENGTH) {
+        if (iv == null || iv.length != IV_LENGTH) {
             throw new IllegalStateException(
                     "Android Keystore returned an invalid AES-GCM IV"
             );
@@ -152,73 +132,96 @@ public final class SecureSessionStore {
                 .getBytes(StandardCharsets.UTF_8);
 
         byte[] encrypted = cipher.doFinal(plain);
-        byte[] combined = new byte[actualIv.length + encrypted.length];
+        byte[] combined = new byte[iv.length + encrypted.length];
 
-        System.arraycopy(actualIv, 0, combined, 0, actualIv.length);
         System.arraycopy(
-                encrypted, 0, combined, actualIv.length, encrypted.length
+                iv, 0,
+                combined, 0,
+                iv.length
         );
 
-        return Base64.encodeToString(combined, Base64.NO_WRAP);
+        System.arraycopy(
+                encrypted, 0,
+                combined, iv.length,
+                encrypted.length
+        );
+
+        return Base64.encodeToString(
+                combined,
+                Base64.NO_WRAP
+        );
     }
 
-    private String open(String value) throws Exception {
-        byte[] combined = Base64.decode(value, Base64.NO_WRAP);
+    private String unseal(String encoded) throws Exception {
+        if (encoded == null || encoded.isEmpty()) {
+            return "";
+        }
+
+        byte[] combined = Base64.decode(
+                encoded,
+                Base64.NO_WRAP
+        );
 
         if (combined.length <= IV_LENGTH) {
-            throw new IllegalArgumentException(
-                    "Invalid encrypted session value"
+            throw new IllegalStateException(
+                    "Invalid encrypted session data"
             );
         }
 
         byte[] iv = new byte[IV_LENGTH];
-        System.arraycopy(combined, 0, iv, 0, IV_LENGTH);
+        byte[] encrypted = new byte[combined.length - IV_LENGTH];
+
+        System.arraycopy(
+                combined, 0,
+                iv, 0,
+                IV_LENGTH
+        );
+
+        System.arraycopy(
+                combined, IV_LENGTH,
+                encrypted, 0,
+                encrypted.length
+        );
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+
         cipher.init(
                 Cipher.DECRYPT_MODE,
                 key(),
                 new GCMParameterSpec(TAG_LENGTH_BITS, iv)
         );
 
-        byte[] decrypted = cipher.doFinal(
-                combined, IV_LENGTH, combined.length - IV_LENGTH
-        );
+        byte[] plain = cipher.doFinal(encrypted);
 
-        return new String(decrypted, StandardCharsets.UTF_8);
+        return new String(
+                plain,
+                StandardCharsets.UTF_8
+        );
     }
 
-    private synchronized SecretKey key() throws Exception {
+    private SecretKey key() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
         keyStore.load(null);
 
-        if (keyStore.containsAlias(ALIAS)) {
-            try {
-                KeyStore.Entry entry = keyStore.getEntry(ALIAS, null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            java.security.Key existingKey =
+                    keyStore.getKey(KEY_ALIAS, null);
 
-                if (entry instanceof KeyStore.SecretKeyEntry) {
-                    SecretKey existing =
-                            ((KeyStore.SecretKeyEntry) entry).getSecretKey();
-
-                    if (existing != null) {
-                        return existing;
-                    }
-                }
-            } catch (Exception error) {
-                // Remove an unusable key and attempt to generate a new one.
+            if (existingKey instanceof SecretKey) {
+                return (SecretKey) existingKey;
             }
 
-            keyStore.deleteEntry(ALIAS);
+            keyStore.deleteEntry(KEY_ALIAS);
         }
 
-        KeyGenerator generator = KeyGenerator.getInstance(
+        KeyGenerator keyGenerator = KeyGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_AES,
                 "AndroidKeyStore"
         );
 
-        generator.init(
+        KeyGenParameterSpec specification =
                 new KeyGenParameterSpec.Builder(
-                        ALIAS,
+                        KEY_ALIAS,
                         KeyProperties.PURPOSE_ENCRYPT
                                 | KeyProperties.PURPOSE_DECRYPT
                 )
@@ -227,18 +230,11 @@ public final class SecureSessionStore {
                                 KeyProperties.ENCRYPTION_PADDING_NONE
                         )
                         .setRandomizedEncryptionRequired(true)
-                        .build()
-        );
+                        .setKeySize(256)
+                        .build();
 
-        SecretKey generated = generator.generateKey();
+        keyGenerator.init(specification);
 
-        if (generated == null) {
-            throw new IllegalStateException(
-                    "Android Keystore failed to generate the session key"
-            );
-        }
-
-        return generated;
+        return keyGenerator.generateKey();
     }
-                                          }
-            
+            }
