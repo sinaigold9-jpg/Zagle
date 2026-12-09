@@ -5,8 +5,10 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -52,6 +54,11 @@ public final class AuthActivity extends Activity {
 
     private final ExecutorService authExecutor =
             Executors.newSingleThreadExecutor();
+
+    private int dp(float value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
 
     @Override
     public void onCreate(Bundle state) {
@@ -280,14 +287,20 @@ public final class AuthActivity extends Activity {
         awaitingOtp = false;
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
 
         form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setGravity(Gravity.CENTER_HORIZONTAL);
-        form.setPadding(48, 64, 48, 36);
+        form.setPadding(dp(24), dp(24), dp(24), dp(24));
         form.setBackgroundColor(Color.rgb(247, 249, 252));
 
-        scroll.addView(form);
+        scroll.addView(form, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
         setContentView(scroll);
 
         TextView brand = text(
@@ -297,7 +310,7 @@ public final class AuthActivity extends Activity {
         );
 
         brand.setGravity(Gravity.CENTER);
-        form.addView(brand);
+        addText(brand);
 
         TextView subtitle = text(
                 signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك",
@@ -306,19 +319,19 @@ public final class AuthActivity extends Activity {
         );
 
         subtitle.setGravity(Gravity.CENTER);
-        form.addView(subtitle);
+        addText(subtitle);
 
         if (signup) {
             firstName = field("الاسم الأول");
             lastName = field("اسم العائلة");
 
-            form.addView(firstName);
-            form.addView(lastName);
+            addField(firstName);
+            addField(lastName);
         }
 
         identifier = field("البريد الإلكتروني أو رقم الهاتف");
         identifier.setInputType(InputType.TYPE_CLASS_TEXT);
-        form.addView(identifier);
+        addField(identifier);
 
         password = field("كلمة المرور");
         password.setInputType(
@@ -326,7 +339,7 @@ public final class AuthActivity extends Activity {
                         | InputType.TYPE_TEXT_VARIATION_PASSWORD
         );
 
-        form.addView(password);
+        addField(password);
 
         if (signup) {
             confirmation = field("تأكيد كلمة المرور");
@@ -336,14 +349,14 @@ public final class AuthActivity extends Activity {
                             | InputType.TYPE_TEXT_VARIATION_PASSWORD
             );
 
-            form.addView(confirmation);
+            addField(confirmation);
         }
 
         Button submitButton = button(
                 signup ? "إنشاء الحساب" : "تسجيل الدخول"
         );
 
-        form.addView(submitButton);
+        addButton(submitButton);
         submitButton.setOnClickListener(v -> submit());
 
         Button toggleButton = button(
@@ -352,7 +365,7 @@ public final class AuthActivity extends Activity {
                         : "مستخدم جديد؟ إنشاء حساب"
         );
 
-        form.addView(toggleButton);
+        addButton(toggleButton);
         toggleButton.setOnClickListener(
                 v -> render(!registration)
         );
@@ -363,7 +376,8 @@ public final class AuthActivity extends Activity {
                 Color.rgb(180, 55, 55)
         );
 
-        form.addView(status);
+        status.setGravity(Gravity.CENTER);
+        addText(status);
     }
 
     private void submit() {
@@ -404,7 +418,8 @@ public final class AuthActivity extends Activity {
                 return;
             }
 
-            status.setText("جارٍ إنشاء الحساب...");
+            // لا تعرض رسالة حمراء أثناء إنشاء الحساب.
+            status.setText("");
 
             container.auth.signUpIdentifier(
                     first,
@@ -458,14 +473,20 @@ public final class AuthActivity extends Activity {
         awaitingOtp = true;
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
 
         form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setGravity(Gravity.CENTER_HORIZONTAL);
-        form.setPadding(48, 64, 48, 36);
+        form.setPadding(dp(24), dp(24), dp(24), dp(24));
         form.setBackgroundColor(Color.rgb(247, 249, 252));
 
-        scroll.addView(form);
+        scroll.addView(form, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
         setContentView(scroll);
 
         TextView brand = text(
@@ -475,7 +496,7 @@ public final class AuthActivity extends Activity {
         );
 
         brand.setGravity(Gravity.CENTER);
-        form.addView(brand);
+        addText(brand);
 
         TextView subtitle = text(
                 "تأكيد الحساب",
@@ -484,7 +505,7 @@ public final class AuthActivity extends Activity {
         );
 
         subtitle.setGravity(Gravity.CENTER);
-        form.addView(subtitle);
+        addText(subtitle);
 
         TextView instructions = text(
                 "أدخل رمز التحقق المكوّن من 6 أرقام الذي أُرسل إلى "
@@ -494,23 +515,23 @@ public final class AuthActivity extends Activity {
         );
 
         instructions.setGravity(Gravity.CENTER);
-        form.addView(instructions);
+        addText(instructions);
 
         otpCode = field("رمز التحقق (6 أرقام)");
         otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
 
-        otpCode.setFilters(new android.text.InputFilter[] {
-                new android.text.InputFilter.LengthFilter(6)
+        otpCode.setFilters(new InputFilter[] {
+                new InputFilter.LengthFilter(6)
         });
 
-        form.addView(otpCode);
+        addField(otpCode);
 
         Button verifyButton = button("تأكيد الرمز");
-        form.addView(verifyButton);
+        addButton(verifyButton);
         verifyButton.setOnClickListener(v -> verifyOtp());
 
         Button backButton = button("العودة لتسجيل الدخول");
-        form.addView(backButton);
+        addButton(backButton);
 
         backButton.setOnClickListener(v -> {
             awaitingOtp = false;
@@ -524,7 +545,8 @@ public final class AuthActivity extends Activity {
                 Color.rgb(180, 55, 55)
         );
 
-        form.addView(status);
+        status.setGravity(Gravity.CENTER);
+        addText(status);
     }
 
     private void verifyOtp() {
@@ -600,11 +622,8 @@ public final class AuthActivity extends Activity {
         edit.setHint(hint);
         edit.setTextSize(16);
         edit.setSingleLine(true);
-        edit.setPadding(24, 8, 24, 8);
-
-        edit.setLayoutParams(
-                new LinearLayout.LayoutParams(-1, 64)
-        );
+        edit.setPadding(dp(16), dp(8), dp(16), dp(8));
+        edit.setMinHeight(dp(56));
 
         return edit;
     }
@@ -615,10 +634,10 @@ public final class AuthActivity extends Activity {
         button.setText(label);
         button.setTextSize(15);
         button.setAllCaps(false);
-
-        button.setLayoutParams(
-                new LinearLayout.LayoutParams(-1, 62)
-        );
+        button.setGravity(Gravity.CENTER);
+        button.setSingleLine(false);
+        button.setMinHeight(dp(52));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
 
         return button;
     }
@@ -633,9 +652,42 @@ public final class AuthActivity extends Activity {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setPadding(0, 12, 0, 12);
+        view.setPadding(0, dp(8), 0, dp(8));
 
         return view;
+    }
+
+    private void addText(TextView view) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        params.bottomMargin = dp(8);
+        form.addView(view, params);
+    }
+
+    private void addField(EditText view) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        params.bottomMargin = dp(10);
+        form.addView(view, params);
+    }
+
+    private void addButton(Button view) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        params.bottomMargin = dp(8);
+        form.addView(view, params);
     }
 
     @Override
@@ -643,4 +695,5 @@ public final class AuthActivity extends Activity {
         super.onDestroy();
         authExecutor.shutdown();
     }
-                    }
+            }
+                                
