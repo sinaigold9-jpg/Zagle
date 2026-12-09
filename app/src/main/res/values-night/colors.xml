@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zajel_ink">#F0F4F8</color>
+    <color name="zajel_muted">#AAB8C5</color>
+    <color name="zajel_surface">#17232E</color>
+    <color name="zajel_background">#101820</color>
+    <color name="zajel_card">#1D2B38</color>
+    <color name="zajel_accent">#65B8C5</color>
+    <color name="zajel_accent_text">#10232A</color>
+    <color name="zajel_divider">#344452</color>
+    <color name="zajel_input">#263644</color>
+</resources>
