@@ -6,6 +6,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@color/zajel_surface</item>
         <item name="android:navigationBarColor">@color/zajel_surface</item>
+        <item name="android:windowBackground">@color/zajel_background</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>
