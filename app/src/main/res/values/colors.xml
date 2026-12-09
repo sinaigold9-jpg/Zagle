@@ -2,6 +2,11 @@
 <resources>
     <color name="zajel_ink">#182D3D</color>
     <color name="zajel_muted">#5B6C79</color>
-    <color name="zajel_surface">#F7F9FC</color>
+    <color name="zajel_surface">#FFFFFF</color>
+    <color name="zajel_background">#F4F7FA</color>
+    <color name="zajel_card">#FFFFFF</color>
     <color name="zajel_accent">#276C7A</color>
+    <color name="zajel_accent_text">#FFFFFF</color>
+    <color name="zajel_divider">#E2E8EE</color>
+    <color name="zajel_input">#EEF2F6</color>
 </resources>
