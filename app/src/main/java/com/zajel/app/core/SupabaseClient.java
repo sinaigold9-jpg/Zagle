@@ -12,13 +12,11 @@ import java.net.URL;
 
 import org.json.JSONObject;
 
-/**
- * HTTP client for Supabase.
- * Retries temporary network failures but preserves HTTP error responses.
- */
 public final class SupabaseClient {
 
-    private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_ATTEMPTS = 2;
+    private static final int CONNECT_TIMEOUT_MS = 7000;
+    private static final int READ_TIMEOUT_MS = 10000;
 
     private final Context context;
 
@@ -53,26 +51,20 @@ public final class SupabaseClient {
                 return execute(method, path, bearer, body);
 
             } catch (HttpResponseException error) {
-                // HTTP responses such as 400, 401 and 422
-                // are server responses, not connectivity failures.
+                // Preserve actual Supabase HTTP errors.
                 throw error;
 
             } catch (IOException error) {
                 last = error;
 
                 if (attempt < MAX_ATTEMPTS) {
-                    try {
-                        Thread.sleep(attempt * 1000L);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw interrupted;
-                    }
+                    waitBeforeRetry(attempt);
                 }
             }
         }
 
         throw new IOException(
-                "تعذر الاتصال بالخادم بعد عدة محاولات. تحقق من الإنترنت وحاول مرة أخرى.",
+                "تعذر الاتصال بالخادم بعد محاولتين. تحقق من الإنترنت وحاول مرة أخرى.",
                 last
         );
     }
@@ -91,8 +83,8 @@ public final class SupabaseClient {
 
         try {
             connection.setRequestMethod(method);
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(20000);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
 
             connection.setRequestProperty(
                     "apikey",
@@ -116,17 +108,11 @@ public final class SupabaseClient {
 
                 connection.setRequestProperty(
                         "Content-Type",
-                        "application/json"
-                );
-
-                connection.setRequestProperty(
-                        "Prefer",
-                        "return=representation"
+                        "application/json; charset=UTF-8"
                 );
 
                 try (OutputStream output =
                              connection.getOutputStream()) {
-
                     output.write(
                             body.toString().getBytes("UTF-8")
                     );
@@ -140,9 +126,6 @@ public final class SupabaseClient {
         }
     }
 
-    /**
-     * Upload a file to Supabase Storage.
-     */
     public void upload(
             String path,
             String bearer,
@@ -160,57 +143,53 @@ public final class SupabaseClient {
 
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 
+            HttpURLConnection connection = null;
+
             try {
-                HttpURLConnection connection =
-                        (HttpURLConnection) new URL(
-                                SupabaseConfig.url() + path
-                        ).openConnection();
+                connection = (HttpURLConnection) new URL(
+                        SupabaseConfig.url() + path
+                ).openConnection();
 
-                try {
-                    connection.setRequestMethod("POST");
-                    connection.setDoOutput(true);
-                    connection.setConnectTimeout(15000);
-                    connection.setReadTimeout(20000);
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
 
+                connection.setRequestProperty(
+                        "apikey",
+                        SupabaseConfig.key()
+                );
+
+                if (bearer != null && !bearer.isEmpty()) {
                     connection.setRequestProperty(
-                            "apikey",
-                            SupabaseConfig.key()
+                            "Authorization",
+                            "Bearer " + bearer
                     );
-
-                    if (bearer != null && !bearer.isEmpty()) {
-                        connection.setRequestProperty(
-                                "Authorization",
-                                "Bearer " + bearer
-                        );
-                    }
-
-                    connection.setRequestProperty(
-                            "Content-Type",
-                            mime == null
-                                    ? "application/octet-stream"
-                                    : mime
-                    );
-
-                    try (
-                            InputStream input =
-                                    new java.io.FileInputStream(file);
-                            OutputStream output =
-                                    connection.getOutputStream()
-                    ) {
-                        byte[] buffer = new byte[8192];
-                        int count;
-
-                        while ((count = input.read(buffer)) != -1) {
-                            output.write(buffer, 0, count);
-                        }
-                    }
-
-                    finish(connection);
-                    return;
-
-                } finally {
-                    connection.disconnect();
                 }
+
+                connection.setRequestProperty(
+                        "Content-Type",
+                        mime == null
+                                ? "application/octet-stream"
+                                : mime
+                );
+
+                try (
+                        InputStream input =
+                                new java.io.FileInputStream(file);
+                        OutputStream output =
+                                connection.getOutputStream()
+                ) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                    }
+                }
+
+                finish(connection);
+                return;
 
             } catch (HttpResponseException error) {
                 throw error;
@@ -219,18 +198,18 @@ public final class SupabaseClient {
                 last = error;
 
                 if (attempt < MAX_ATTEMPTS) {
-                    try {
-                        Thread.sleep(attempt * 1000L);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw interrupted;
-                    }
+                    waitBeforeRetry(attempt);
+                }
+
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
                 }
             }
         }
 
         throw new IOException(
-                "تعذر رفع الملف بعد عدة محاولات. تحقق من الإنترنت وحاول مرة أخرى.",
+                "تعذر رفع الملف بعد محاولتين. تحقق من الإنترنت وحاول مرة أخرى.",
                 last
         );
     }
@@ -269,7 +248,6 @@ public final class SupabaseClient {
     }
 
     private String read(InputStream input) throws IOException {
-
         if (input == null) {
             return "";
         }
@@ -291,9 +269,18 @@ public final class SupabaseClient {
         return result.toString();
     }
 
-    /**
-     * Separates HTTP error responses from network failures.
-     */
+    private void waitBeforeRetry(int attempt) throws IOException {
+        try {
+            Thread.sleep(attempt * 500L);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(
+                    "تم إيقاف محاولة الاتصال.",
+                    interrupted
+            );
+        }
+    }
+
     private static final class HttpResponseException
             extends Exception {
 
