@@ -8,6 +8,7 @@ import android.util.Base64;
 
 import com.zajel.app.domain.UserSession;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.SecureRandom;
@@ -18,15 +19,15 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 public final class SecureSessionStore {
+
     private static final String ALIAS = "zajel_session_key";
+    private static final String PREFS = "zajel_session";
 
     private final SharedPreferences preferences;
 
     public SecureSessionStore(Context context) {
-        preferences = context.getSharedPreferences(
-                "zajel_session",
-                Context.MODE_PRIVATE
-        );
+        preferences = context.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     public synchronized void save(UserSession session) {
@@ -36,19 +37,27 @@ public final class SecureSessionStore {
         }
 
         try {
+            String encryptedAccess = seal(session.accessToken);
+            String encryptedRefresh = session.refreshToken.isEmpty()
+                    ? ""
+                    : seal(session.refreshToken);
+
             SharedPreferences.Editor editor = preferences.edit()
-                    .putString("token", seal(session.accessToken))
+                    .putString("token", encryptedAccess)
                     .putString("id", session.userId)
                     .putString("email", session.email);
 
-            if (!session.refreshToken.isEmpty()) {
-                editor.putString(
-                        "refresh_token",
-                        seal(session.refreshToken)
-                );
+            if (encryptedRefresh.isEmpty()) {
+                editor.remove("refresh_token");
+            } else {
+                editor.putString("refresh_token", encryptedRefresh);
             }
 
-            editor.apply();
+            if (!editor.commit()) {
+                throw new IOException(
+                        "Android failed to persist the session preferences"
+                );
+            }
 
         } catch (Exception error) {
             throw new IllegalStateException(
@@ -87,7 +96,18 @@ public final class SecureSessionStore {
     }
 
     public synchronized void clear() {
-        preferences.edit().clear().apply();
+        preferences.edit().clear().commit();
+
+        try {
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+
+            if (keyStore.containsAlias(ALIAS)) {
+                keyStore.deleteEntry(ALIAS);
+            }
+        } catch (Exception ignored) {
+            // Clearing local preferences must remain possible.
+        }
     }
 
     private String seal(String value) throws Exception {
@@ -95,16 +115,15 @@ public final class SecureSessionStore {
         new SecureRandom().nextBytes(iv);
 
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-
         cipher.init(
                 Cipher.ENCRYPT_MODE,
                 key(),
                 new GCMParameterSpec(128, iv)
         );
 
-        byte[] encrypted = cipher.doFinal(
-                value.getBytes(StandardCharsets.UTF_8)
-        );
+        byte[] plain = (value == null ? "" : value)
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = cipher.doFinal(plain);
 
         byte[] combined = new byte[iv.length + encrypted.length];
 
@@ -125,49 +144,70 @@ public final class SecureSessionStore {
             );
         }
 
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] iv = new byte[12];
+        System.arraycopy(combined, 0, iv, 0, iv.length);
 
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(
                 Cipher.DECRYPT_MODE,
                 key(),
-                new GCMParameterSpec(128, combined, 0, 12)
+                new GCMParameterSpec(128, iv)
         );
 
-        return new String(
-                cipher.doFinal(
-                        combined, 12, combined.length - 12
-                ),
-                StandardCharsets.UTF_8
+        byte[] decrypted = cipher.doFinal(
+                combined, 12, combined.length - 12
         );
+
+        return new String(decrypted, StandardCharsets.UTF_8);
     }
 
-    private SecretKey key() throws Exception {
+    private synchronized SecretKey key() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
         keyStore.load(null);
 
-        if (!keyStore.containsAlias(ALIAS)) {
-            KeyGenerator generator = KeyGenerator.getInstance(
-                    KeyProperties.KEY_ALGORITHM_AES,
-                    "AndroidKeyStore"
-            );
+        if (keyStore.containsAlias(ALIAS)) {
+            try {
+                KeyStore.Entry entry = keyStore.getEntry(ALIAS, null);
 
-            generator.init(
-                    new KeyGenParameterSpec.Builder(
-                            ALIAS,
-                            KeyProperties.PURPOSE_ENCRYPT
-                                    | KeyProperties.PURPOSE_DECRYPT
-                    )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(
-                            KeyProperties.ENCRYPTION_PADDING_NONE
-                    )
-                    .build()
-            );
+                if (entry instanceof KeyStore.SecretKeyEntry) {
+                    return ((KeyStore.SecretKeyEntry) entry)
+                            .getSecretKey();
+                }
+            } catch (Exception ignored) {
+                // Attempt to recreate an unusable local key below.
+            }
 
-            generator.generateKey();
+            keyStore.deleteEntry(ALIAS);
         }
 
-        return ((KeyStore.SecretKeyEntry)
-                keyStore.getEntry(ALIAS, null)).getSecretKey();
+        KeyGenerator generator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                "AndroidKeyStore"
+        );
+
+        generator.init(
+                new KeyGenParameterSpec.Builder(
+                        ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT
+                                | KeyProperties.PURPOSE_DECRYPT
+                )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(
+                                KeyProperties.ENCRYPTION_PADDING_NONE
+                        )
+                        .setRandomizedEncryptionRequired(true)
+                        .build()
+        );
+
+        SecretKey generated = generator.generateKey();
+
+        if (generated == null) {
+            throw new IllegalStateException(
+                    "Android Keystore did not generate a session key"
+            );
+        }
+
+        return generated;
     }
-                }
+                         }
+    
