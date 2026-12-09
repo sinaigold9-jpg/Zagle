@@ -3,17 +3,12 @@ package com.zajel.app.data;
 import com.zajel.app.core.SupabaseClient;
 import com.zajel.app.domain.UserSession;
 
-import java.net.URLEncoder;
-import java.io.UnsupportedEncodingException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.json.JSONObject;
 
 public final class SupabaseAuthRepository implements AuthRepository {
-
-    private static final String EMAIL_CONFIRMATION_URL =
-            "https://sinaigold9-jpg.github.io/Zagle/Web%20Check/";
 
     private final SupabaseClient api;
     private final SecureSessionStore store;
@@ -57,7 +52,9 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
         executor.execute(() -> {
             try {
-                String field = isEmail(identifier) ? "email" : "phone";
+                String field = isEmail(identifier)
+                        ? "email"
+                        : "phone";
 
                 JSONObject body = new JSONObject()
                         .put(field, identifier.trim())
@@ -88,13 +85,17 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
         executor.execute(() -> {
             try {
-                String field = isEmail(identifier) ? "email" : "phone";
+                String field = isEmail(identifier)
+                        ? "email"
+                        : "phone";
 
                 String first = firstName == null
-                        ? "" : firstName.trim();
+                        ? ""
+                        : firstName.trim();
 
                 String last = lastName == null
-                        ? "" : lastName.trim();
+                        ? ""
+                        : lastName.trim();
 
                 JSONObject metadata = new JSONObject()
                         .put("first_name", first)
@@ -109,13 +110,9 @@ public final class SupabaseAuthRepository implements AuthRepository {
                         .put("password", password)
                         .put("data", metadata);
 
-                String signupPath =
-                        "/auth/v1/signup?redirect_to="
-                        + encodeQueryValue(EMAIL_CONFIRMATION_URL);
-
                 JSONObject response = api.request(
                         "POST",
-                        signupPath,
+                        "/auth/v1/signup",
                         null,
                         body
                 );
@@ -136,6 +133,50 @@ public final class SupabaseAuthRepository implements AuthRepository {
     }
 
     @Override
+    public void verifySignUpOtp(
+            String identifier,
+            String token,
+            Callback<UserSession> callback) {
+
+        executor.execute(() -> {
+            try {
+                boolean email = isEmail(identifier);
+
+                JSONObject body = new JSONObject()
+                        .put(
+                                email ? "email" : "phone",
+                                identifier.trim()
+                        )
+                        .put("token", token.trim())
+                        .put("type", email ? "signup" : "sms");
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/auth/v1/verify",
+                        null,
+                        body
+                );
+
+                String accessToken =
+                        response.optString("access_token", "");
+
+                if (accessToken.isEmpty()) {
+                    throw new IllegalStateException(
+                            "تم التحقق من الرمز، لكن لم تُرجع الخدمة جلسة دخول. حاول تسجيل الدخول."
+                    );
+                }
+
+                UserSession verifiedSession = session(response);
+
+                callback.success(save(verifiedSession));
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
     public void signOut() {
         store.clear();
     }
@@ -144,6 +185,7 @@ public final class SupabaseAuthRepository implements AuthRepository {
         if (session != null) {
             store.save(session);
         }
+
         return session;
     }
 
@@ -151,10 +193,12 @@ public final class SupabaseAuthRepository implements AuthRepository {
         JSONObject user = response.optJSONObject("user");
 
         String id = user == null
-                ? "" : user.optString("id", "");
+                ? ""
+                : user.optString("id", "");
 
         String email = user == null
-                ? "" : user.optString(
+                ? ""
+                : user.optString(
                         "email",
                         user.optString("phone", "")
                 );
@@ -169,16 +213,5 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
     private boolean isEmail(String value) {
         return value != null && value.contains("@");
-    }
-
-    private String encodeQueryValue(String value) {
-        try {
-            return URLEncoder.encode(value, "UTF-8");
-        } catch (UnsupportedEncodingException error) {
-            throw new IllegalStateException(
-                    "UTF-8 encoding is unavailable",
-                    error
-            );
-        }
     }
             }
