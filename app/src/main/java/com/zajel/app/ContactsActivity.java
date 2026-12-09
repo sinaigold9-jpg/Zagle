@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,15 +31,21 @@ public final class ContactsActivity extends Activity {
     private LinearLayout list;
     private TextView status;
 
-    private final int ink = Color.rgb(24, 45, 61);
-    private final int muted = Color.rgb(100, 115, 128);
-    private final int accent = Color.rgb(39, 108, 122);
-    private final int background = Color.rgb(247, 249, 252);
+    private int ink;
+    private int muted;
+    private int accent;
+    private int accentText;
+    private int background;
+    private int surface;
+    private int card;
+    private int divider;
+    private int input;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
+        loadColors();
         container = ((ZajelApplication) getApplication()).container();
 
         render();
@@ -53,24 +60,36 @@ public final class ContactsActivity extends Activity {
         }
     }
 
+    private void loadColors() {
+        ink = getColor(R.color.zajel_ink);
+        muted = getColor(R.color.zajel_muted);
+        accent = getColor(R.color.zajel_accent);
+        accentText = getColor(R.color.zajel_accent_text);
+        background = getColor(R.color.zajel_background);
+        surface = getColor(R.color.zajel_surface);
+        card = getColor(R.color.zajel_card);
+        divider = getColor(R.color.zajel_divider);
+        input = getColor(R.color.zajel_input);
+    }
+
     private void render() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(background);
 
-        // العنوان
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), dp(14), dp(18), dp(14));
-        header.setBackgroundColor(Color.WHITE);
+        header.setBackgroundColor(surface);
 
         TextView back = new TextView(this);
         back.setText("‹");
         back.setTextSize(34);
         back.setTextColor(ink);
         back.setGravity(Gravity.CENTER);
-        header.addView(back,
+        header.addView(
+                back,
                 new LinearLayout.LayoutParams(dp(42), dp(48)));
         back.setOnClickListener(v -> finish());
 
@@ -81,17 +100,18 @@ public final class ContactsActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setPadding(dp(8), 0, 0, 0);
 
-        header.addView(title,
+        header.addView(
+                title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         root.addView(header);
 
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.rgb(228, 234, 239));
-        root.addView(divider,
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        root.addView(
+                line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // وصف الصفحة
         TextView subtitle = new TextView(this);
         subtitle.setText("الأشخاص الموجودون في دفتر هاتفك");
         subtitle.setTextSize(14);
@@ -106,7 +126,6 @@ public final class ContactsActivity extends Activity {
         status.setPadding(dp(18), dp(8), dp(18), dp(12));
         root.addView(status);
 
-        // ScrollView يملأ المساحة المتبقية ويسمح بالتمرير رأسيًا
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(true);
@@ -118,10 +137,12 @@ public final class ContactsActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(12), dp(4), dp(12), dp(20));
 
-        scroll.addView(list,
+        scroll.addView(
+                list,
                 new ScrollView.LayoutParams(-1, -2));
 
-        root.addView(scroll,
+        root.addView(
+                scroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         setContentView(root);
@@ -182,6 +203,7 @@ public final class ContactsActivity extends Activity {
                             Button retry = new Button(
                                     ContactsActivity.this);
                             retry.setText("إعادة المحاولة");
+                            styleButton(retry);
                             retry.setOnClickListener(v -> load());
                             list.addView(retry);
                         });
@@ -194,14 +216,13 @@ public final class ContactsActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(round(Color.WHITE, dp(14)));
+        row.setBackground(round(card, dp(14)));
 
         LinearLayout.LayoutParams rowParams =
                 new LinearLayout.LayoutParams(-1, -2);
         rowParams.setMargins(0, 0, 0, dp(8));
         row.setLayoutParams(rowParams);
 
-        // دائرة الاسم
         TextView avatar = new TextView(this);
         String nameText = contact.name == null
                 ? ""
@@ -214,13 +235,12 @@ public final class ContactsActivity extends Activity {
         avatar.setTextColor(accent);
         avatar.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(
-                Color.rgb(232, 244, 246), dp(28)));
+        avatar.setBackground(round(input, dp(28)));
 
-        row.addView(avatar,
+        row.addView(
+                avatar,
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        // الاسم ورقم الهاتف
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
         details.setPadding(dp(12), 0, dp(8), 0);
@@ -239,7 +259,8 @@ public final class ContactsActivity extends Activity {
         identifier.setPadding(0, dp(4), 0, 0);
         details.addView(identifier);
 
-        row.addView(details,
+        row.addView(
+                details,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         Button invite = new Button(this);
@@ -248,12 +269,20 @@ public final class ContactsActivity extends Activity {
         invite.setMinWidth(0);
         invite.setMinimumWidth(0);
         invite.setPadding(dp(8), 0, dp(8), 0);
+        styleButton(invite);
         invite.setOnClickListener(v -> invite(contact));
 
-        row.addView(invite,
+        row.addView(
+                invite,
                 new LinearLayout.LayoutParams(-2, dp(44)));
 
         list.addView(row);
+    }
+
+    private void styleButton(Button button) {
+        button.setTextColor(accentText);
+        button.setBackgroundTintList(
+                ColorStateList.valueOf(accent));
     }
 
     private void invite(ContactEntry contact) {
@@ -278,5 +307,3 @@ public final class ContactsActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-    }
-    
