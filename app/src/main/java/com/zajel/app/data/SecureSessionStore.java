@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
 
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+
 import com.zajel.app.domain.UserSession;
 
 import java.nio.charset.StandardCharsets;
@@ -13,9 +16,6 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 
 public final class SecureSessionStore {
 
@@ -43,7 +43,9 @@ public final class SecureSessionStore {
 
     public synchronized void save(UserSession session) {
         if (session == null) {
-            throw new IllegalArgumentException("Session cannot be null");
+            throw new IllegalArgumentException(
+                    "Session cannot be null"
+            );
         }
 
         try {
@@ -72,6 +74,17 @@ public final class SecureSessionStore {
         }
     }
 
+    /**
+     * Reads the saved session.
+     * Kept for compatibility with existing repositories.
+     */
+    public synchronized UserSession read() {
+        return load();
+    }
+
+    /**
+     * Loads and decrypts the saved session.
+     */
     public synchronized UserSession load() {
         String encryptedAccessToken =
                 preferences.getString(ACCESS_TOKEN, null);
@@ -82,12 +95,15 @@ public final class SecureSessionStore {
 
         try {
             String accessToken = unseal(encryptedAccessToken);
+
             String refreshToken = unseal(
                     preferences.getString(REFRESH_TOKEN, null)
             );
+
             String userId = unseal(
                     preferences.getString(USER_ID, null)
             );
+
             String email = unseal(
                     preferences.getString(EMAIL, null)
             );
@@ -100,6 +116,7 @@ public final class SecureSessionStore {
             );
         } catch (Exception error) {
             clear();
+
             throw new IllegalStateException(
                     "Unable to decrypt the saved session",
                     error
@@ -108,13 +125,23 @@ public final class SecureSessionStore {
     }
 
     public synchronized void clear() {
-        preferences.edit().clear().commit();
+        boolean cleared = preferences.edit()
+                .clear()
+                .commit();
+
+        if (!cleared) {
+            throw new IllegalStateException(
+                    "Unable to clear the saved session"
+            );
+        }
     }
 
     private String seal(String value) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance(
+                "AES/GCM/NoPadding"
+        );
 
-        // دع Android Keystore يولّد IV عشوائيًا جديدًا.
+        // Android Keystore generates a fresh random IV.
         cipher.init(
                 Cipher.ENCRYPT_MODE,
                 key()
@@ -132,7 +159,10 @@ public final class SecureSessionStore {
                 .getBytes(StandardCharsets.UTF_8);
 
         byte[] encrypted = cipher.doFinal(plain);
-        byte[] combined = new byte[iv.length + encrypted.length];
+
+        byte[] combined = new byte[
+                iv.length + encrypted.length
+        ];
 
         System.arraycopy(
                 iv, 0,
@@ -169,7 +199,10 @@ public final class SecureSessionStore {
         }
 
         byte[] iv = new byte[IV_LENGTH];
-        byte[] encrypted = new byte[combined.length - IV_LENGTH];
+
+        byte[] encrypted = new byte[
+                combined.length - IV_LENGTH
+        ];
 
         System.arraycopy(
                 combined, 0,
@@ -183,12 +216,17 @@ public final class SecureSessionStore {
                 encrypted.length
         );
 
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher cipher = Cipher.getInstance(
+                "AES/GCM/NoPadding"
+        );
 
         cipher.init(
                 Cipher.DECRYPT_MODE,
                 key(),
-                new GCMParameterSpec(TAG_LENGTH_BITS, iv)
+                new GCMParameterSpec(
+                        TAG_LENGTH_BITS,
+                        iv
+                )
         );
 
         byte[] plain = cipher.doFinal(encrypted);
@@ -200,7 +238,10 @@ public final class SecureSessionStore {
     }
 
     private SecretKey key() throws Exception {
-        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        KeyStore keyStore = KeyStore.getInstance(
+                "AndroidKeyStore"
+        );
+
         keyStore.load(null);
 
         if (keyStore.containsAlias(KEY_ALIAS)) {
@@ -225,7 +266,9 @@ public final class SecureSessionStore {
                         KeyProperties.PURPOSE_ENCRYPT
                                 | KeyProperties.PURPOSE_DECRYPT
                 )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setBlockModes(
+                                KeyProperties.BLOCK_MODE_GCM
+                        )
                         .setEncryptionPaddings(
                                 KeyProperties.ENCRYPTION_PADDING_NONE
                         )
@@ -237,4 +280,5 @@ public final class SecureSessionStore {
 
         return keyGenerator.generateKey();
     }
-            }
+        }
+            
