@@ -307,3 +307,4 @@ public final class ContactsActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
+}
