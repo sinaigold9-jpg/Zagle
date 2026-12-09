@@ -3,7 +3,6 @@ package com.zajel.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -17,7 +16,6 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.ChatRepository;
@@ -33,16 +31,21 @@ public final class MainActivity extends Activity {
     private LinearLayout conversationsList;
     private TextView conversationsStatus;
 
-    private final int ink = Color.rgb(24, 45, 61);
-    private final int muted = Color.rgb(105, 120, 132);
-    private final int accent = Color.rgb(39, 108, 122);
-    private final int surface = Color.rgb(247, 249, 252);
-    private final int white = Color.WHITE;
+    private int ink;
+    private int muted;
+    private int accent;
+    private int background;
+    private int surface;
+    private int card;
+    private int divider;
+    private int input;
+    private int accentText;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
+        loadColors();
         container = ((ZajelApplication) getApplication()).container();
 
         if (container.auth.current() == null) {
@@ -55,48 +58,64 @@ public final class MainActivity extends Activity {
         loadConversations();
     }
 
+    private void loadColors() {
+        ink = getColor(R.color.zajel_ink);
+        muted = getColor(R.color.zajel_muted);
+        accent = getColor(R.color.zajel_accent);
+        background = getColor(R.color.zajel_background);
+        surface = getColor(R.color.zajel_surface);
+        card = getColor(R.color.zajel_card);
+        divider = getColor(R.color.zajel_divider);
+        input = getColor(R.color.zajel_input);
+        accentText = getColor(R.color.zajel_accent_text);
+    }
+
     private void showHome() {
         FrameLayout screen = new FrameLayout(this);
-        screen.setBackgroundColor(surface);
+        screen.setBackgroundColor(background);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(surface);
+        page.setBackgroundColor(background);
 
-        FrameLayout.LayoutParams pageParams =
-                new FrameLayout.LayoutParams(-1, -1);
-        screen.addView(page, pageParams);
+        screen.addView(
+                page,
+                new FrameLayout.LayoutParams(-1, -1));
 
-        // الشريط العلوي
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), dp(12), dp(14), dp(12));
-        header.setBackgroundColor(white);
+        header.setBackgroundColor(surface);
 
         TextView title = text("زاجل", 27, ink, true);
-        header.addView(title,
+        header.addView(
+                title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView search = text("⌕", 32, ink, false);
         search.setGravity(Gravity.CENTER);
-        header.addView(search, new LinearLayout.LayoutParams(dp(44), dp(46)));
+        header.addView(
+                search,
+                new LinearLayout.LayoutParams(dp(44), dp(46)));
         search.setOnClickListener(v ->
                 startActivity(new Intent(this, ExploreActivity.class)));
 
         TextView menu = text("☰", 27, ink, false);
         menu.setGravity(Gravity.CENTER);
-        header.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(46)));
+        header.addView(
+                menu,
+                new LinearLayout.LayoutParams(dp(44), dp(46)));
         menu.setOnClickListener(this::showNavigationMenu);
 
         page.addView(header);
 
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.rgb(232, 237, 241));
-        page.addView(divider,
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        page.addView(
+                line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // محتوى الصفحة القابل للتمرير
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
@@ -107,16 +126,18 @@ public final class MainActivity extends Activity {
         content.setPadding(0, dp(8), 0, dp(100));
 
         scroll.addView(content);
-        page.addView(scroll,
+        page.addView(
+                scroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         // القصص والحالات
         LinearLayout storiesSection = new LinearLayout(this);
         storiesSection.setOrientation(LinearLayout.VERTICAL);
         storiesSection.setPadding(0, dp(12), 0, dp(14));
-        storiesSection.setBackgroundColor(white);
+        storiesSection.setBackgroundColor(card);
 
-        TextView storiesTitle = text("القصص والحالات", 19, ink, true);
+        TextView storiesTitle = text(
+                "القصص والحالات", 19, ink, true);
         storiesTitle.setPadding(dp(18), 0, dp(18), dp(12));
         storiesSection.addView(storiesTitle);
 
@@ -135,44 +156,50 @@ public final class MainActivity extends Activity {
 
         storiesRow.addView(createStoryItem(
                 "الأصدقاء", "👥", false,
-                () -> showStoryNotice("قصص الأصدقاء ستظهر هنا عند توفرها.")));
+                () -> showStoryNotice(
+                        "قصص الأصدقاء ستظهر هنا عند توفرها.")));
 
         storiesRow.addView(createStoryItem(
                 "القصص العامة", "◎", false,
-                () -> startActivity(new Intent(this, ExploreActivity.class))));
+                () -> startActivity(
+                        new Intent(this, ExploreActivity.class))));
 
         storiesScroll.addView(storiesRow);
         storiesSection.addView(storiesScroll);
         content.addView(storiesSection);
 
-        // فاصل
         View gap = new View(this);
-        gap.setBackgroundColor(surface);
-        content.addView(gap,
+        gap.setBackgroundColor(background);
+        content.addView(
+                gap,
                 new LinearLayout.LayoutParams(-1, dp(10)));
 
         // المحادثات
         LinearLayout chatSection = new LinearLayout(this);
         chatSection.setOrientation(LinearLayout.VERTICAL);
         chatSection.setPadding(dp(16), dp(16), dp(16), dp(12));
-        chatSection.setBackgroundColor(white);
+        chatSection.setBackgroundColor(card);
 
         LinearLayout chatHeader = new LinearLayout(this);
         chatHeader.setGravity(Gravity.CENTER_VERTICAL);
         chatHeader.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView chatTitle = text("المحادثات", 21, ink, true);
-        chatHeader.addView(chatTitle,
+        chatHeader.addView(
+                chatTitle,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView contactsButton = text("جهات الاتصال  ←", 14, accent, true);
+        TextView contactsButton = text(
+                "جهات الاتصال  ←", 14, accent, true);
         chatHeader.addView(contactsButton);
         contactsButton.setOnClickListener(v ->
-                startActivity(new Intent(this, ContactsActivity.class)));
+                startActivity(
+                        new Intent(this, ContactsActivity.class)));
 
         chatSection.addView(chatHeader);
 
-        conversationsStatus = text("جارٍ تحميل المحادثات...", 14, muted, false);
+        conversationsStatus = text(
+                "جارٍ تحميل المحادثات...", 14, muted, false);
         conversationsStatus.setPadding(0, dp(18), 0, dp(10));
         chatSection.addView(conversationsStatus);
 
@@ -182,16 +209,18 @@ public final class MainActivity extends Activity {
 
         content.addView(chatSection);
 
-        // زر القلم العائم أسفل اليسار
-        TextView createButton = text("✎", 30, white, false);
+        // زر إنشاء جديد
+        TextView createButton = text("✎", 30, accentText, false);
         createButton.setGravity(Gravity.CENTER);
         createButton.setElevation(dp(8));
         createButton.setBackground(round(accent, dp(30)));
-        createButton.setContentDescription("إنشاء مجموعة أو غرفة أو قناة");
+        createButton.setContentDescription(
+                "إنشاء مجموعة أو غرفة أو قناة");
         createButton.setOnClickListener(v -> showCreateMenu());
 
         FrameLayout.LayoutParams fabParams =
-                new FrameLayout.LayoutParams(dp(58), dp(58),
+                new FrameLayout.LayoutParams(
+                        dp(58), dp(58),
                         Gravity.BOTTOM | Gravity.START);
         fabParams.setMargins(dp(18), 0, 0, dp(22));
         screen.addView(createButton, fabParams);
@@ -210,33 +239,28 @@ public final class MainActivity extends Activity {
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(5), dp(2), dp(5), dp(2));
 
-        TextView circle = text(symbol, ownStory ? 28 : 25,
+        TextView circle = text(
+                symbol, ownStory ? 28 : 25,
                 ownStory ? accent : ink, false);
         circle.setGravity(Gravity.CENTER);
-        circle.setBackground(round(
-                ownStory ? Color.rgb(232, 244, 246) : white,
-                dp(36)));
 
         GradientDrawable border = round(
-                ownStory ? Color.rgb(232, 244, 246) : white,
-                dp(36));
-        border.setStroke(dp(2),
-                ownStory ? accent : Color.rgb(215, 224, 230));
+                ownStory ? input : card, dp(36));
+        border.setStroke(dp(2), ownStory ? accent : divider);
         circle.setBackground(border);
 
-        item.addView(circle,
+        item.addView(
+                circle,
                 new LinearLayout.LayoutParams(dp(64), dp(64)));
 
         TextView caption = text(label, 12, ink, false);
         caption.setGravity(Gravity.CENTER);
         caption.setMaxLines(1);
         caption.setPadding(0, dp(6), 0, 0);
-
         item.addView(caption);
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(dp(82), -2);
-        item.setLayoutParams(params);
+        item.setLayoutParams(
+                new LinearLayout.LayoutParams(dp(82), -2));
         item.setOnClickListener(v -> action.run());
 
         return item;
@@ -343,13 +367,12 @@ public final class MainActivity extends Activity {
         row.setPadding(0, dp(12), 0, dp(12));
 
         TextView avatar = text(
-                firstLetter(conversation.title),
-                21, accent, true);
+                firstLetter(conversation.title), 21, accent, true);
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(
-                Color.rgb(232, 244, 246), dp(28)));
+        avatar.setBackground(round(input, dp(28)));
 
-        row.addView(avatar,
+        row.addView(
+                avatar,
                 new LinearLayout.LayoutParams(dp(52), dp(52)));
 
         LinearLayout details = new LinearLayout(this);
@@ -366,7 +389,8 @@ public final class MainActivity extends Activity {
         type.setPadding(0, dp(5), 0, 0);
         details.addView(type);
 
-        row.addView(details,
+        row.addView(
+                details,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView arrow = text("‹", 28, muted, false);
@@ -374,12 +398,12 @@ public final class MainActivity extends Activity {
 
         conversationsList.addView(row);
 
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.rgb(238, 241, 244));
-        conversationsList.addView(divider,
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        conversationsList.addView(
+                line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // ربط شاشة المحادثة نفسها سيكون في خطوة منفصلة.
         row.setOnClickListener(v ->
                 showStoryNotice(
                         "سيتم ربط فتح الرسائل بهذه المحادثة في الخطوة التالية."));
@@ -395,7 +419,8 @@ public final class MainActivity extends Activity {
                     Intent.createChooser(intent, "اختر صورة للحالة"),
                     PICK_STORY_IMAGE);
         } catch (Exception e) {
-            showStoryNotice("تعذر فتح معرض الصور على هذا الجهاز.");
+            showStoryNotice(
+                    "تعذر فتح معرض الصور على هذا الجهاز.");
         }
     }
 
@@ -454,9 +479,11 @@ public final class MainActivity extends Activity {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
+
         if (bold) {
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
+
         return view;
     }
 
@@ -471,5 +498,3 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-            }
-    
