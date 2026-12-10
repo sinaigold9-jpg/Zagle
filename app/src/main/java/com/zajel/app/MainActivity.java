@@ -4,24 +4,24 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.view.Window;
-import android.widget.EditText;
-import android.content.Intent;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.content.Intent;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.ChatRepository;
@@ -301,10 +301,17 @@ public final class MainActivity extends Activity {
 
     private void showNavigationMenu(View anchor) {
         showAppMenu("القائمة الرئيسية", new String[] {
-                "استكشاف", "جهات الاتصال", "الإشعارات", "القنوات",
-                "المجتمعات والمجموعات", "الخصوصية والأمان",
-                "النسخ الاحتياطي", "إدارة الملفات"
+                "الملف الشخصي",
+                "استكشاف",
+                "جهات الاتصال",
+                "الإشعارات",
+                "القنوات",
+                "المجتمعات والمجموعات",
+                "الخصوصية والأمان",
+                "النسخ الاحتياطي",
+                "إدارة الملفات"
         }, new Runnable[] {
+                () -> open(ProfileActivity.class),
                 () -> open(ExploreActivity.class),
                 () -> open(ContactsActivity.class),
                 () -> open(NotificationsActivity.class),
@@ -488,7 +495,6 @@ public final class MainActivity extends Activity {
                 line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // فتح صفحة الرسائل الخاصة بالمحادثة المختارة
         row.setOnClickListener(v -> {
             if (conversation.id == null
                     || conversation.id.trim().isEmpty()) {
@@ -571,11 +577,11 @@ public final class MainActivity extends Activity {
     private String safeTitle(String value) {
         if (value == null || value.trim().isEmpty()) {
             return "محادثة";
-        }
+                    }
 
         return value.trim();
     }
-    
+
     private TextView text(
             String value, float size, int color, boolean bold) {
 
