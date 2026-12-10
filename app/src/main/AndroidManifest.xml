@@ -27,13 +27,11 @@
             android:name=".AuthActivity"
             android:exported="true">
 
-            <!-- شاشة تسجيل الدخول الرئيسية -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- استقبال العودة من تأكيد البريد -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -46,6 +44,14 @@
             </intent-filter>
 
         </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false" />
 
         <activity
             android:name=".ExploreActivity"
@@ -69,10 +75,6 @@
 
         <activity
             android:name=".FileManagerActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".MainActivity"
             android:exported="false" />
 
         <activity
