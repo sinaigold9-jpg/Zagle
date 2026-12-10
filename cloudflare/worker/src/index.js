@@ -48,7 +48,7 @@ export default {
       }
 
       if (method === "GET" && path === "/v1/conversations") {
-        return await listConversations(request, env);
+        return await listConversations(request, env, url);
       }
 
       if (
@@ -100,8 +100,16 @@ export default {
           return auth.response;
         }
 
+        const db = getD1(env);
+
+        if (!db) {
+          return Errors.serviceUnavailable(
+            "database_not_configured"
+          );
+        }
+
         const membership = await getConversationMembership(
-          env,
+          db,
           conversationId,
           auth.user.id
         );
@@ -109,14 +117,6 @@ export default {
         if (!membership) {
           return Errors.notFound(
             "conversation_not_found"
-          );
-        }
-
-        const db = getD1(env);
-
-        if (!db) {
-          return Errors.serviceUnavailable(
-            "database_not_configured"
           );
         }
 
