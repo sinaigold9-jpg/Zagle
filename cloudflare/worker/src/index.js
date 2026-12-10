@@ -33,9 +33,9 @@ export default {
           );
         }
 
-        const result = await checkD1(env);
+        const result = await checkD1(db);
 
-        if (!result.ok) {
+        if (!result) {
           return Errors.serviceUnavailable(
             "database_unavailable"
           );
