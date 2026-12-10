@@ -1,4 +1,4 @@
-name = "zagle-api"
+name = "zagle"
 main = "src/index.js"
 compatibility_date = "2026-12-07"
 
