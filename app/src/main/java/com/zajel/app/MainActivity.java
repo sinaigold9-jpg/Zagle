@@ -2,6 +2,13 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Window;
+import android.widget.EditText;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,6 +37,9 @@ public final class MainActivity extends Activity {
     private AppContainer container;
     private LinearLayout conversationsList;
     private TextView conversationsStatus;
+    private EditText searchInput;
+    private TextView clearSearch;
+    private final java.util.List<View> conversationRows = new java.util.ArrayList<>();
 
     private int ink;
     private int muted;
@@ -93,13 +103,41 @@ public final class MainActivity extends Activity {
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView search = text("⌕", 32, ink, false);
-        search.setGravity(Gravity.CENTER);
-        header.addView(
-                search,
-                new LinearLayout.LayoutParams(dp(44), dp(46)));
-        search.setOnClickListener(v ->
-                startActivity(new Intent(this, ExploreActivity.class)));
+        searchInput = new EditText(this);
+        searchInput.setSingleLine(true);
+        searchInput.setTextSize(15);
+        searchInput.setHint("بحث في المحادثات");
+        searchInput.setHintTextColor(muted);
+        searchInput.setTextColor(ink);
+        searchInput.setBackground(round(input, dp(22)));
+        searchInput.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams searchParams =
+                new LinearLayout.LayoutParams(0, dp(44), 1f);
+        searchParams.setMargins(dp(10), 0, dp(6), 0);
+        header.addView(searchInput, searchParams);
+
+        clearSearch = text("مسح", 13, accent, true);
+        clearSearch.setGravity(Gravity.CENTER);
+        header.addView(clearSearch, new LinearLayout.LayoutParams(-2, dp(44)));
+        clearSearch.setVisibility(View.GONE);
+        clearSearch.setOnClickListener(v -> searchInput.setText(""));
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {
+                clearSearch.setVisibility(
+                        s.length() == 0 ? View.GONE : View.VISIBLE);
+                filterConversations(s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) { }
+        });
 
         TextView menu = text("☰", 27, ink, false);
         menu.setGravity(Gravity.CENTER);
@@ -154,16 +192,6 @@ public final class MainActivity extends Activity {
         storiesRow.addView(createStoryItem(
                 "حالتي", "＋", true, this::pickStoryImage));
 
-        storiesRow.addView(createStoryItem(
-                "الأصدقاء", "👥", false,
-                () -> showStoryNotice(
-                        "قصص الأصدقاء ستظهر هنا عند توفرها.")));
-
-        storiesRow.addView(createStoryItem(
-                "القصص العامة", "◎", false,
-                () -> startActivity(
-                        new Intent(this, ExploreActivity.class))));
-
         storiesScroll.addView(storiesRow);
         storiesSection.addView(storiesScroll);
         content.addView(storiesSection);
@@ -210,7 +238,7 @@ public final class MainActivity extends Activity {
         content.addView(chatSection);
 
         // زر إنشاء جديد
-        TextView createButton = text("✎", 30, accentText, false);
+        TextView createButton = text("+", 36, accentText, false);
         createButton.setGravity(Gravity.CENTER);
         createButton.setElevation(dp(8));
         createButton.setBackground(round(accent, dp(30)));
@@ -221,8 +249,8 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams fabParams =
                 new FrameLayout.LayoutParams(
                         dp(58), dp(58),
-                        Gravity.BOTTOM | Gravity.START);
-        fabParams.setMargins(dp(18), 0, 0, dp(22));
+                        Gravity.BOTTOM | Gravity.END);
+        fabParams.setMargins(0, 0, dp(18), dp(22));
         screen.addView(createButton, fabParams);
 
         setContentView(screen);
@@ -252,7 +280,7 @@ public final class MainActivity extends Activity {
         item.addView(
                 circle,
                 new LinearLayout.LayoutParams(dp(64), dp(64)));
-
+            
         TextView caption = text(label, 12, ink, false);
         caption.setGravity(Gravity.CENTER);
         caption.setMaxLines(1);
@@ -267,42 +295,20 @@ public final class MainActivity extends Activity {
     }
 
     private void showNavigationMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
-
-        popup.getMenu().add("استكشاف").setOnMenuItemClickListener(item -> {
-            open(ExploreActivity.class);
-            return true;
+        showAppMenu("القائمة الرئيسية", new String[] {
+                "استكشاف", "جهات الاتصال", "الإشعارات", "القنوات",
+                "المجتمعات والمجموعات", "الخصوصية والأمان",
+                "النسخ الاحتياطي", "إدارة الملفات"
+        }, new Runnable[] {
+                () -> open(ExploreActivity.class),
+                () -> open(ContactsActivity.class),
+                () -> open(NotificationsActivity.class),
+                () -> open(ChannelsActivity.class),
+                () -> open(CommunitiesActivity.class),
+                () -> open(PrivacySecurityActivity.class),
+                () -> open(BackupActivity.class),
+                () -> open(FileManagerActivity.class)
         });
-        popup.getMenu().add("جهات الاتصال").setOnMenuItemClickListener(item -> {
-            open(ContactsActivity.class);
-            return true;
-        });
-        popup.getMenu().add("الإشعارات").setOnMenuItemClickListener(item -> {
-            open(NotificationsActivity.class);
-            return true;
-        });
-        popup.getMenu().add("القنوات").setOnMenuItemClickListener(item -> {
-            open(ChannelsActivity.class);
-            return true;
-        });
-        popup.getMenu().add("المجتمعات والمجموعات").setOnMenuItemClickListener(item -> {
-            open(CommunitiesActivity.class);
-            return true;
-        });
-        popup.getMenu().add("الخصوصية والأمان").setOnMenuItemClickListener(item -> {
-            open(PrivacySecurityActivity.class);
-            return true;
-        });
-        popup.getMenu().add("النسخ الاحتياطي").setOnMenuItemClickListener(item -> {
-            open(BackupActivity.class);
-            return true;
-        });
-        popup.getMenu().add("إدارة الملفات").setOnMenuItemClickListener(item -> {
-            open(FileManagerActivity.class);
-            return true;
-        });
-
-        popup.show();
     }
 
     private void showCreateMenu() {
@@ -312,20 +318,90 @@ public final class MainActivity extends Activity {
                 "إنشاء قناة"
         };
 
-        new AlertDialog.Builder(this)
-                .setTitle("إنشاء جديد")
-                .setItems(choices, (dialog, which) -> {
-                    if (which == 0) {
-                        open(CommunitiesActivity.class);
-                    } else if (which == 1) {
-                        showStoryNotice(
-                                "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية.");
-                    } else {
-                        open(ChannelsActivity.class);
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+        showAppMenu("إنشاء جديد", choices, new Runnable[] {
+                () -> open(CommunitiesActivity.class),
+                () -> showStoryNotice(
+                        "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
+                () -> open(ChannelsActivity.class)
+        });
+    }
+
+    private void filterConversations(String query) {
+        String needle = query == null ? ""
+                : query.trim().toLowerCase(java.util.Locale.ROOT);
+
+        for (View view : conversationRows) {
+            Object tag = view.getTag();
+            String title = tag == null ? "" : String.valueOf(tag);
+
+            view.setVisibility(
+                    title.toLowerCase(java.util.Locale.ROOT).contains(needle)
+                            ? View.VISIBLE : View.GONE);
+        }
+
+        if (conversationsStatus != null) {
+            conversationsStatus.setText(needle.isEmpty()
+                    ? "أحدث المحادثات"
+                    : "نتائج البحث في المحادثات");
+        }
+    }
+
+    private void showAppMenu(
+            String title, String[] labels, Runnable[] actions) {
+
+        Dialog dialog = new Dialog(this);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(18), dp(18), dp(12));
+        panel.setBackground(round(surface, dp(24)));
+
+        TextView heading = text(title, 20, ink, true);
+        heading.setPadding(dp(4), dp(4), dp(4), dp(12));
+        panel.addView(heading);
+
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+
+            TextView item = text(labels[i], 16, ink, false);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(14), dp(12), dp(14), dp(12));
+            item.setBackground(round(input, dp(14)));
+
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(7);
+            panel.addView(item, lp);
+
+            item.setOnClickListener(v -> {
+                dialog.dismiss();
+
+                if (index < actions.length
+                        && actions[index] != null) {
+                    actions[index].run();
+                }
+            });
+        }
+
+        TextView cancel = text("إغلاق", 14, accent, true);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setPadding(dp(12), dp(12), dp(12), dp(8));
+        panel.addView(cancel);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(panel);
+        dialog.show();
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(
+                    new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(
+                    (int) (getResources().getDisplayMetrics()
+                            .widthPixels * 0.88f),
+                    -2);
+        }
     }
 
     private void loadConversations() {
@@ -335,6 +411,7 @@ public final class MainActivity extends Activity {
                     public void success(List<Conversation> rows) {
                         runOnUiThread(() -> {
                             conversationsList.removeAllViews();
+                            conversationRows.clear();
 
                             if (rows == null || rows.isEmpty()) {
                                 conversationsStatus.setText(
@@ -397,6 +474,8 @@ public final class MainActivity extends Activity {
         row.addView(arrow);
 
         conversationsList.addView(row);
+        conversationRows.add(row);
+        row.setTag(safeTitle(conversation.title));
 
         View line = new View(this);
         line.setBackgroundColor(divider);
@@ -427,6 +506,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(
             int requestCode, int resultCode, Intent data) {
+
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == PICK_STORY_IMAGE
@@ -435,6 +515,7 @@ public final class MainActivity extends Activity {
                 && data.getData() != null) {
 
             Uri imageUri = data.getData();
+
             ImageView preview = new ImageView(this);
             preview.setImageURI(imageUri);
             preview.setAdjustViewBounds(true);
@@ -470,11 +551,13 @@ public final class MainActivity extends Activity {
         if (value == null || value.trim().isEmpty()) {
             return "محادثة";
         }
+
         return value.trim();
     }
 
     private TextView text(
             String value, float size, int color, boolean bold) {
+
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -498,4 +581,5 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-}
+            }
+            
