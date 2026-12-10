@@ -1,0 +1,105 @@
+name: Auto Deploy Supabase SQL
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/**/*.sql"
+      - "supabase/*.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-auto-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-sql:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Find changed SQL files
+        id: changed
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "::error::Manual runs are disabled for safety. Push a SQL change to main instead."
+            exit 1
+          fi
+
+          if [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+            echo "::error::Cannot determine changed SQL files from this push."
+            exit 1
+          fi
+
+          mapfile -d '' -t files < <(
+            git diff -z --name-only --diff-filter=AMR \
+              "$BEFORE_SHA" "$AFTER_SHA" -- \
+              'supabase/*.sql' 'supabase/**/*.sql' |
+            sort -zu
+          )
+
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "No added, modified, or renamed SQL files."
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          for file in "${files[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Changed SQL file not found: $file"
+              exit 1
+            fi
+          done
+
+          printf '%s\0' "${files[@]}" > "$RUNNER_TEMP/changed-sql-files"
+          echo "has_files=true" >> "$GITHUB_OUTPUT"
+          echo "Found ${#files[@]} changed SQL file(s)."
+
+      - name: Execute changed SQL files
+        if: steps.changed.outputs.has_files == 'true'
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
+            echo "::error::Missing SUPABASE_DB_URL GitHub secret."
+            exit 1
+          fi
+
+          mapfile -d '' -t files < "$RUNNER_TEMP/changed-sql-files"
+
+          for file in "${files[@]}"; do
+            echo "Executing SQL file: $file"
+
+            psql "$SUPABASE_DB_URL" \
+              --no-psqlrc \
+              --set ON_ERROR_STOP=1 \
+              --file "$file"
+
+            echo "Completed: $file"
+          done
+
+          echo "All changed SQL files executed successfully."
+          
