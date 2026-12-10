@@ -8,6 +8,11 @@ on:
       - "supabase/**/*.sql"
       - "supabase/*.sql"
   workflow_dispatch:
+    inputs:
+      sql_file:
+        description: "SQL file path, e.g. supabase/friend_requests.sql"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -31,23 +36,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
 
-      - name: Find changed SQL files
+      - name: Find SQL files
         id: changed
         shell: bash
         env:
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
+          MANUAL_SQL_FILE: ${{ inputs.sql_file }}
         run: |
           set -euo pipefail
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            echo "::error::Manual runs are disabled for safety. Push a SQL change to main instead."
-            exit 1
+            file="$MANUAL_SQL_FILE"
+
+            if [[ "$file" != supabase/*.sql || "$file" == *".."* ]]; then
+              echo "::error::Choose a valid SQL file inside supabase/."
+              exit 1
+            fi
+
+            if ! git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 || [[ ! -f "$file" ]]; then
+              echo "::error::The selected SQL file does not exist."
+              exit 1
+            fi
+
+            printf '%s\0' "$file" > "$RUNNER_TEMP/changed-sql-files"
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+            echo "Manual SQL file selected."
+            exit 0
           fi
 
           if [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]]; then
-            echo "::error::Cannot determine changed SQL files from this push."
+            echo "::error::Cannot determine changed SQL files."
             exit 1
           fi
 
@@ -59,14 +79,14 @@ jobs:
           )
 
           if [[ ${#files[@]} -eq 0 ]]; then
-            echo "No added, modified, or renamed SQL files."
+            echo "No changed SQL files."
             echo "has_files=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           for file in "${files[@]}"; do
             if [[ ! -f "$file" ]]; then
-              echo "::error::Changed SQL file not found: $file"
+              echo "::error::SQL file not found: $file"
               exit 1
             fi
           done
@@ -75,7 +95,7 @@ jobs:
           echo "has_files=true" >> "$GITHUB_OUTPUT"
           echo "Found ${#files[@]} changed SQL file(s)."
 
-      - name: Execute changed SQL files
+      - name: Execute SQL files
         if: steps.changed.outputs.has_files == 'true'
         shell: bash
         env:
@@ -84,7 +104,7 @@ jobs:
           set -euo pipefail
 
           if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
-            echo "::error::Missing SUPABASE_DB_URL GitHub secret."
+            echo "::error::Missing SUPABASE_DB_URL secret."
             exit 1
           fi
 
@@ -101,5 +121,5 @@ jobs:
             echo "Completed: $file"
           done
 
-          echo "All changed SQL files executed successfully."
+          echo "All selected SQL files executed successfully."
           
