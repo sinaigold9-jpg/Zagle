@@ -133,7 +133,7 @@ async function getSigningKey(secret, date, region) {
 
 function getAmzDate(date) {
   return date.toISOString()
-    .replace(/[:-]|\.\d{3}/g, "");
+    .replace(/[:-]|\.{1}\d{3}/g, "");
 }
 
 function canonicalObjectPath(bucket, objectKey) {
@@ -248,6 +248,93 @@ function isAllowedMimeType(mimeType) {
     ) ||
     ALLOWED_MIME_TYPES.has(normalized)
   );
+}
+
+/**
+ * Queries Supabase using the authenticated user's
+ * access token. Returns null on any failed or
+ * invalid response, so authorization fails closed.
+ */
+async function querySupabaseRows(
+  env,
+  authorization,
+  table,
+  filters
+) {
+  const allowedTables = new Set([
+    "attachments",
+    "messages",
+    "conversation_members",
+  ]);
+
+  if (
+    !allowedTables.has(table) ||
+    typeof env.SUPABASE_URL !== "string" ||
+    typeof env.SUPABASE_ANON_KEY !== "string" ||
+    !env.SUPABASE_URL.trim() ||
+    !env.SUPABASE_ANON_KEY.trim() ||
+    typeof authorization !== "string" ||
+    !authorization.startsWith("Bearer ")
+  ) {
+    return null;
+  }
+
+  try {
+    const supabaseUrl = new URL(env.SUPABASE_URL);
+
+    if (
+      supabaseUrl.protocol !== "https:" ||
+      supabaseUrl.username ||
+      supabaseUrl.password
+    ) {
+      return null;
+    }
+
+    const url = new URL(
+      "/rest/v1/" + table,
+      supabaseUrl.origin
+    );
+
+    url.searchParams.set("select", filters.select);
+    url.searchParams.set("limit", "1");
+
+    for (const [column, value] of Object.entries(
+      filters.equals
+    )) {
+      if (
+        typeof value !== "string" ||
+        !value ||
+        value.includes("\u0000")
+      ) {
+        return null;
+      }
+
+      url.searchParams.set(column, "eq." + value);
+    }
+
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: authorization,
+        Accept: "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const rows = await response.json();
+
+    if (!Array.isArray(rows)) {
+      return null;
+    }
+
+    return rows;
+  } catch {
+    return null;
+  }
 }
 
 export async function createMediaUploadUrl(
@@ -367,6 +454,13 @@ export async function createMediaDownloadUrl(
 
   if (!auth.ok) return auth.response;
 
+  if (
+    typeof mediaId !== "string" ||
+    !isValidIdentifier(mediaId)
+  ) {
+    return Errors.notFound("media_not_found");
+  }
+
   const cfg = getB2Config(env);
 
   if (!cfg) {
@@ -383,6 +477,9 @@ export async function createMediaDownloadUrl(
     );
   }
 
+  const authorization =
+    request.headers.get("Authorization");
+
   try {
     const media = await db.prepare(
       `SELECT id, owner_id, object_key, mime_type,
@@ -394,13 +491,111 @@ export async function createMediaDownloadUrl(
 
     if (
       !media ||
-      media.owner_id !== auth.user.id ||
       media.deleted_at ||
-      Date.parse(media.expires_at) <= Date.now()
+      !media.expires_at ||
+      !Number.isFinite(Date.parse(media.expires_at)) ||
+      Date.parse(media.expires_at) <= Date.now() ||
+      typeof media.object_key !== "string" ||
+      !media.object_key
     ) {
       return Errors.notFound("media_not_found");
     }
 
+    // The media ID must match a real Supabase attachment.
+    const attachments = await querySupabaseRows(
+      env,
+      authorization,
+      "attachments",
+      {
+        select: "id,message_id,storage_path",
+        equals: {
+          storage_path: mediaId,
+        },
+      }
+    );
+
+    if (attachments === null) {
+      return Errors.serviceUnavailable(
+        "media_authorization_unavailable"
+      );
+    }
+
+    const attachment = attachments[0];
+
+    if (
+      !attachment ||
+      attachment.storage_path !== mediaId ||
+      typeof attachment.message_id !== "string" ||
+      !attachment.message_id
+    ) {
+      return Errors.notFound("media_not_found");
+    }
+
+    // Resolve the conversation containing the message.
+    const messages = await querySupabaseRows(
+      env,
+      authorization,
+      "messages",
+      {
+        select: "id,conversation_id",
+        equals: {
+          id: attachment.message_id,
+        },
+      }
+    );
+
+    if (messages === null) {
+      return Errors.serviceUnavailable(
+        "media_authorization_unavailable"
+      );
+    }
+
+    const message = messages[0];
+
+    if (
+      !message ||
+      message.id !== attachment.message_id ||
+      typeof message.conversation_id !== "string" ||
+      !message.conversation_id
+    ) {
+      return Errors.notFound("media_not_found");
+    }
+
+    // Only a current member of this conversation may
+    // receive a signed download URL.
+    const memberships = await querySupabaseRows(
+      env,
+      authorization,
+      "conversation_members",
+      {
+        select: "user_id,conversation_id",
+        equals: {
+          user_id: auth.user.id,
+          conversation_id: message.conversation_id,
+        },
+      }
+    );
+
+    if (memberships === null) {
+      return Errors.serviceUnavailable(
+        "media_authorization_unavailable"
+      );
+    }
+
+    const membership = memberships[0];
+
+    if (
+      !membership ||
+      membership.user_id !== auth.user.id ||
+      membership.conversation_id !== message.conversation_id
+    ) {
+      return Errors.notFound("media_not_found");
+    }
+
+    // Issue the signed URL only after all authorization
+    // checks succeed. Do not restrict access to the
+    // uploader alone: authorized conversation members
+    // may also need to download the attachment.
     const downloadUrl = await createPresignedUrl(
       cfg,
       "GET",
@@ -420,5 +615,3 @@ export async function createMediaDownloadUrl(
       "media_download_url_failed"
     );
   }
-                  }
-    
