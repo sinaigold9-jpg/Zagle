@@ -9,6 +9,10 @@ import {
   isValidIdentifier,
   parseBoundedInteger,
 } from "./validation.js";
+import {
+  createMediaDownloadUrl,
+  createMediaUploadUrl,
+} from "./media.js";
 
 export default {
   async fetch(request, env) {
@@ -45,6 +49,33 @@ export default {
           status: "ready",
           database: "ok",
         });
+      }
+
+      // Create a temporary, signed Backblaze B2 upload URL.
+      if (
+        method === "POST" &&
+        path === "/v1/media/upload-url"
+      ) {
+        return await createMediaUploadUrl(request, env);
+      }
+
+      // Create a temporary, signed download URL for a media object.
+      const mediaDownloadMatch = path.match(
+        /^\/v1\/media\/([^/]+)\/download-url$/
+      );
+
+      if (method === "GET" && mediaDownloadMatch) {
+        const mediaId = mediaDownloadMatch[1];
+
+        if (!isValidIdentifier(mediaId)) {
+          return Errors.badRequest("invalid_media_id");
+        }
+
+        return await createMediaDownloadUrl(
+          request,
+          env,
+          mediaId
+        );
       }
 
       if (method === "GET" && path === "/v1/conversations") {
