@@ -20,7 +20,6 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -39,7 +38,8 @@ public final class MainActivity extends Activity {
     private TextView conversationsStatus;
     private EditText searchInput;
     private TextView clearSearch;
-    private final java.util.List<View> conversationRows = new java.util.ArrayList<>();
+    private final java.util.List<View> conversationRows =
+            new java.util.ArrayList<>();
 
     private int ink;
     private int muted;
@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
         searchInput.setTextColor(ink);
         searchInput.setBackground(round(input, dp(22)));
         searchInput.setPadding(dp(14), 0, dp(14), 0);
+
         LinearLayout.LayoutParams searchParams =
                 new LinearLayout.LayoutParams(0, dp(44), 1f);
         searchParams.setMargins(dp(10), 0, dp(6), 0);
@@ -118,14 +119,17 @@ public final class MainActivity extends Activity {
 
         clearSearch = text("مسح", 13, accent, true);
         clearSearch.setGravity(Gravity.CENTER);
-        header.addView(clearSearch, new LinearLayout.LayoutParams(-2, dp(44)));
+        header.addView(
+                clearSearch,
+                new LinearLayout.LayoutParams(-2, dp(44)));
         clearSearch.setVisibility(View.GONE);
         clearSearch.setOnClickListener(v -> searchInput.setText(""));
 
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(
-                    CharSequence s, int start, int count, int after) { }
+                    CharSequence s, int start, int count, int after) {
+            }
 
             @Override
             public void onTextChanged(
@@ -136,7 +140,8 @@ public final class MainActivity extends Activity {
             }
 
             @Override
-            public void afterTextChanged(Editable s) { }
+            public void afterTextChanged(Editable s) {
+            }
         });
 
         TextView menu = text("☰", 27, ink, false);
@@ -280,7 +285,7 @@ public final class MainActivity extends Activity {
         item.addView(
                 circle,
                 new LinearLayout.LayoutParams(dp(64), dp(64)));
-            
+
         TextView caption = text(label, 12, ink, false);
         caption.setGravity(Gravity.CENTER);
         caption.setMaxLines(1);
@@ -483,9 +488,25 @@ public final class MainActivity extends Activity {
                 line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        row.setOnClickListener(v ->
+        // فتح صفحة الرسائل الخاصة بالمحادثة المختارة
+        row.setOnClickListener(v -> {
+            if (conversation.id == null
+                    || conversation.id.trim().isEmpty()) {
                 showStoryNotice(
-                        "سيتم ربط فتح الرسائل بهذه المحادثة في الخطوة التالية."));
+                        "تعذر فتح المحادثة لأن معرّفها غير صالح.");
+                return;
+            }
+
+            Intent intent = new Intent(this, ChatActivity.class);
+            intent.putExtra(
+                    ChatActivity.EXTRA_CONVERSATION_ID,
+                    conversation.id);
+            intent.putExtra(
+                    ChatActivity.EXTRA_CONVERSATION_TITLE,
+                    safeTitle(conversation.title));
+
+            startActivity(intent);
+        });
     }
 
     private void pickStoryImage() {
@@ -554,7 +575,7 @@ public final class MainActivity extends Activity {
 
         return value.trim();
     }
-
+    
     private TextView text(
             String value, float size, int color, boolean bold) {
 
@@ -581,5 +602,4 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-            }
-            
+}
