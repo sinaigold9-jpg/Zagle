@@ -2,40 +2,36 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.core.content.FileProvider;
-
 import com.zajel.app.data.DriveAppDataRepository;
 import com.zajel.app.data.GoogleDriveAuth;
-import com.zajel.app.data.LocalBackupRepository;
+import com.zajel.app.data.SupabaseBackupExporter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 
 public final class BackupActivity extends Activity {
 
-    private CheckBox includeMessages;
-    private CheckBox includeMedia;
-    private CheckBox includeFiles;
+    private static final String KEY_ALIAS =
+            "zajel_drive_backup_aes_v1";
+
+    private static final int MAX_BACKUP_BYTES =
+            100 * 1024 * 1024;
 
     private TextView status;
     private Button backupButton;
@@ -49,12 +45,6 @@ public final class BackupActivity extends Activity {
 
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor();
-
-    private static final String KEY_ALIAS =
-            "zajel_drive_backup_aes_v1";
-
-    private static final int MAX_BACKUP_BYTES =
-            100 * 1024 * 1024;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -78,26 +68,14 @@ public final class BackupActivity extends Activity {
 
         TextView info = new TextView(this);
         info.setText(
-                "تُشفّر النسخة قبل رفعها إلى مجلد التطبيق الخاص " +
-                "في حساب Google الذي تمنحه الإذن. " +
-                "يتطلب الاتصال إعداد Google Cloud وDrive API."
+                "يتم تصدير المحادثات والرسائل المتاحة لحسابك " +
+                "من Supabase، ثم تشفير البيانات قبل رفعها إلى " +
+                "مجلد التطبيق الخاص في Google Drive.\n\n" +
+                "المرفقات تشمل بياناتها الوصفية فقط، وليس محتوى " +
+                "الصور والفيديو والملفات الفعلي."
         );
         info.setPadding(0, 16, 0, 16);
         root.addView(info);
-
-        includeMessages = makeCheckBox(
-                "بيانات الرسائل المتاحة محليًا", true
-        );
-        includeMedia = makeCheckBox(
-                "بيانات الوسائط المتاحة محليًا", false
-        );
-        includeFiles = makeCheckBox(
-                "بيانات الملفات المتاحة محليًا", true
-        );
-
-        root.addView(includeMessages);
-        root.addView(includeMedia);
-        root.addView(includeFiles);
 
         backupButton = new Button(this);
         backupButton.setText("إنشاء ورفع نسخة مشفّرة");
@@ -124,19 +102,7 @@ public final class BackupActivity extends Activity {
         setContentView(scroll);
     }
 
-    private CheckBox makeCheckBox(
-            String text,
-            boolean checked
-    ) {
-        CheckBox box = new CheckBox(this);
-        box.setText(text);
-        box.setChecked(checked);
-        return box;
-    }
-
-    private void requestGoogleAuthorization(
-            boolean createBackup
-    ) {
+    private void requestGoogleAuthorization(boolean createBackup) {
         setBusy(true);
         showStatus("جارٍ طلب إذن الوصول من Google...");
 
@@ -151,11 +117,9 @@ public final class BackupActivity extends Activity {
                             inspectLatestBackup(accessToken);
                         }
                     } catch (Exception e) {
-                        showStatus(
-                                "تعذرت العملية: " + safeMessage(e)
-                        );
+                        showStatus("تعذرت العملية: " + safeMessage(e));
                     } finally {
-                        runOnUiThread(() -> setBusy(false));
+                        setBusy(false);
                     }
                 });
             }
@@ -167,88 +131,60 @@ public final class BackupActivity extends Activity {
             }
         };
 
-        googleAuth.authorize(pendingCallback);
+        try {
+            googleAuth.authorize(pendingCallback);
+        } catch (Exception e) {
+            showStatus("تعذر بدء تفويض Google: " + safeMessage(e));
+            setBusy(false);
+        }
     }
 
-    private void uploadBackup(String accessToken)
-            throws Exception {
+    private void uploadBackup(String accessToken) throws Exception {
+        showStatus("جارٍ جلب المحادثات والرسائل من Supabase...");
 
-        showStatus("جارٍ تجهيز بيانات النسخة...");
+        SupabaseBackupExporter exporter =
+                new SupabaseBackupExporter(getApplicationContext());
 
-        LocalBackupRepository local =
-                new LocalBackupRepository(this);
+        JSONObject backup = exporter.exportCurrentUser();
 
-        File temp = File.createTempFile(
-                "zajel-backup-", ".json", getCacheDir()
+        byte[] plaintext = backup.toString().getBytes(
+                StandardCharsets.UTF_8
         );
 
-        try {
-            Uri tempUri = FileProvider.getUriForFile(
-                    this,
-                    getPackageName() + ".fileprovider",
-                    temp
+        if (plaintext.length == 0 || plaintext.length > MAX_BACKUP_BYTES) {
+            throw new IllegalStateException(
+                    "حجم النسخة فارغ أو يتجاوز حد 100 ميجابايت."
             );
-
-            local.exportTo(
-                    tempUri,
-                    includeMessages.isChecked(),
-                    includeMedia.isChecked(),
-                    includeFiles.isChecked()
-            );
-
-            byte[] plaintext = Files.readAllBytes(temp.toPath());
-
-            if (plaintext.length == 0
-                    || plaintext.length > MAX_BACKUP_BYTES) {
-                throw new IllegalStateException(
-                        "حجم النسخة فارغ أو يتجاوز حد 100 ميجابايت"
-                );
-            }
-
-            JSONObject manifest = new JSONObject(
-                    new String(
-                            plaintext,
-                            java.nio.charset.StandardCharsets.UTF_8
-                    )
-            );
-
-            if (!"zajel-backup-v1".equals(
-                    manifest.optString("format")
-            )) {
-                throw new IllegalStateException(
-                        "صيغة النسخة المحلية غير معروفة"
-                );
-            }
-
-            showStatus("جارٍ تشفير النسخة ورفعها...");
-
-            SecretKey key = getOrCreateEncryptionKey();
-
-            String fileId = drive.uploadEncryptedBackup(
-                    plaintext,
-                    accessToken,
-                    key
-            );
-
-            showStatus(
-                    "تم رفع النسخة المشفّرة بنجاح.\n" +
-                    "معرّف النسخة: " + fileId + "\n\n" +
-                    "تنبيه: محتوى المصدر الحالي يتضمن بيانات وصفية " +
-                    "محلية، وليس بالضرورة كل الرسائل والوسائط الفعلية."
-            );
-
-        } finally {
-            // Delete the unencrypted temporary export.
-            // Ignore deletion failure; do not report false success.
-            //noinspection ResultOfMethodCallIgnored
-            temp.delete();
         }
+
+        showStatus("تم تجهيز البيانات. جارٍ التشفير والرفع...");
+
+        SecretKey key = getOrCreateEncryptionKey();
+
+        String fileId = drive.uploadEncryptedBackup(
+                plaintext,
+                accessToken,
+                key
+        );
+
+        showStatus(
+                "اكتمل رفع النسخة المشفّرة.\n\n" +
+                "عدد المحادثات: " +
+                backup.optInt("conversations_count", 0) + "\n" +
+                "عدد الرسائل: " +
+                backup.optInt("messages_count", 0) + "\n" +
+                "حجم البيانات قبل التشفير: " +
+                plaintext.length + " بايت\n" +
+                "معرّف النسخة: " + fileId + "\n\n" +
+                "المرفقات لم تُضمّن كملفات فعلية. " +
+                "لم يتم اختبار الاستعادة الكاملة بعد."
+        );
     }
 
     private void inspectLatestBackup(String accessToken)
             throws Exception {
 
-        showStatus("جارٍ البحث عن النسخ على Google Drive...");
+        showStatus("جارٍ البحث عن النسخ الاحتياطية...");
 
         JSONArray backups = drive.listBackups(accessToken);
 
@@ -263,11 +199,11 @@ public final class BackupActivity extends Activity {
 
         if (fileId.isEmpty()) {
             throw new IllegalStateException(
-                    "تعذر تحديد معرّف النسخة"
+                    "تعذر تحديد معرّف النسخة."
             );
         }
 
-        showStatus("جارٍ تنزيل النسخة وفك التشفير...");
+        showStatus("جارٍ تنزيل أحدث نسخة وفك تشفيرها...");
 
         SecretKey key = getOrCreateEncryptionKey();
 
@@ -277,40 +213,40 @@ public final class BackupActivity extends Activity {
                 key
         );
 
+        if (plaintext.length == 0 || plaintext.length > MAX_BACKUP_BYTES) {
+            throw new IllegalStateException(
+                    "حجم النسخة غير صالح أو يتجاوز الحد الآمن."
+            );
+        }
+
         JSONObject manifest = new JSONObject(
-                new String(
-                        plaintext,
-                        java.nio.charset.StandardCharsets.UTF_8
-                )
+                new String(plaintext, StandardCharsets.UTF_8)
         );
 
-        if (!"zajel-backup-v1".equals(
-                manifest.optString("format")
-        )) {
+        String format = manifest.optString("format", "");
+
+        if (!"zajel-supabase-backup-v1".equals(format)) {
             throw new IllegalStateException(
-                    "تم فك التشفير، لكن صيغة النسخة غير مدعومة"
+                    "النسخة مفكوكة التشفير، لكن صيغتها غير مدعومة. " +
+                    "قد تكون نسخة قديمة."
             );
         }
 
         showStatus(
-                "تم تنزيل أحدث نسخة وفك تشفيرها وفحص صيغة JSON.\n" +
-                "الاسم: " + name + "\n" +
+                "تم تنزيل النسخة وفك تشفيرها والتحقق من محتواها.\n\n" +
+                "اسم الملف: " + name + "\n" +
+                "عدد المحادثات: " +
+                manifest.optInt("conversations_count", 0) + "\n" +
+                "عدد الرسائل: " +
+                manifest.optInt("messages_count", 0) + "\n" +
                 "تاريخ الإنشاء: " +
                 manifest.optLong("created_at", 0) + "\n\n" +
-                "هذا فحص فقط؛ لم يتم استبدال بيانات التطبيق " +
-                "أو استعادة المحادثات."
+                "هذا فحص للنسخة فقط؛ لم تتم استعادة البيانات " +
+                "إلى قاعدة بيانات التطبيق."
         );
     }
 
-    /**
-     * Creates an AES-256 key in Android Keystore.
-     *
-     * The key is not exported from Keystore. It normally will not
-     * be available after uninstalling the app or on a new device.
-     */
-    private SecretKey getOrCreateEncryptionKey()
-            throws Exception {
-
+    private SecretKey getOrCreateEncryptionKey() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
         keyStore.load(null);
 
@@ -323,7 +259,7 @@ public final class BackupActivity extends Activity {
             }
 
             throw new IllegalStateException(
-                    "مفتاح التشفير المحفوظ غير صالح"
+                    "مفتاح التشفير المحفوظ غير صالح."
             );
         }
 
@@ -335,13 +271,11 @@ public final class BackupActivity extends Activity {
         generator.init(
                 new KeyGenParameterSpec.Builder(
                         KEY_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT
-                                | KeyProperties.PURPOSE_DECRYPT
+                        KeyProperties.PURPOSE_ENCRYPT |
+                                KeyProperties.PURPOSE_DECRYPT
                 )
                         .setKeySize(256)
-                        .setBlockModes(
-                                KeyProperties.BLOCK_MODE_GCM
-                        )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                         .setEncryptionPaddings(
                                 KeyProperties.ENCRYPTION_PADDING_NONE
                         )
@@ -414,5 +348,5 @@ public final class BackupActivity extends Activity {
         super.onDestroy();
         executor.shutdown();
     }
-    }
+                    }
             
