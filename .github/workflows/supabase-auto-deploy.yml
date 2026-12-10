@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      - "supabase/**/*.sql"
-      - "supabase/*.sql"
+      - "supabase/**"
+
   workflow_dispatch:
     inputs:
       sql_file:
@@ -23,6 +23,7 @@ concurrency:
 
 jobs:
   deploy-sql:
+    name: Deploy changed Supabase SQL
     runs-on: ubuntu-latest
 
     steps:
@@ -36,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
 
-      - name: Find SQL files
+      - name: Find SQL files to execute
         id: changed
         shell: bash
         env:
@@ -46,6 +47,9 @@ jobs:
           MANUAL_SQL_FILE: ${{ inputs.sql_file }}
         run: |
           set -euo pipefail
+
+          output_file="$RUNNER_TEMP/changed-sql-files"
+          : > "$output_file"
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             file="$MANUAL_SQL_FILE"
@@ -60,42 +64,44 @@ jobs:
               exit 1
             fi
 
-            printf '%s\0' "$file" > "$RUNNER_TEMP/changed-sql-files"
+            printf '%s\0' "$file" > "$output_file"
             echo "has_files=true" >> "$GITHUB_OUTPUT"
-            echo "Manual SQL file selected."
+            echo "Manual deployment selected: $file"
             exit 0
           fi
 
           if [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]]; then
-            echo "::error::Cannot determine changed SQL files."
-            exit 1
-          fi
-
-          mapfile -d '' -t files < <(
-            git diff -z --name-only --diff-filter=AMR \
-              "$BEFORE_SHA" "$AFTER_SHA" -- \
-              'supabase/*.sql' 'supabase/**/*.sql' |
-            sort -zu
-          )
-
-          if [[ ${#files[@]} -eq 0 ]]; then
-            echo "No changed SQL files."
+            echo "No usable previous commit SHA; skipping SQL execution safely."
             echo "has_files=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          for file in "${files[@]}"; do
-            if [[ ! -f "$file" ]]; then
-              echo "::error::SQL file not found: $file"
-              exit 1
+          mapfile -d '' -t changed_paths < <(
+            git diff --name-only -z --diff-filter=AMR \
+              "$BEFORE_SHA" "$AFTER_SHA" -- supabase/
+          )
+
+          sql_files=()
+
+          for file in "${changed_paths[@]}"; do
+            if [[ "$file" == supabase/*.sql && -f "$file" ]]; then
+              sql_files+=("$file")
             fi
           done
 
-          printf '%s\0' "${files[@]}" > "$RUNNER_TEMP/changed-sql-files"
-          echo "has_files=true" >> "$GITHUB_OUTPUT"
-          echo "Found ${#files[@]} changed SQL file(s)."
+          if [[ ${#sql_files[@]} -eq 0 ]]; then
+            echo "No changed SQL files in supabase/. Nothing to deploy."
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-      - name: Execute SQL files
+          printf '%s\0' "${sql_files[@]}" > "$output_file"
+          echo "has_files=true" >> "$GITHUB_OUTPUT"
+
+          echo "Found ${#sql_files[@]} SQL file(s):"
+          printf ' - %s\n' "${sql_files[@]}"
+
+      - name: Execute selected SQL files
         if: steps.changed.outputs.has_files == 'true'
         shell: bash
         env:
@@ -122,4 +128,3 @@ jobs:
           done
 
           echo "All selected SQL files executed successfully."
-          
