@@ -1,0 +1,26 @@
+name: Supabase Workflow Startup Test
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/supabase-smoke-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  startup-test:
+    name: Verify GitHub Actions Startup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm workflow started
+        run: echo "SUCCESS - GitHub Actions started successfully."
+
+      - name: Confirm runner works
+        run: |
+          echo "Runner is working."
+          echo "Supabase database connection has not been tested yet."
+          
