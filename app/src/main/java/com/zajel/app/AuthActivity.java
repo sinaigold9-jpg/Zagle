@@ -2,6 +2,7 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -58,6 +59,10 @@ public final class AuthActivity extends Activity {
     private int dp(float value) {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
+    }
+
+    private int color(int resourceId) {
+        return getResources().getColor(resourceId);
     }
 
     @Override
@@ -289,12 +294,13 @@ public final class AuthActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(color(R.color.zajel_background));
 
         form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setGravity(Gravity.CENTER_HORIZONTAL);
         form.setPadding(dp(24), dp(24), dp(24), dp(24));
-        form.setBackgroundColor(Color.rgb(247, 249, 252));
+        form.setBackgroundColor(color(R.color.zajel_background));
 
         scroll.addView(form, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -306,7 +312,7 @@ public final class AuthActivity extends Activity {
         TextView brand = text(
                 "ZAJEL",
                 30,
-                Color.rgb(24, 45, 61)
+                color(R.color.zajel_ink)
         );
 
         brand.setGravity(Gravity.CENTER);
@@ -315,7 +321,7 @@ public final class AuthActivity extends Activity {
         TextView subtitle = text(
                 signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك",
                 20,
-                Color.rgb(55, 70, 85)
+                color(R.color.zajel_muted)
         );
 
         subtitle.setGravity(Gravity.CENTER);
@@ -373,7 +379,7 @@ public final class AuthActivity extends Activity {
         status = text(
                 "",
                 14,
-                Color.rgb(180, 55, 55)
+                Color.rgb(200, 65, 65)
         );
 
         status.setGravity(Gravity.CENTER);
@@ -418,7 +424,6 @@ public final class AuthActivity extends Activity {
                 return;
             }
 
-            // لا تعرض رسالة حمراء أثناء إنشاء الحساب.
             status.setText("");
 
             container.auth.signUpIdentifier(
@@ -475,12 +480,13 @@ public final class AuthActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(color(R.color.zajel_background));
 
         form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setGravity(Gravity.CENTER_HORIZONTAL);
         form.setPadding(dp(24), dp(24), dp(24), dp(24));
-        form.setBackgroundColor(Color.rgb(247, 249, 252));
+        form.setBackgroundColor(color(R.color.zajel_background));
 
         scroll.addView(form, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -492,7 +498,7 @@ public final class AuthActivity extends Activity {
         TextView brand = text(
                 "ZAJEL",
                 30,
-                Color.rgb(24, 45, 61)
+                color(R.color.zajel_ink)
         );
 
         brand.setGravity(Gravity.CENTER);
@@ -501,7 +507,7 @@ public final class AuthActivity extends Activity {
         TextView subtitle = text(
                 "تأكيد الحساب",
                 22,
-                Color.rgb(55, 70, 85)
+                color(R.color.zajel_ink)
         );
 
         subtitle.setGravity(Gravity.CENTER);
@@ -511,7 +517,7 @@ public final class AuthActivity extends Activity {
                 "أدخل رمز التحقق المكوّن من 6 أرقام الذي أُرسل إلى "
                         + pendingOtpIdentifier,
                 16,
-                Color.rgb(55, 70, 85)
+                color(R.color.zajel_muted)
         );
 
         instructions.setGravity(Gravity.CENTER);
@@ -542,7 +548,7 @@ public final class AuthActivity extends Activity {
         status = text(
                 "",
                 14,
-                Color.rgb(180, 55, 55)
+                Color.rgb(200, 65, 65)
         );
 
         status.setGravity(Gravity.CENTER);
@@ -625,6 +631,12 @@ public final class AuthActivity extends Activity {
         edit.setPadding(dp(16), dp(8), dp(16), dp(8));
         edit.setMinHeight(dp(56));
 
+        edit.setTextColor(color(R.color.zajel_ink));
+        edit.setHintTextColor(color(R.color.zajel_muted));
+        edit.setBackgroundTintList(
+                ColorStateList.valueOf(color(R.color.zajel_accent))
+        );
+
         return edit;
     }
 
@@ -639,19 +651,24 @@ public final class AuthActivity extends Activity {
         button.setMinHeight(dp(52));
         button.setPadding(dp(12), dp(8), dp(12), dp(8));
 
+        button.setTextColor(color(R.color.zajel_accent_text));
+        button.setBackgroundTintList(
+                ColorStateList.valueOf(color(R.color.zajel_accent))
+        );
+
         return button;
     }
 
     private TextView text(
             String value,
             int size,
-            int color) {
+            int textColor) {
 
         TextView view = new TextView(this);
 
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(color);
+        view.setTextColor(textColor);
         view.setPadding(0, dp(8), 0, dp(8));
 
         return view;
@@ -695,5 +712,4 @@ public final class AuthActivity extends Activity {
         super.onDestroy();
         authExecutor.shutdown();
     }
-            }
-                                
+    }
