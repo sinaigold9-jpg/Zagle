@@ -1,7 +1,8 @@
 package com.zajel.app;
 
 import android.app.Activity;
-import android.graphics.Color;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -11,8 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
-import android.content.Intent;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -38,6 +37,16 @@ public final class ExploreActivity extends Activity {
     private AppContainer container;
     private Button findButton;
 
+    private int ink;
+    private int muted;
+    private int accent;
+    private int background;
+    private int surface;
+    private int cardColor;
+    private int dividerColor;
+    private int inputColor;
+    private int accentText;
+
     private int dp(float value) {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
@@ -60,19 +69,61 @@ public final class ExploreActivity extends Activity {
             return;
         }
 
+        loadThemeColors();
         render();
         loadPublicContent();
+    }
+
+    private void loadThemeColors() {
+        ink = getColor(R.color.zajel_ink);
+        muted = getColor(R.color.zajel_muted);
+        accent = getColor(R.color.zajel_accent);
+        background = getColor(R.color.zajel_background);
+        surface = getColor(R.color.zajel_surface);
+        cardColor = getColor(R.color.zajel_card);
+        dividerColor = getColor(R.color.zajel_divider);
+        inputColor = getColor(R.color.zajel_input);
+        accentText = getColor(R.color.zajel_accent_text);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (content != null) {
+            loadThemeColors();
+            content.setBackgroundColor(background);
+            refreshThemeColors();
+        }
+    }
+
+    private void refreshThemeColors() {
+        if (content == null) {
+            return;
+        }
+
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (child instanceof TextView) {
+                ((TextView) child).setTextColor(ink);
+            }
+        }
+
+        if (resultsContainer != null) {
+            resultsContainer.removeAllViews();
+        }
     }
 
     private void render() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(background);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(24), dp(20), dp(24));
-        content.setBackgroundColor(Color.rgb(247, 249, 252));
+        content.setBackgroundColor(background);
 
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -81,20 +132,17 @@ public final class ExploreActivity extends Activity {
 
         setContentView(scroll);
 
-        TextView back = text("‹  رجوع", 17, Color.rgb(0, 115, 180), true);
+        TextView back = text("‹  رجوع", 17, accent, true);
         back.setPadding(0, 0, 0, dp(12));
         content.addView(back);
         back.setOnClickListener(v -> finish());
 
-        TextView title = text(
-                "استكشف", 28, Color.rgb(24, 45, 61), true);
+        TextView title = text("استكشف", 28, ink, true);
         content.addView(title);
 
         TextView subtitle = text(
                 "ابحث عن المستخدمين والمجموعات والغرف العامة",
-                15,
-                Color.rgb(91, 108, 121),
-                false
+                15, muted, false
         );
         subtitle.setPadding(0, dp(8), 0, dp(16));
         content.addView(subtitle);
@@ -107,6 +155,8 @@ public final class ExploreActivity extends Activity {
         search = new EditText(this);
         search.setHint("اسم المستخدم أو الاسم الظاهر");
         search.setTextSize(16);
+        search.setTextColor(ink);
+        search.setHintTextColor(muted);
         search.setSingleLine(true);
         search.setInputType(
                 InputType.TYPE_CLASS_TEXT
@@ -115,6 +165,7 @@ public final class ExploreActivity extends Activity {
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(dp(12), dp(8), dp(12), dp(8));
         search.setMinHeight(dp(52));
+        search.setBackground(round(inputColor, dp(12)));
 
         LinearLayout.LayoutParams searchParams =
                 new LinearLayout.LayoutParams(
@@ -125,9 +176,7 @@ public final class ExploreActivity extends Activity {
         searchParams.setMargins(0, 0, dp(8), 0);
         searchRow.addView(search, searchParams);
 
-        Button clearButton = new Button(this);
-        clearButton.setText("مسح");
-        clearButton.setAllCaps(false);
+        Button clearButton = button("مسح");
         searchRow.addView(clearButton);
 
         clearButton.setOnClickListener(v -> {
@@ -137,10 +186,7 @@ public final class ExploreActivity extends Activity {
             search.requestFocus();
         });
 
-        findButton = new Button(this);
-        findButton.setText("بحث");
-        findButton.setAllCaps(false);
-
+        findButton = button("بحث");
         LinearLayout.LayoutParams findParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -160,12 +206,7 @@ public final class ExploreActivity extends Activity {
             return false;
         });
 
-        status = text(
-                "اكتب كلمة للبحث.",
-                14,
-                Color.rgb(91, 108, 121),
-                false
-        );
+        status = text("اكتب كلمة للبحث.", 14, muted, false);
         status.setPadding(0, dp(8), 0, dp(8));
         content.addView(status);
 
@@ -188,7 +229,7 @@ public final class ExploreActivity extends Activity {
 
                     @Override
                     public void error(Exception error) {
-                        // فشل الاقتراحات لا يعطل البحث.
+                        // لا يتوقف البحث إذا تعذر تحميل الاقتراحات.
                     }
                 }
         );
@@ -206,7 +247,7 @@ public final class ExploreActivity extends Activity {
 
                     @Override
                     public void error(Exception error) {
-                        // فشل الإعلانات لا يعطل البحث.
+                        // لا يتوقف البحث إذا تعذر تحميل الإعلانات.
                     }
                 }
         );
@@ -222,7 +263,6 @@ public final class ExploreActivity extends Activity {
         }
 
         hideKeyboard();
-
         findButton.setEnabled(false);
         status.setText("جارٍ البحث...");
         resultsContainer.removeAllViews();
@@ -283,10 +323,10 @@ public final class ExploreActivity extends Activity {
     }
 
     private void addUserResult(ExploreItem item) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(rounded(Color.WHITE, dp(14)));
+        LinearLayout userCard = new LinearLayout(this);
+        userCard.setOrientation(LinearLayout.VERTICAL);
+        userCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        userCard.setBackground(round(cardColor, dp(14)));
 
         LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(
@@ -297,47 +337,35 @@ public final class ExploreActivity extends Activity {
 
         TextView name = text(
                 safe(item.title, "مستخدم زاجل"),
-                17,
-                Color.rgb(24, 45, 61),
-                true
+                17, ink, true
         );
-        card.addView(name);
+        userCard.addView(name);
 
         if (item.description != null
                 && !item.description.trim().isEmpty()) {
             TextView username = text(
                     item.description.trim(),
-                    14,
-                    Color.rgb(91, 108, 121),
-                    false
+                    14, muted, false
             );
             username.setPadding(0, dp(4), 0, dp(8));
-            card.addView(username);
+            userCard.addView(username);
         }
 
         TextView relationship = text(
                 relationshipLabel(item.relationshipStatus),
-                13,
-                Color.rgb(91, 108, 121),
-                false
+                13, muted, false
         );
         relationship.setPadding(0, dp(4), 0, dp(8));
-        card.addView(relationship);
+        userCard.addView(relationship);
 
-        Button action = new Button(this);
-        action.setAllCaps(false);
-        card.addView(action, new LinearLayout.LayoutParams(
+        Button action = button("");
+        userCard.addView(action, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(46)
         ));
 
-        configureRelationshipAction(
-                item,
-                action,
-                relationship
-        );
-
-        resultsContainer.addView(card, cardParams);
+        configureRelationshipAction(item, action, relationship);
+        resultsContainer.addView(userCard, cardParams);
     }
 
     private void configureRelationshipAction(
@@ -354,18 +382,17 @@ public final class ExploreActivity extends Activity {
                 break;
 
             case "request_sent":
-                action.setText("تم إرسال طلب الصداقة");
-                action.setEnabled(false);
+                action.setText("إلغاء طلب الصداقة");
+                action.setOnClickListener(v ->
+                        cancelFriendRequest(item, action, relationship));
                 break;
 
             case "request_received":
                 action.setText("عرض طلبات الصداقة");
-                action.setOnClickListener(v -> {
-                    startActivity(new Intent(
-                            this,
-                            FriendRequestsActivity.class
-                    ));
-                });
+                action.setOnClickListener(v ->
+                        startActivity(new Intent(
+                                this, FriendRequestsActivity.class
+                        )));
                 break;
 
             default:
@@ -382,10 +409,7 @@ public final class ExploreActivity extends Activity {
             TextView relationship
     ) {
         if (item.ownerId == null || item.ownerId.trim().isEmpty()) {
-            showRelationshipError(
-                    action,
-                    "معرّف المستخدم غير متاح."
-            );
+            showMessage("تعذر تنفيذ العملية", "معرّف المستخدم غير متاح.");
             return;
         }
 
@@ -403,35 +427,32 @@ public final class ExploreActivity extends Activity {
                             }
 
                             String state = safe(result, "none");
-
-                            relationship.setText(
-                                    relationshipLabel(state)
-                            );
+                            relationship.setText(relationshipLabel(state));
 
                             switch (state) {
                                 case "friend":
                                     action.setText("صديق بالفعل");
                                     action.setEnabled(false);
+                                    action.setOnClickListener(null);
                                     break;
 
                                 case "request_sent":
-                                    action.setText(
-                                            "تم إرسال طلب الصداقة"
-                                    );
-                                    action.setEnabled(false);
+                                    action.setText("إلغاء طلب الصداقة");
+                                    action.setEnabled(true);
+                                    action.setOnClickListener(v ->
+                                            cancelFriendRequest(
+                                                    item, action, relationship
+                                            ));
                                     break;
 
                                 case "request_received":
-                                    action.setText(
-                                            "عرض طلبات الصداقة"
-                                    );
+                                    action.setText("عرض طلبات الصداقة");
                                     action.setEnabled(true);
                                     action.setOnClickListener(v ->
                                             startActivity(new Intent(
                                                     ExploreActivity.this,
                                                     FriendRequestsActivity.class
-                                            ))
-                                    );
+                                            )));
                                     break;
 
                                 default:
@@ -451,23 +472,98 @@ public final class ExploreActivity extends Activity {
 
                             action.setEnabled(true);
                             action.setText("إضافة صديق");
+                            action.setOnClickListener(v ->
+                                    sendFriendRequest(
+                                            item, action, relationship
+                                    ));
 
-                            new android.app.AlertDialog.Builder(
-                                    ExploreActivity.this
-                            )
-                                    .setTitle("تعذر إرسال الطلب")
-                                    .setMessage(
-                                            "لم يتم إرسال طلب الصداقة. "
-                                                    + "تحقق من الاتصال "
-                                                    + "وصلاحيات Supabase "
-                                                    + "ثم حاول مجددًا."
-                                    )
-                                    .setPositiveButton("حسنًا", null)
-                                    .show();
+                            showMessage(
+                                    "تعذر إرسال الطلب",
+                                    "لم يتم إرسال طلب الصداقة. تحقق من "
+                                            + "الاتصال وصلاحيات Supabase "
+                                            + "ثم حاول مجددًا."
+                            );
                         });
                     }
                 }
         );
+}
+                
+    private void cancelFriendRequest(
+            ExploreItem item,
+            Button action,
+            TextView relationship
+    ) {
+        if (item.ownerId == null || item.ownerId.trim().isEmpty()) {
+            showMessage("تعذر تنفيذ العملية", "معرّف المستخدم غير متاح.");
+            return;
+        }
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("إلغاء طلب الصداقة")
+                .setMessage(
+                        "هل تريد إلغاء طلب الصداقة المرسل إلى هذا المستخدم؟"
+                )
+                .setNegativeButton("رجوع", null)
+                .setPositiveButton("إلغاء الطلب", (dialog, which) -> {
+                    action.setEnabled(false);
+                    action.setText("جارٍ إلغاء الطلب...");
+
+                    container.friendRequests.cancelOutgoingRequest(
+                            item.ownerId,
+                            new SupabaseFriendRequestRepository.Callback<Void>() {
+                                @Override
+                                public void success(Void result) {
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+
+                                        relationship.setText(
+                                                relationshipLabel("none")
+                                        );
+                                        action.setText("إضافة صديق");
+                                        action.setEnabled(true);
+                                        action.setOnClickListener(v ->
+                                                sendFriendRequest(
+                                                        item,
+                                                        action,
+                                                        relationship
+                                                ));
+                                    });
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) {
+                                            return;
+                                        }
+
+                                        action.setText(
+                                                "إلغاء طلب الصداقة"
+                                        );
+                                        action.setEnabled(true);
+                                        action.setOnClickListener(v ->
+                                                cancelFriendRequest(
+                                                        item,
+                                                        action,
+                                                        relationship
+                                                ));
+
+                                        showMessage(
+                                                "تعذر إلغاء الطلب",
+                                                "لم يتم إلغاء طلب الصداقة. "
+                                                        + "تحقق من الاتصال "
+                                                        + "وصلاحيات Supabase "
+                                                        + "ثم حاول مجددًا."
+                                        );
+                                    });
+                                }
+                            }
+                    );
+                })
+                .show();
     }
 
     private String relationshipLabel(String state) {
@@ -504,12 +600,7 @@ public final class ExploreActivity extends Activity {
     }
 
     private void addHeading(String heading) {
-        TextView label = text(
-                heading,
-                20,
-                Color.rgb(24, 45, 61),
-                true
-        );
+        TextView label = text(heading, 20, ink, true);
         label.setPadding(0, dp(16), 0, dp(10));
         resultsContainer.addView(label);
     }
@@ -527,14 +618,9 @@ public final class ExploreActivity extends Activity {
     }
 
     private void addSimpleCard(String value) {
-        TextView row = text(
-                value,
-                15,
-                Color.rgb(40, 55, 68),
-                false
-        );
+        TextView row = text(value, 15, ink, false);
         row.setPadding(dp(14), dp(14), dp(14), dp(14));
-        row.setBackground(rounded(Color.WHITE, dp(12)));
+        row.setBackground(round(cardColor, dp(12)));
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
@@ -588,6 +674,15 @@ public final class ExploreActivity extends Activity {
         return out;
     }
 
+    private Button button(String label) {
+        Button result = new Button(this);
+        result.setText(label);
+        result.setAllCaps(false);
+        result.setTextColor(accentText);
+        result.setBackground(round(accent, dp(12)));
+        return result;
+    }
+
     private TextView text(
             String value,
             float size,
@@ -600,21 +695,18 @@ public final class ExploreActivity extends Activity {
         view.setTextColor(color);
 
         if (bold) {
-            view.setTypeface(
-                    view.getTypeface(),
-                    Typeface.BOLD
-            );
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
 
         return view;
     }
 
-    private GradientDrawable rounded(int color, int radius) {
+    private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
         return drawable;
-  }
+    }
 
     private String safe(String value, String fallback) {
         return value == null || value.trim().isEmpty()
@@ -622,15 +714,9 @@ public final class ExploreActivity extends Activity {
                 : value.trim();
     }
 
-    private void showRelationshipError(
-            Button action,
-            String message
-    ) {
-        action.setEnabled(true);
-        action.setText("إضافة صديق");
-
+    private void showMessage(String title, String message) {
         new android.app.AlertDialog.Builder(this)
-                .setTitle("تعذر تنفيذ العملية")
+                .setTitle(title)
                 .setMessage(message)
                 .setPositiveButton("حسنًا", null)
                 .show();
@@ -643,14 +729,15 @@ public final class ExploreActivity extends Activity {
                             Context.INPUT_METHOD_SERVICE
                     );
 
-            if (manager != null) {
+            if (manager != null && search != null) {
                 manager.hideSoftInputFromWindow(
                         search.getWindowToken(),
                         0
                 );
             }
         } catch (Exception ignored) {
-            // لا يؤثر إخفاء لوحة المفاتيح في عملية البحث.
+            // إخفاء لوحة المفاتيح ليس شرطًا لنجاح البحث.
         }
     }
-}
+                                                    }
+            
