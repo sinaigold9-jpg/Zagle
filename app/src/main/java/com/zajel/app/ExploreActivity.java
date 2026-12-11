@@ -23,8 +23,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ExploreRepository;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
+import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.PublicAd;
 import com.zajel.app.domain.PublicSuggestion;
@@ -121,9 +123,7 @@ public final class ExploreActivity extends Activity {
             }
         }
 
-        if (resultsContainer != null) {
-            resultsContainer.removeAllViews();
-        }
+        // لا تمسح نتائج البحث عند العودة من شاشة المحادثة.
     }
 
     private void render() {
@@ -446,7 +446,7 @@ public final class ExploreActivity extends Activity {
                 }
         );
     }
-    
+
     private void addUserResult(ExploreItem item) {
         LinearLayout userCard = new LinearLayout(this);
         userCard.setOrientation(LinearLayout.VERTICAL);
@@ -508,8 +508,7 @@ public final class ExploreActivity extends Activity {
 
         switch (current) {
             case "friend":
-                action.setText("صديق بالفعل");
-                action.setEnabled(false);
+                configureDirectChatAction(item, action);
                 break;
 
             case "request_sent":
@@ -537,6 +536,90 @@ public final class ExploreActivity extends Activity {
                         ));
                 break;
         }
+    }
+
+    private void configureDirectChatAction(
+            ExploreItem item,
+            Button action
+    ) {
+        action.setText("مراسلة");
+        action.setEnabled(true);
+        action.setOnClickListener(v -> openDirectChat(item, action));
+    }
+
+    private void openDirectChat(
+            ExploreItem item,
+            Button action
+    ) {
+        if (item == null
+                || item.ownerId == null
+                || item.ownerId.trim().isEmpty()) {
+            showMessage(
+                    "تعذر فتح المحادثة",
+                    "معرّف المستخدم غير متاح. حدّث نتائج البحث وحاول مجددًا."
+            );
+            return;
+        }
+
+        action.setEnabled(false);
+        action.setText("جارٍ فتح المحادثة...");
+
+        container.chats.openDirectConversation(
+                item.ownerId,
+                new ChatRepository.Callback<Conversation>() {
+                    @Override
+                    public void success(Conversation conversation) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (conversation == null
+                                    || conversation.id == null
+                                    || conversation.id.trim().isEmpty()) {
+                                configureDirectChatAction(item, action);
+                                showMessage(
+                                        "تعذر فتح المحادثة",
+                                        "لم تُرجع قاعدة البيانات معرّف محادثة صالحًا."
+                                );
+                                return;
+                            }
+
+                            Intent intent = new Intent(
+                                    ExploreActivity.this,
+                                    ChatActivity.class
+                            );
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_ID,
+                                    conversation.id
+                            );
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_TITLE,
+                                    safe(conversation.title, item.title)
+                            );
+
+                            startActivity(intent);
+                            configureDirectChatAction(item, action);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            configureDirectChatAction(item, action);
+                            showMessage(
+                                    "تعذر فتح المحادثة",
+                                    "تأكد من قبول طلب الصداقة ومن تنفيذ إعداد SQL "
+                                            + "في Supabase، ثم حاول مجددًا."
+                            );
+                        });
+                    }
+                }
+        );
     }
 
     private void sendFriendRequest(
@@ -574,9 +657,7 @@ public final class ExploreActivity extends Activity {
 
                             switch (state) {
                                 case "friend":
-                                    action.setText("صديق بالفعل");
-                                    action.setEnabled(false);
-                                    action.setOnClickListener(null);
+                                    configureDirectChatAction(item, action);
                                     break;
 
                                 case "request_sent":
@@ -588,7 +669,7 @@ public final class ExploreActivity extends Activity {
                                             cancelFriendRequest(
                                                     item,
                                                     action,
-                                                    relationship
+                                                                                                    relationship
                                             ));
                                     break;
 
@@ -915,5 +996,4 @@ public final class ExploreActivity extends Activity {
             // إخفاء لوحة المفاتيح ليس شرطًا لنجاح البحث.
         }
     }
-                }
-                            
+                        }
