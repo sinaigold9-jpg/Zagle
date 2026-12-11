@@ -48,7 +48,7 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                         ? ""
                         : query.trim();
 
-                // Allow searches such as @alex as well as alex.
+                // Accept @username, @@username, and plain usernames.
                 while (normalized.startsWith("@")) {
                     normalized = normalized.substring(1).trim();
                 }
@@ -71,15 +71,20 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                         + "&select=id,title,description,owner_id"
                         + "&limit=25";
 
-                addGroups(
-                        result,
-                        api.request(
-                                "GET",
-                                groupsPath,
-                                user.accessToken,
-                                null
-                        )
-                );
+                // Group search errors must not block user discovery.
+                try {
+                    addGroups(
+                            result,
+                            api.request(
+                                    "GET",
+                                    groupsPath,
+                                    user.accessToken,
+                                    null
+                            )
+                    );
+                } catch (Exception ignored) {
+                    // Continue with rooms and profiles.
+                }
 
                 String roomsPath =
                         "/rest/v1/rooms"
@@ -89,15 +94,20 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                         + "&select=id,title,description,owner_id"
                         + "&limit=25";
 
-                addRooms(
-                        result,
-                        api.request(
-                                "GET",
-                                roomsPath,
-                                user.accessToken,
-                                null
-                        )
-                );
+                // Room search errors must not block user discovery.
+                try {
+                    addRooms(
+                            result,
+                            api.request(
+                                    "GET",
+                                    roomsPath,
+                                    user.accessToken,
+                                    null
+                            )
+                    );
+                } catch (Exception ignored) {
+                    // Continue with profiles.
+                }
 
                 String profilesPath =
                         "/rest/v1/profiles"
@@ -154,7 +164,7 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                             : !fullName.isEmpty()
                                     ? fullName
                                     : !username.isEmpty()
-                                            ? "@" + username
+                                            ? "@" + removeAt(username)
                                             : "مستخدم زاجل";
 
                     String subtitle = username.isEmpty()
@@ -441,4 +451,5 @@ public final class SupabaseExploreRepository implements ExploreRepository {
         return user;
     }
                     }
-                        
+
+                    
