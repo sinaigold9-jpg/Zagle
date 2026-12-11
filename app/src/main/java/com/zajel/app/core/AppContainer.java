@@ -22,6 +22,7 @@ import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
 import com.zajel.app.data.SupabaseCommunityRepository;
 import com.zajel.app.data.SupabaseExploreRepository;
+import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.data.SupabaseGroupRepository;
 import com.zajel.app.data.SupabaseNotificationRepository;
 import com.zajel.app.data.SupabaseProfileRepository;
@@ -44,6 +45,8 @@ public final class AppContainer {
     public final ChannelRepository channels;
     public final CommunityRepository communities;
     public final SecurityRepository security;
+
+    public final SupabaseFriendRequestRepository friendRequests;
 
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
@@ -92,5 +95,8 @@ public final class AppContainer {
 
         security =
                 new SupabaseSecurityRepository(api, sessionStore);
+
+        friendRequests =
+                new SupabaseFriendRequestRepository(api, sessionStore);
     }
 }
