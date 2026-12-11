@@ -612,9 +612,9 @@ public final class ExploreActivity extends Activity {
     private GradientDrawable rounded(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
-        drawable.setCornerRadius(radius)
-                    return drawable;
-    }
+        drawable.setCornerRadius(radius);
+        return drawable;
+  }
 
     private String safe(String value, String fallback) {
         return value == null || value.trim().isEmpty()
