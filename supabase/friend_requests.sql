@@ -106,3 +106,4 @@ execute function public.guard_friend_request_update();
 
 grant select, insert, update
 on public.friend_requests to authenticated;
+
