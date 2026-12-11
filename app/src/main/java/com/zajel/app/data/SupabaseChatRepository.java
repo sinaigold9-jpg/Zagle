@@ -62,8 +62,6 @@ public final class SupabaseChatRepository implements ChatRepository {
     }
 
     @Override
-    
-    @Override
     public void conversations(Callback<List<Conversation>> cb) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
