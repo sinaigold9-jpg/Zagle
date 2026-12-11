@@ -35,6 +35,154 @@ public final class SupabaseFriendRequestRepository {
         this.sessions = sessions;
     }
 
+    /**
+     * Sends a friend request to a discoverable profile.
+     *
+     * Possible results:
+     * request_sent
+     * request_received
+     * friend
+     */
+    public void sendRequest(
+            String targetUserId,
+            Callback<String> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession user = required();
+                String targetId = validateTarget(targetUserId, user);
+
+                // Only discoverable accounts can receive new requests.
+                String profilePath =
+                        "/rest/v1/profiles"
+                        + "?id=eq." + encode(targetId)
+                        + "&is_discoverable=eq.true"
+                        + "&select=id"
+                        + "&limit=1";
+
+                JSONArray profiles = rows(api.request(
+                        "GET",
+                        profilePath,
+                        user.accessToken,
+                        null
+                ));
+
+                if (profiles.length() == 0) {
+                    throw new IllegalStateException(
+                            "هذا الحساب غير متاح لإرسال طلب صداقة."
+                    );
+                }
+
+                // Check existing requests in both directions.
+                String existingPath =
+                        "/rest/v1/friend_requests"
+                        + "?or=(and(sender_id.eq."
+                        + encode(user.userId)
+                        + ",receiver_id.eq."
+                        + encode(targetId)
+                        + "),and(sender_id.eq."
+                        + encode(targetId)
+                        + ",receiver_id.eq."
+                        + encode(user.userId)
+                        + "))"
+                        + "&status=in.(pending,accepted)"
+                        + "&select=sender_id,receiver_id,status"
+                        + "&limit=2";
+
+                JSONArray existing = rows(api.request(
+                        "GET",
+                        existingPath,
+                        user.accessToken,
+                        null
+                ));
+
+                for (int i = 0; i < existing.length(); i++) {
+                    JSONObject item = existing.optJSONObject(i);
+
+                    if (item == null) {
+                        continue;
+                    }
+
+                    String senderId =
+                            item.optString("sender_id", "");
+
+                    String status =
+                            item.optString("status", "");
+
+                    if ("accepted".equalsIgnoreCase(status)) {
+                        callback.success("friend");
+                        return;
+                    }
+
+                    if ("pending".equalsIgnoreCase(status)) {
+                        callback.success(
+                                user.userId.equals(senderId)
+                                        ? "request_sent"
+                                        : "request_received"
+                        );
+                        return;
+                    }
+                }
+
+                JSONObject body = new JSONObject();
+                body.put("sender_id", user.userId);
+                body.put("receiver_id", targetId);
+                body.put("status", "pending");
+
+                api.request(
+                        "POST",
+                        "/rest/v1/friend_requests",
+                        user.accessToken,
+                        body
+                );
+
+                callback.success("request_sent");
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    /**
+     * Cancels a pending request sent by the current user.
+     */
+    public void cancelOutgoingRequest(
+            String targetUserId,
+            Callback<Void> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession user = required();
+                String targetId = validateTarget(targetUserId, user);
+
+                String path =
+                        "/rest/v1/friend_requests"
+                        + "?sender_id=eq." + encode(user.userId)
+                        + "&receiver_id=eq." + encode(targetId)
+                        + "&status=eq.pending";
+
+                JSONObject body = new JSONObject();
+                body.put("status", "rejected");
+
+                api.request(
+                        "PATCH",
+                        path,
+                        user.accessToken,
+                        body
+                );
+
+                callback.success(null);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    /**
+     * Lists incoming pending friend requests.
+     */
     public void listIncoming(
             Callback<List<FriendRequest>> callback
     ) {
@@ -51,20 +199,17 @@ public final class SupabaseFriendRequestRepository {
                         + "&order=created_at.desc"
                         + "&limit=100";
 
-                JSONObject response = api.request(
+                JSONArray data = rows(api.request(
                         "GET",
                         path,
                         user.accessToken,
                         null
-                );
+                ));
 
-                JSONArray rows = rows(response);
+                List<FriendRequest> requests = new ArrayList<>();
 
-                List<FriendRequest> requests =
-                        new ArrayList<>();
-
-                for (int i = 0; i < rows.length(); i++) {
-                    JSONObject item = rows.optJSONObject(i);
+                for (int i = 0; i < data.length(); i++) {
+                    JSONObject item = data.optJSONObject(i);
 
                     if (item == null) {
                         continue;
@@ -79,20 +224,17 @@ public final class SupabaseFriendRequestRepository {
                     String createdAt =
                             item.optString("created_at", "");
 
-                    String senderName =
-                            loadSenderName(
-                                    senderId,
-                                    user.accessToken
-                            );
-
-                    requests.add(
-                            new FriendRequest(
-                                    requestId,
-                                    senderId,
-                                    senderName,
-                                    createdAt
-                            )
+                    String senderName = loadSenderName(
+                            senderId,
+                            user.accessToken
                     );
+
+                    requests.add(new FriendRequest(
+                            requestId,
+                            senderId,
+                            senderName,
+                            createdAt
+                    ));
                 }
 
                 callback.success(requests);
@@ -103,6 +245,9 @@ public final class SupabaseFriendRequestRepository {
         });
     }
 
+    /**
+     * Accepts an incoming pending request.
+     */
     public void accept(
             String requestId,
             Callback<Void> callback
@@ -110,6 +255,9 @@ public final class SupabaseFriendRequestRepository {
         respond(requestId, "accepted", callback);
     }
 
+    /**
+     * Rejects an incoming pending request.
+     */
     public void reject(
             String requestId,
             Callback<Void> callback
@@ -130,6 +278,13 @@ public final class SupabaseFriendRequestRepository {
                         || requestId.trim().isEmpty()) {
                     throw new IllegalArgumentException(
                             "معرّف طلب الصداقة غير صالح."
+                    );
+                }
+
+                if (!"accepted".equals(status)
+                        && !"rejected".equals(status)) {
+                    throw new IllegalArgumentException(
+                            "حالة طلب الصداقة غير صالحة."
                     );
                 }
 
@@ -170,19 +325,16 @@ public final class SupabaseFriendRequestRepository {
 
         String path =
                 "/rest/v1/profiles"
-                + "?id=eq."
-                + encode(senderId)
+                + "?id=eq." + encode(senderId)
                 + "&select=display_name,username"
                 + "&limit=1";
 
-        JSONObject response = api.request(
+        JSONArray profiles = rows(api.request(
                 "GET",
                 path,
                 accessToken,
                 null
-        );
-
-        JSONArray profiles = rows(response);
+        ));
 
         if (profiles.length() == 0) {
             return "مستخدم زاجل";
@@ -195,22 +347,42 @@ public final class SupabaseFriendRequestRepository {
         }
 
         String displayName =
-                profile.optString("display_name", "").trim();
+                clean(profile.optString("display_name", ""));
 
-        if (!displayName.isEmpty()
-                && !"null".equalsIgnoreCase(displayName)) {
+        if (!displayName.isEmpty()) {
             return displayName;
         }
 
         String username =
-                profile.optString("username", "").trim();
+                clean(profile.optString("username", ""));
 
-        if (!username.isEmpty()
-                && !"null".equalsIgnoreCase(username)) {
-            return username;
+        if (!username.isEmpty()) {
+            return "@" + removeAt(username);
         }
 
         return "مستخدم زاجل";
+    }
+
+    private String validateTarget(
+            String targetUserId,
+            UserSession user
+    ) {
+        if (targetUserId == null
+                || targetUserId.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "حساب المستخدم غير صالح."
+            );
+        }
+
+        String targetId = targetUserId.trim();
+
+        if (targetId.equals(user.userId)) {
+            throw new IllegalArgumentException(
+                    "لا يمكنك إرسال طلب صداقة إلى حسابك."
+            );
+        }
+
+        return targetId;
     }
 
     private UserSession required() {
@@ -236,15 +408,30 @@ public final class SupabaseFriendRequestRepository {
 
         JSONArray result = response.optJSONArray("rows");
 
-        if (result != null) {
-            return result;
+        if (result == null) {
+            result = response.optJSONArray("data");
         }
 
-        result = response.optJSONArray("data");
+        return result == null ? new JSONArray() : result;
+    }
 
-        return result == null
-                ? new JSONArray()
-                : result;
+    private String clean(String value) {
+        if (value == null
+                || "null".equalsIgnoreCase(value.trim())) {
+            return "";
+        }
+
+        return value.trim();
+    }
+
+    private String removeAt(String username) {
+        String value = username == null ? "" : username.trim();
+
+        while (value.startsWith("@")) {
+            value = value.substring(1);
+        }
+
+        return value;
     }
 
     private String encode(String value) throws Exception {
@@ -253,4 +440,5 @@ public final class SupabaseFriendRequestRepository {
                 StandardCharsets.UTF_8.name()
         );
     }
-  }
+                                 }
+            
