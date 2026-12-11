@@ -13,7 +13,7 @@ alter table public.profiles
 -- can work for accounts created before this change.
 update public.profiles
 set is_discoverable = true
-where is_discoverable = false;
+where is_discoverable is distinct from true;
 
 create table if not exists public.explore_suggestions (
   id uuid primary key default uuid_generate_v4(),
