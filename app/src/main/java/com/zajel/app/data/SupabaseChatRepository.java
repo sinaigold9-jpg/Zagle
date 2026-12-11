@@ -181,6 +181,82 @@ public final class SupabaseChatRepository implements ChatRepository {
         });
     }
 
+    /**
+     * Opens an existing direct conversation or creates one
+     * through the secure Supabase RPC function.
+     *
+     * The database function must verify friendship and blocks.
+     */
+    @Override
+    public void openDirectConversation(
+            String friendUserId,
+            Callback<Conversation> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession u = required();
+
+                if (friendUserId == null
+                        || friendUserId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "معرّف الصديق غير صالح."
+                    );
+                }
+
+                String friendId = friendUserId.trim();
+
+                if (friendId.equals(u.userId)) {
+                    throw new IllegalArgumentException(
+                            "لا يمكنك فتح محادثة مباشرة مع حسابك."
+                    );
+                }
+
+                JSONObject payload = new JSONObject()
+                        .put("p_friend_id", friendId);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/open_direct_conversation_with_friend",
+                        u.accessToken,
+                        payload
+                );
+
+                JSONArray rows = response.optJSONArray("rows");
+
+                JSONObject result = rows == null
+                        ? null
+                        : rows.optJSONObject(0);
+
+                if (result == null) {
+                    throw new IOException(
+                            "لم تُرجع قاعدة البيانات محادثة صالحة."
+                    );
+                }
+
+                String conversationId =
+                        result.optString("conversation_id", "");
+
+                String conversationTitle =
+                        result.optString("conversation_title", "");
+
+                if (conversationId.trim().isEmpty()) {
+                    throw new IOException(
+                            "لم يتم استلام معرّف المحادثة من Supabase."
+                    );
+                }
+
+                cb.success(new Conversation(
+                        conversationId,
+                        conversationTitle,
+                        true
+                ));
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
     @Override
     public void messages(
             String id,
@@ -209,6 +285,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                 if (rows != null) {
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject x = rows.optJSONObject(i);
+
                         if (x != null) {
                             out.add(message(x));
                         }
@@ -231,8 +308,13 @@ public final class SupabaseChatRepository implements ChatRepository {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 cb.success(insertMessage(
-                        required(), id, body, "text",
-                        null, null, 0
+                        required(),
+                        id,
+                        body,
+                        "text",
+                        null,
+                        null,
+                        0
                 ));
             } catch (Exception e) {
                 cb.error(e);
@@ -350,7 +432,9 @@ public final class SupabaseChatRepository implements ChatRepository {
         JSONObject x = first(r);
 
         if (x == null) {
-            throw new IOException("Message was not acknowledged");
+            throw new IOException(
+                    "Message was not acknowledged"
+            );
         }
 
         if (path != null && name != null) {
@@ -395,6 +479,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                         required().accessToken,
                         new JSONObject().put("status", status.name())
                 );
+
                 cb.success(true);
             } catch (Exception e) {
                 cb.error(e);
@@ -422,6 +507,7 @@ public final class SupabaseChatRepository implements ChatRepository {
         }
 
         MessageStatus st;
+
         try {
             st = MessageStatus.valueOf(
                     x.optString("status", "SENT")
@@ -450,10 +536,12 @@ public final class SupabaseChatRepository implements ChatRepository {
         UserSession u = sessions.read();
 
         if (u == null) {
-            throw new IllegalStateException("Not signed in");
+            throw new IllegalStateException(
+                    "Not signed in"
+            );
         }
 
         return u;
     }
-            }
-            
+    }
+                                
