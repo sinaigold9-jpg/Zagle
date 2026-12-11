@@ -1,0 +1,390 @@
+package com.zajel.app;
+
+import android.app.Activity;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.SupabaseFriendRequestRepository;
+import com.zajel.app.domain.FriendRequest;
+
+import java.util.List;
+
+public final class FriendRequestsActivity extends Activity {
+
+    private AppContainer container;
+
+    private LinearLayout list;
+    private TextView status;
+    private Button refreshButton;
+
+    private int ink;
+    private int muted;
+    private int accent;
+    private int accentText;
+    private int background;
+    private int card;
+    private int divider;
+
+    private boolean loading;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+
+        loadColors();
+
+        container = ((ZajelApplication) getApplication())
+                .container();
+
+        render();
+        loadRequests();
+    }
+
+    private void loadColors() {
+        ink = getColor(R.color.zajel_ink);
+        muted = getColor(R.color.zajel_muted);
+        accent = getColor(R.color.zajel_accent);
+        accentText = getColor(R.color.zajel_accent_text);
+        background = getColor(R.color.zajel_background);
+        card = getColor(R.color.zajel_card);
+        divider = getColor(R.color.zajel_divider);
+    }
+
+    private void render() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(background);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(18), dp(18), dp(24));
+        root.setBackgroundColor(background);
+
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        setContentView(scroll);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView back = text("‹", 32, ink, true);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(
+                dp(42), dp(48)
+        ));
+        back.setOnClickListener(v -> finish());
+
+        TextView title = text("طلبات الصداقة", 24, ink, true);
+        title.setPadding(dp(8), 0, 0, 0);
+
+        header.addView(title, new LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1
+        ));
+
+        root.addView(header);
+
+        TextView subtitle = text(
+                "الطلبات الواردة إليك",
+                14,
+                muted,
+                false
+        );
+        subtitle.setPadding(0, dp(4), 0, dp(12));
+        root.addView(subtitle);
+
+        refreshButton = button("تحديث الطلبات");
+        refreshButton.setOnClickListener(v -> loadRequests());
+
+        root.addView(refreshButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+        ));
+
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+
+        LinearLayout.LayoutParams lineParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(1)
+                );
+        lineParams.topMargin = dp(14);
+        lineParams.bottomMargin = dp(10);
+
+        root.addView(line, lineParams);
+
+        status = text(
+                "جارٍ تحميل طلبات الصداقة...",
+                14,
+                muted,
+                false
+        );
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(8), dp(20), dp(8), dp(20));
+        root.addView(status);
+
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        root.addView(list);
+    }
+
+    private void loadRequests() {
+        if (loading) {
+            return;
+        }
+
+        loading = true;
+        refreshButton.setEnabled(false);
+        status.setVisibility(View.VISIBLE);
+        status.setText("جارٍ تحميل طلبات الصداقة...");
+        list.removeAllViews();
+
+        container.friendRequests.listIncoming(
+                new SupabaseFriendRequestRepository.Callback<
+                        List<FriendRequest>>() {
+
+                    @Override
+                    public void success(List<FriendRequest> requests) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            refreshButton.setEnabled(true);
+                            list.removeAllViews();
+
+                            if (requests == null || requests.isEmpty()) {
+                                status.setText(
+                                        "لا توجد طلبات صداقة واردة حاليًا."
+                                );
+                                status.setVisibility(View.VISIBLE);
+                                return;
+                            }
+
+                            status.setVisibility(View.GONE);
+
+                            for (FriendRequest request : requests) {
+                                if (request != null) {
+                                    addRequest(request);
+                                }
+                            }
+
+                            if (list.getChildCount() == 0) {
+                                status.setText(
+                                        "لا توجد طلبات صداقة واردة حاليًا."
+                                );
+                                status.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            refreshButton.setEnabled(true);
+                            status.setVisibility(View.VISIBLE);
+                            status.setText(
+                                    "تعذر تحميل الطلبات. تحقق من الاتصال "
+                                            + "وتأكد من إعداد قاعدة البيانات، "
+                                            + "ثم اضغط تحديث."
+                            );
+                        });
+                    }
+                }
+        );
+    }
+
+    private void addRequest(FriendRequest request) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding(dp(14), dp(14), dp(14), dp(14));
+        item.setBackground(rounded(card, dp(14)));
+
+        LinearLayout.LayoutParams itemParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+        itemParams.bottomMargin = dp(10);
+
+        TextView name = text(
+                request.senderName,
+                17,
+                ink,
+                true
+        );
+        item.addView(name);
+
+        TextView date = text(
+                request.createdAt == null
+                        || request.createdAt.isEmpty()
+                        ? ""
+                        : "تاريخ الطلب: " + request.createdAt,
+                12,
+                muted,
+                false
+        );
+        date.setPadding(0, dp(5), 0, dp(12));
+        item.addView(date);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button accept = button("قبول");
+        Button reject = button("رفض");
+
+        LinearLayout.LayoutParams actionParams =
+                new LinearLayout.LayoutParams(
+                        0,
+                        dp(46),
+                        1
+                );
+
+        actions.addView(accept, actionParams);
+
+        LinearLayout.LayoutParams rejectParams =
+                new LinearLayout.LayoutParams(
+                        0,
+                        dp(46),
+                        1
+                );
+        rejectParams.setMargins(dp(8), 0, 0, 0);
+
+        actions.addView(reject, rejectParams);
+
+        item.addView(actions);
+        list.addView(item, itemParams);
+
+        accept.setOnClickListener(v ->
+                respond(request, true, accept, reject));
+
+        reject.setOnClickListener(v ->
+                respond(request, false, accept, reject));
+    }
+
+    private void respond(
+            FriendRequest request,
+            boolean acceptRequest,
+            Button accept,
+            Button reject
+    ) {
+        if (request == null || loading) {
+            return;
+        }
+
+        accept.setEnabled(false);
+        reject.setEnabled(false);
+
+        SupabaseFriendRequestRepository.Callback<Void> callback =
+                new SupabaseFriendRequestRepository.Callback<Void>() {
+
+                    @Override
+                    public void success(Void result) {
+                        runOnUiThread(() -> {
+                            loading = false;
+
+                            status.setVisibility(View.VISIBLE);
+                            status.setText(
+                                    acceptRequest
+                                            ? "تم قبول الطلب."
+                                            : "تم رفض الطلب."
+                            );
+
+                            loadRequests();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            accept.setEnabled(true);
+                            reject.setEnabled(true);
+
+                            status.setVisibility(View.VISIBLE);
+                            status.setText(
+                                    "تعذر تنفيذ العملية. تحقق من الاتصال "
+                                            + "وصلاحيات Supabase ثم حاول مجددًا."
+                            );
+                        });
+                    }
+                };
+
+        loading = true;
+
+        if (acceptRequest) {
+            container.friendRequests.accept(
+                    request.id,
+                    callback
+            );
+        } else {
+            container.friendRequests.reject(
+                    request.id,
+                    callback
+            );
+        }
+    }
+
+    private TextView text(
+            String value,
+            int size,
+            int color,
+            boolean bold
+    ) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.RIGHT);
+
+        if (bold) {
+            view.setTypeface(
+                    Typeface.DEFAULT,
+                    Typeface.BOLD
+            );
+        }
+
+        return view;
+    }
+
+    private Button button(String label) {
+        Button view = new Button(this);
+        view.setText(label);
+        view.setTextSize(14);
+        view.setAllCaps(false);
+        view.setMinHeight(dp(44));
+        view.setPadding(dp(8), dp(4), dp(8), dp(4));
+        view.setTextColor(accentText);
+        view.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(accent)
+        );
+        return view;
+    }
+
+    private GradientDrawable rounded(int fillColor, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fillColor);
+        drawable.setCornerRadius(radius);
+        drawable.setStroke(dp(1), divider);
+        return drawable;
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+      }
