@@ -1,4 +1,5 @@
 -- Zajel: securely create or reuse a direct conversation between friends.
+-- File: supabase/direct_friend_chat.sql
 -- Run this script in the Supabase SQL Editor.
 
 begin;
@@ -45,7 +46,7 @@ begin
         raise exception 'You can only chat with accepted friends';
     end if;
 
-    -- Respect blocks in either direction.
+    -- Prevent conversations between blocked accounts.
     if exists (
         select 1
         from public.user_blocks b
@@ -59,7 +60,18 @@ begin
         raise exception 'This conversation is not allowed';
     end if;
 
-    -- Reuse an existing direct conversation with exactly these two members.
+    -- Serialize requests for this pair to prevent duplicate chats.
+    perform pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            least(v_user_id::text, p_friend_id::text)
+            || ':'
+            || greatest(v_user_id::text, p_friend_id::text),
+            0
+        )
+    );
+
+    -- Reuse an existing direct conversation containing
+    -- exactly these two users.
     select c.id, c.title
       into v_conversation_id, v_title
     from public.conversations c
@@ -90,9 +102,10 @@ begin
         return;
     end if;
 
+    -- Use the friend's public display name as the chat title.
     select coalesce(
-        nullif(trim(p.display_name), ''),
-        nullif(trim(p.username), ''),
+        nullif(pg_catalog.btrim(p.display_name), ''),
+        nullif(pg_catalog.btrim(p.username), ''),
         'مستخدم زاجل'
     )
     into v_title
@@ -111,8 +124,7 @@ begin
     )
     returning id into v_conversation_id;
 
-    -- SECURITY DEFINER allows the function to add both members
-    -- without granting clients permission to add arbitrary users.
+    -- Add both participants using this trusted database function.
     insert into public.conversation_members (
         conversation_id,
         user_id,
@@ -127,6 +139,7 @@ begin
 end;
 $$;
 
+-- Only authenticated users may call this RPC.
 revoke all
 on function public.open_direct_conversation_with_friend(uuid)
 from public, anon;
@@ -136,4 +149,3 @@ on function public.open_direct_conversation_with_friend(uuid)
 to authenticated;
 
 commit;
-      
