@@ -92,19 +92,20 @@ public final class SupabaseClient {
             );
 
             connection.setRequestProperty(
-        "Accept",
-        "application/json"
-);
-
-           if ("POST".equalsIgnoreCase(method)
-        && path.startsWith("/rest/v1/")
-        && !path.contains("/rpc/")) {
-    connection.setRequestProperty(
-            "Prefer",
-            "return=representation"
-    );
-}
+                    "Accept",
+                    "application/json"
             );
+
+            // Ask Supabase REST to return inserted rows.
+            // RPC calls keep their existing response behavior.
+            if ("POST".equalsIgnoreCase(method)
+                    && path.startsWith("/rest/v1/")
+                    && !path.contains("/rpc/")) {
+                connection.setRequestProperty(
+                        "Prefer",
+                        "return=representation"
+                );
+            }
 
             if (bearer != null && !bearer.isEmpty()) {
                 connection.setRequestProperty(
@@ -314,3 +315,4 @@ public final class SupabaseClient {
         }
     }
                     }
+    
