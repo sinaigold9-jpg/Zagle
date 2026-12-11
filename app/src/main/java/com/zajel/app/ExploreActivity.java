@@ -6,7 +6,11 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,6 +40,14 @@ public final class ExploreActivity extends Activity {
     private TextView status;
     private AppContainer container;
     private Button findButton;
+
+    private final Handler searchHandler =
+            new Handler(Looper.getMainLooper());
+
+    private Runnable pendingSearch;
+    private int searchGeneration = 0;
+
+    private static final long SEARCH_DEBOUNCE_MS = 350L;
 
     private int ink;
     private int muted;
@@ -173,6 +185,7 @@ public final class ExploreActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f
                 );
+
         searchParams.setMargins(0, 0, dp(8), 0);
         searchRow.addView(search, searchParams);
 
@@ -181,26 +194,54 @@ public final class ExploreActivity extends Activity {
 
         clearButton.setOnClickListener(v -> {
             search.setText("");
-            resultsContainer.removeAllViews();
-            status.setText("اكتب اسمًا للبحث عن مستخدم أو محتوى عام.");
             search.requestFocus();
         });
 
         findButton = button("بحث");
+
         LinearLayout.LayoutParams findParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
+
         findParams.topMargin = dp(8);
         findParams.bottomMargin = dp(8);
         content.addView(findButton, findParams);
 
-        findButton.setOnClickListener(v -> runSearch());
+        findButton.setOnClickListener(v -> runSearch(true));
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s,
+                    int start,
+                    int count,
+                    int after
+            ) {
+                // لا نحتاج إلى النص السابق.
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s,
+                    int start,
+                    int before,
+                    int count
+            ) {
+                scheduleSearch(s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                // تتم جدولة البحث في onTextChanged.
+            }
+        });
 
         search.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                runSearch();
+                cancelPendingSearch();
+                runSearch(true);
                 return true;
             }
             return false;
@@ -253,16 +294,82 @@ public final class ExploreActivity extends Activity {
         );
     }
 
-    private void runSearch() {
-        String query = search.getText().toString().trim();
+    /**
+     * جدولة البحث التلقائي بعد توقف الكتابة لفترة قصيرة.
+     */
+    private void scheduleSearch(String rawQuery) {
+        cancelPendingSearch();
+
+        final String query =
+                rawQuery == null ? "" : rawQuery.trim();
+
+        final int generation = ++searchGeneration;
 
         if (query.isEmpty()) {
-            status.setText("اكتب كلمة أو اسمًا للبحث أولًا.");
-            search.requestFocus();
+            resultsContainer.removeAllViews();
+            status.setText(
+                    "اكتب اسمًا للبحث عن مستخدم أو محتوى عام."
+            );
+            findButton.setEnabled(true);
             return;
         }
 
-        hideKeyboard();
+        status.setText("جارٍ تجهيز البحث...");
+
+        pendingSearch = () -> {
+            if (generation != searchGeneration
+                    || isFinishing()
+                    || isDestroyed()) {
+                return;
+            }
+
+            runSearch(false, query, generation);
+        };
+
+        searchHandler.postDelayed(
+                pendingSearch,
+                SEARCH_DEBOUNCE_MS
+        );
+    }
+
+    private void cancelPendingSearch() {
+        if (pendingSearch != null) {
+            searchHandler.removeCallbacks(pendingSearch);
+            pendingSearch = null;
+        }
+    }
+
+    /**
+     * البحث اليدوي من الزر أو لوحة المفاتيح.
+     */
+    private void runSearch(boolean hideKeyboard) {
+        String query = search.getText().toString().trim();
+
+        int generation = ++searchGeneration;
+
+        cancelPendingSearch();
+
+        if (query.isEmpty()) {
+            resultsContainer.removeAllViews();
+            status.setText("اكتب كلمة أو اسمًا للبحث أولًا.");
+            return;
+        }
+
+        runSearch(hideKeyboard, query, generation);
+    }
+
+    /**
+     * تنفيذ البحث مع التحقق من أن الاستجابة تخص النص الحالي.
+     */
+    private void runSearch(
+            boolean hideKeyboard,
+            String query,
+            int generation
+    ) {
+        if (hideKeyboard) {
+            hideKeyboard();
+        }
+
         findButton.setEnabled(false);
         status.setText("جارٍ البحث...");
         resultsContainer.removeAllViews();
@@ -273,7 +380,14 @@ public final class ExploreActivity extends Activity {
                     @Override
                     public void success(List<ExploreItem> rows) {
                         runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
+                            if (isFinishing()
+                                    || isDestroyed()
+                                    || generation != searchGeneration
+                                    || !query.equals(
+                                            search.getText()
+                                                    .toString()
+                                                    .trim()
+                                    )) {
                                 return;
                             }
 
@@ -287,7 +401,10 @@ public final class ExploreActivity extends Activity {
                                 return;
                             }
 
-                            status.setText("عدد النتائج: " + rows.size());
+                            status.setText(
+                                    "عدد النتائج: " + rows.size()
+                            );
+
                             addHeading("نتائج البحث");
 
                             for (ExploreItem item : rows) {
@@ -307,11 +424,19 @@ public final class ExploreActivity extends Activity {
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
+                            if (isFinishing()
+                                    || isDestroyed()
+                                    || generation != searchGeneration
+                                    || !query.equals(
+                                            search.getText()
+                                                    .toString()
+                                                    .trim()
+                                    )) {
                                 return;
                             }
 
                             findButton.setEnabled(true);
+
                             status.setText(
                                     "تعذر إكمال البحث. تحقق من الاتصال "
                                             + "وإعدادات قاعدة البيانات."
@@ -321,7 +446,7 @@ public final class ExploreActivity extends Activity {
                 }
         );
     }
-
+    
     private void addUserResult(ExploreItem item) {
         LinearLayout userCard = new LinearLayout(this);
         userCard.setOrientation(LinearLayout.VERTICAL);
@@ -333,12 +458,14 @@ public final class ExploreActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
+
         cardParams.bottomMargin = dp(10);
 
         TextView name = text(
                 safe(item.title, "مستخدم زاجل"),
                 17, ink, true
         );
+
         userCard.addView(name);
 
         if (item.description != null
@@ -347,6 +474,7 @@ public final class ExploreActivity extends Activity {
                     item.description.trim(),
                     14, muted, false
             );
+
             username.setPadding(0, dp(4), 0, dp(8));
             userCard.addView(username);
         }
@@ -355,16 +483,19 @@ public final class ExploreActivity extends Activity {
                 relationshipLabel(item.relationshipStatus),
                 13, muted, false
         );
+
         relationship.setPadding(0, dp(4), 0, dp(8));
         userCard.addView(relationship);
 
         Button action = button("");
+
         userCard.addView(action, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(46)
         ));
 
         configureRelationshipAction(item, action, relationship);
+
         resultsContainer.addView(userCard, cardParams);
     }
 
@@ -384,21 +515,26 @@ public final class ExploreActivity extends Activity {
             case "request_sent":
                 action.setText("إلغاء طلب الصداقة");
                 action.setOnClickListener(v ->
-                        cancelFriendRequest(item, action, relationship));
+                        cancelFriendRequest(
+                                item, action, relationship
+                        ));
                 break;
 
             case "request_received":
                 action.setText("عرض طلبات الصداقة");
                 action.setOnClickListener(v ->
                         startActivity(new Intent(
-                                this, FriendRequestsActivity.class
+                                this,
+                                FriendRequestsActivity.class
                         )));
                 break;
 
             default:
                 action.setText("إضافة صديق");
                 action.setOnClickListener(v ->
-                        sendFriendRequest(item, action, relationship));
+                        sendFriendRequest(
+                                item, action, relationship
+                        ));
                 break;
         }
     }
@@ -408,8 +544,12 @@ public final class ExploreActivity extends Activity {
             Button action,
             TextView relationship
     ) {
-        if (item.ownerId == null || item.ownerId.trim().isEmpty()) {
-            showMessage("تعذر تنفيذ العملية", "معرّف المستخدم غير متاح.");
+        if (item.ownerId == null
+                || item.ownerId.trim().isEmpty()) {
+            showMessage(
+                    "تعذر تنفيذ العملية",
+                    "معرّف المستخدم غير متاح."
+            );
             return;
         }
 
@@ -427,7 +567,10 @@ public final class ExploreActivity extends Activity {
                             }
 
                             String state = safe(result, "none");
-                            relationship.setText(relationshipLabel(state));
+
+                            relationship.setText(
+                                    relationshipLabel(state)
+                            );
 
                             switch (state) {
                                 case "friend":
@@ -437,16 +580,22 @@ public final class ExploreActivity extends Activity {
                                     break;
 
                                 case "request_sent":
-                                    action.setText("إلغاء طلب الصداقة");
+                                    action.setText(
+                                            "إلغاء طلب الصداقة"
+                                    );
                                     action.setEnabled(true);
                                     action.setOnClickListener(v ->
                                             cancelFriendRequest(
-                                                    item, action, relationship
+                                                    item,
+                                                    action,
+                                                    relationship
                                             ));
                                     break;
 
                                 case "request_received":
-                                    action.setText("عرض طلبات الصداقة");
+                                    action.setText(
+                                            "عرض طلبات الصداقة"
+                                    );
                                     action.setEnabled(true);
                                     action.setOnClickListener(v ->
                                             startActivity(new Intent(
@@ -472,9 +621,12 @@ public final class ExploreActivity extends Activity {
 
                             action.setEnabled(true);
                             action.setText("إضافة صديق");
+
                             action.setOnClickListener(v ->
                                     sendFriendRequest(
-                                            item, action, relationship
+                                            item,
+                                            action,
+                                            relationship
                                     ));
 
                             showMessage(
@@ -487,15 +639,19 @@ public final class ExploreActivity extends Activity {
                     }
                 }
         );
-}
-                
+    }
+
     private void cancelFriendRequest(
             ExploreItem item,
             Button action,
             TextView relationship
     ) {
-        if (item.ownerId == null || item.ownerId.trim().isEmpty()) {
-            showMessage("تعذر تنفيذ العملية", "معرّف المستخدم غير متاح.");
+        if (item.ownerId == null
+                || item.ownerId.trim().isEmpty()) {
+            showMessage(
+                    "تعذر تنفيذ العملية",
+                    "معرّف المستخدم غير متاح."
+            );
             return;
         }
 
@@ -515,15 +671,18 @@ public final class ExploreActivity extends Activity {
                                 @Override
                                 public void success(Void result) {
                                     runOnUiThread(() -> {
-                                        if (isFinishing() || isDestroyed()) {
+                                        if (isFinishing()
+                                                || isDestroyed()) {
                                             return;
                                         }
 
                                         relationship.setText(
                                                 relationshipLabel("none")
                                         );
+
                                         action.setText("إضافة صديق");
                                         action.setEnabled(true);
+
                                         action.setOnClickListener(v ->
                                                 sendFriendRequest(
                                                         item,
@@ -536,7 +695,8 @@ public final class ExploreActivity extends Activity {
                                 @Override
                                 public void error(Exception error) {
                                     runOnUiThread(() -> {
-                                        if (isFinishing() || isDestroyed()) {
+                                        if (isFinishing()
+                                                || isDestroyed()) {
                                             return;
                                         }
 
@@ -544,6 +704,7 @@ public final class ExploreActivity extends Activity {
                                                 "إلغاء طلب الصداقة"
                                         );
                                         action.setEnabled(true);
+
                                         action.setOnClickListener(v ->
                                                 cancelFriendRequest(
                                                         item,
@@ -627,12 +788,15 @@ public final class ExploreActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
+
         params.bottomMargin = dp(8);
 
         resultsContainer.addView(row, params);
     }
 
-    private List<String> rowsToText(List<PublicSuggestion> rows) {
+    private List<String> rowsToText(
+            List<PublicSuggestion> rows
+    ) {
         List<String> out = new ArrayList<>();
 
         if (rows == null) {
@@ -647,7 +811,9 @@ public final class ExploreActivity extends Activity {
             String title = safe(item.title, "");
             String reason = safe(item.reason, "");
 
-            out.add(title + (reason.isEmpty() ? "" : "\n" + reason));
+            out.add(
+                    title + (reason.isEmpty() ? "" : "\n" + reason)
+            );
         }
 
         return out;
@@ -668,7 +834,9 @@ public final class ExploreActivity extends Activity {
             String title = safe(item.title, "");
             String body = safe(item.body, "");
 
-            out.add(title + (body.isEmpty() ? "" : "\n" + body));
+            out.add(
+                    title + (body.isEmpty() ? "" : "\n" + body)
+            );
         }
 
         return out;
@@ -722,6 +890,14 @@ public final class ExploreActivity extends Activity {
                 .show();
     }
 
+    @Override
+    protected void onDestroy() {
+        cancelPendingSearch();
+        searchGeneration++;
+        searchHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
     private void hideKeyboard() {
         try {
             InputMethodManager manager =
@@ -739,5 +915,5 @@ public final class ExploreActivity extends Activity {
             // إخفاء لوحة المفاتيح ليس شرطًا لنجاح البحث.
         }
     }
-                                                    }
-            
+                }
+                            
