@@ -94,6 +94,14 @@ public final class SupabaseClient {
             connection.setRequestProperty(
                     "Accept",
                     "application/json"
+                if ("POST".equalsIgnoreCase(method)
+        && path.startsWith("/rest/v1/")
+        && !path.contains("/rpc/")) {
+    connection.setRequestProperty(
+            "Prefer",
+            "return=representation"
+    );
+            }
             );
 
             if (bearer != null && !bearer.isEmpty()) {
