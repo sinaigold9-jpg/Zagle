@@ -6,8 +6,10 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -20,12 +22,12 @@ import com.zajel.app.domain.UserSession;
 public final class ProfileActivity extends Activity {
 
     private AppContainer container;
-    private LinearLayout content;
     private TextView profileName;
     private TextView username;
-    private TextView email;
-    private TextView userId;
     private TextView profileStatus;
+    private TextView editUsernameButton;
+    private Profile currentProfile;
+    private boolean profileLoaded;
 
     private int ink;
     private int muted;
@@ -53,7 +55,6 @@ public final class ProfileActivity extends Activity {
         accentText = getColor(R.color.zajel_accent_text);
 
         container = ((ZajelApplication) getApplication()).container();
-
         UserSession session = container.auth.current();
 
         if (session == null) {
@@ -70,11 +71,10 @@ public final class ProfileActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
 
-        content = new LinearLayout(this);
+        LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(18), dp(20), dp(28));
         content.setBackgroundColor(background);
-
         scroll.addView(content);
         setContentView(scroll);
 
@@ -93,9 +93,8 @@ public final class ProfileActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(20), dp(18), dp(20));
         card.setBackground(round(surface, dp(20)));
-
-        content.addView(card, new LinearLayout.LayoutParams(
-                -1, -2));
+        content.addView(card,
+                new LinearLayout.LayoutParams(-1, -2));
 
         TextView avatar = text("ز", 38, accent, true);
         avatar.setGravity(Gravity.CENTER);
@@ -111,23 +110,29 @@ public final class ProfileActivity extends Activity {
         profileName.setGravity(Gravity.CENTER);
         card.addView(profileName);
 
-        username = text("", 15, muted, false);
+        username = text("جارٍ تحميل اسم المستخدم...", 15, muted, false);
         username.setGravity(Gravity.CENTER);
-        username.setPadding(0, dp(4), 0, dp(18));
+        username.setPadding(0, dp(4), 0, dp(10));
         card.addView(username);
+
+        editUsernameButton =
+                text("تعيين اسم مستخدم اختياري", 15, accent, true);
+        editUsernameButton.setGravity(Gravity.CENTER);
+        editUsernameButton.setPadding(
+                dp(12), dp(11), dp(12), dp(11));
+        editUsernameButton.setBackground(round(input, dp(14)));
+        card.addView(editUsernameButton);
+        editUsernameButton.setOnClickListener(
+                v -> showUsernameEditor());
 
         addDivider(card);
 
         addLabel(card, "البريد الإلكتروني أو رقم الهاتف");
-        email = text(displayValue(session.email), 15, ink, false);
+        TextView email = text(
+                displayValue(session.email), 15, ink, false);
         card.addView(email);
 
-        addDivider(card);
-
-        addLabel(card, "معرّف المستخدم");
-        userId = text(displayValue(session.userId), 13, muted, false);
-        userId.setTextIsSelectable(true);
-        card.addView(userId);
+        // المعرّف الداخلي محفوظ في النظام ولا يظهر للمستخدم.
 
         profileStatus = text(
                 "جارٍ تحميل بيانات الملف الشخصي...",
@@ -145,11 +150,11 @@ public final class ProfileActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, -2);
         logoutParams.topMargin = dp(22);
         content.addView(logout, logoutParams);
-
         logout.setOnClickListener(v -> confirmLogout());
 
         TextView note = text(
-                "يمكنك تسجيل الدخول بحساب آخر بعد تسجيل الخروج.",
+                "اسم المستخدم اختياري ويمكن تركه فارغًا. "
+                        + "يمكنك تسجيل الدخول بحساب آخر بعد تسجيل الخروج.",
                 13, muted, false);
         note.setGravity(Gravity.CENTER);
         note.setPadding(dp(8), dp(12), dp(8), 0);
@@ -172,17 +177,13 @@ public final class ProfileActivity extends Activity {
                                 return;
                             }
 
-                            String name = nonEmpty(
-                                    profile.displayName, "مستخدم زاجل");
+                            currentProfile = profile;
+                            profileLoaded = true;
 
-                            profileName.setText(name);
+                            profileName.setText(nonEmpty(
+                                    profile.displayName, "مستخدم زاجل"));
 
-                            username.setText(
-                                    profile.username == null
-                                            || profile.username.trim().isEmpty()
-                                            ? "لم يتم تعيين اسم مستخدم"
-                                            : "@" + profile.username.trim());
-
+                            renderUsername();
                             profileStatus.setText(
                                     "تم تحميل بيانات الملف الشخصي.");
                         });
@@ -197,7 +198,151 @@ public final class ProfileActivity extends Activity {
 
                             showProfileFallback(
                                     "تعذر تحميل بيانات الملف الشخصي. "
-                                            + "بيانات الحساب الأساسية ظاهرة أدناه.");
+                                            + "حاول تحديث الصفحة لاحقًا.");
+                        });
+                    }
+                });
+    }
+
+    private void renderUsername() {
+        String value = currentProfile == null
+                ? null : currentProfile.username;
+
+        if (value == null || value.trim().isEmpty()) {
+            username.setText("لم يتم تعيين اسم مستخدم");
+            editUsernameButton.setText(
+                    "تعيين اسم مستخدم اختياري");
+        } else {
+            username.setText(
+                    "@" + value.trim().replaceFirst("^@", ""));
+            editUsernameButton.setText("تعديل اسم المستخدم");
+        }
+    }
+
+    private void showUsernameEditor() {
+        if (!profileLoaded || currentProfile == null) {
+            new AlertDialog.Builder(this)
+                    .setMessage(
+                            "انتظر حتى يتم تحميل بيانات الملف الشخصي.")
+                    .setPositiveButton("حسنًا", null)
+                    .show();
+            return;
+        }
+
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setHint("مثال: mohamed_123");
+
+        String oldValue = currentProfile.username == null
+                ? ""
+                : currentProfile.username.replaceFirst("^@", "");
+
+        field.setText(oldValue);
+        field.setSelection(field.getText().length());
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setPadding(dp(20), dp(8), dp(20), 0);
+        wrapper.addView(field,
+                new LinearLayout.LayoutParams(-1, -2));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("اسم المستخدم")
+                .setMessage(
+                        "اختياري: من 3 إلى 24 حرفًا. "
+                                + "استخدم الحروف الإنجليزية والأرقام "
+                                + "والشرطة السفلية فقط. "
+                                + "يمكنك تركه فارغًا لإزالته.")
+                .setView(wrapper)
+                .setNegativeButton("إلغاء", null)
+                .setNeutralButton("إزالة الاسم", null)
+                .setPositiveButton("حفظ", null)
+                .create();
+
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                    .setOnClickListener(v -> {
+                        dialog.dismiss();
+                        saveUsername("");
+                    });
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+                        String value = field.getText()
+                                .toString().trim()
+                                .replaceFirst("^@", "");
+
+                        if (!value.isEmpty()
+                                && !value.matches(
+                                        "[A-Za-z0-9_]{3,24}")) {
+                            field.setError(
+                                    "استخدم 3–24 حرفًا إنجليزيًا "
+                                            + "أو رقمًا أو _");
+                            return;
+                        }
+
+                        dialog.dismiss();
+                        saveUsername(value);
+                    });
+        });
+
+        dialog.show();
+    }
+
+    private void saveUsername(String value) {
+        if (currentProfile == null) {
+            return;
+        }
+
+        profileStatus.setText("جارٍ حفظ اسم المستخدم...");
+        editUsernameButton.setEnabled(false);
+
+        String displayName = currentProfile.displayName;
+        String avatarUrl = currentProfile.avatarUrl;
+
+        container.profiles.update(
+                value,
+                displayName,
+                avatarUrl,
+                new ProfileRepository.Callback<Profile>() {
+                    @Override
+                    public void success(Profile profile) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (profile != null) {
+                                currentProfile = profile;
+                            } else {
+                                currentProfile = new Profile(
+                                        currentProfile.id,
+                                        value,
+                                        displayName,
+                                        avatarUrl);
+                            }
+
+                            renderUsername();
+                            profileStatus.setText(
+                                    "تم حفظ اسم المستخدم.");
+                            editUsernameButton.setEnabled(true);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            profileStatus.setText(
+                                    "تعذر حفظ اسم المستخدم. "
+                                            + "قد يكون الاسم مستخدمًا "
+                                            + "أو أن هناك مشكلة في الاتصال.");
+                            editUsernameButton.setEnabled(true);
                         });
                     }
                 });
@@ -205,7 +350,9 @@ public final class ProfileActivity extends Activity {
 
     private void showProfileFallback(String message) {
         profileName.setText("مستخدم زاجل");
-        username.setText("بيانات الاسم غير متاحة");
+        username.setText("تعذر تحميل اسم المستخدم");
+        editUsernameButton.setEnabled(false);
+        editUsernameButton.setAlpha(0.5f);
         profileStatus.setText(message);
     }
 
@@ -216,20 +363,22 @@ public final class ProfileActivity extends Activity {
                         "هل تريد تسجيل الخروج من هذا الحساب "
                                 + "والعودة إلى شاشة الدخول؟")
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("تسجيل الخروج", (dialog, which) -> {
-                    try {
-                        container.auth.signOut();
-                        openLogin();
-                    } catch (Exception error) {
-                        new AlertDialog.Builder(this)
-                                .setTitle("تعذر تسجيل الخروج")
-                                .setMessage(
-                                        "لم يتمكن التطبيق من مسح جلسة الحساب. "
-                                                + "حاول مرة أخرى.")
-                                .setPositiveButton("حسنًا", null)
-                                .show();
-                    }
-                })
+                .setPositiveButton(
+                        "تسجيل الخروج", (dialog, which) -> {
+                            try {
+                                container.auth.signOut();
+                                openLogin();
+                            } catch (Exception error) {
+                                new AlertDialog.Builder(this)
+                                        .setTitle("تعذر تسجيل الخروج")
+                                        .setMessage(
+                                                "لم يتمكن التطبيق من مسح "
+                                                        + "جلسة الحساب. "
+                                                        + "حاول مرة أخرى.")
+                                        .setPositiveButton("حسنًا", null)
+                                        .show();
+                            }
+                        })
                 .show();
     }
 
@@ -238,7 +387,6 @@ public final class ProfileActivity extends Activity {
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-
         startActivity(intent);
         finish();
     }
@@ -251,7 +399,8 @@ public final class ProfileActivity extends Activity {
 
     private void addDivider(LinearLayout parent) {
         View line = new View(this);
-        line.setBackgroundColor(getColor(R.color.zajel_divider));
+        line.setBackgroundColor(
+                getColor(R.color.zajel_divider));
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, dp(1));
@@ -261,19 +410,16 @@ public final class ProfileActivity extends Activity {
 
     private String displayValue(String value) {
         return value == null || value.trim().isEmpty()
-                ? "غير متاح"
-                : value.trim();
+                ? "غير متاح" : value.trim();
     }
 
     private String nonEmpty(String value, String fallback) {
         return value == null || value.trim().isEmpty()
-                ? fallback
-                : value.trim();
+                ? fallback : value.trim();
     }
 
     private TextView text(
             String value, float size, int color, boolean bold) {
-
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -292,4 +438,5 @@ public final class ProfileActivity extends Activity {
         drawable.setCornerRadius(radius);
         return drawable;
     }
-}
+            }
+        
