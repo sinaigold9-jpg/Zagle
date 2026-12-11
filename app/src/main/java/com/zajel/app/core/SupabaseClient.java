@@ -234,17 +234,30 @@ public final class SupabaseClient {
             throw new HttpResponseException(message);
         }
 
-        if (responseText.isEmpty()) {
+        if (responseText.trim().isEmpty()) {
             return new JSONObject();
         }
 
-        if (responseText.startsWith("[")) {
+        String json = responseText.trim();
+
+        // Preserve the existing representation of array responses.
+        if (json.startsWith("[")) {
             return new JSONObject(
-                    "{\"rows\":" + responseText + "}"
+                    "{\"rows\":" + json + "}"
             );
         }
 
-        return new JSONObject(responseText);
+        // Preserve ordinary JSON object responses unchanged.
+        if (json.startsWith("{")) {
+            return new JSONObject(json);
+        }
+
+        // Wrap scalar JSON responses, such as a timestamp returned
+        // by the mark_conversation_read RPC, in a JSON object.
+        // This also supports JSON strings, numbers, booleans and null.
+        return new JSONObject(
+                "{\"value\":" + json + "}"
+        );
     }
 
     private String read(InputStream input) throws IOException {
