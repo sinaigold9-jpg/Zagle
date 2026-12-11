@@ -62,6 +62,8 @@ public final class SupabaseChatRepository implements ChatRepository {
     }
 
     @Override
+    
+    @Override
     public void conversations(Callback<List<Conversation>> cb) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
@@ -71,7 +73,13 @@ public final class SupabaseChatRepository implements ChatRepository {
                         "GET",
                         "/rest/v1/conversation_members?user_id=eq."
                                 + u.userId
-                                + "&select=conversation_id,conversations(id,title,is_direct)"
+                                + "&select=conversation_id,"
+                                + "conversations("
+                                + "id,title,is_direct,"
+                                + "messages(body,created_at,message_type)"
+                                + ")"
+                                + "&messages.order=created_at.desc"
+                                + "&messages.limit=1"
                                 + "&order=created_at.desc",
                         u.accessToken,
                         null
@@ -83,26 +91,52 @@ public final class SupabaseChatRepository implements ChatRepository {
                 if (rows != null) {
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject member = rows.optJSONObject(i);
+
                         JSONObject c = member == null
                                 ? null
                                 : member.optJSONObject("conversations");
 
-                        if (c != null) {
-                            out.add(new Conversation(
-                                    c.optString("id"),
-                                    c.optString("title"),
-                                    c.optBoolean("is_direct")
-                            ));
+                        if (c == null) {
+                            continue;
                         }
+
+                        String lastMessage = null;
+                        String lastMessageAt = null;
+                        String lastMessageType = null;
+
+                        JSONArray messages = c.optJSONArray("messages");
+
+                        if (messages != null && messages.length() > 0) {
+                            JSONObject latest = messages.optJSONObject(0);
+
+                            if (latest != null) {
+                                lastMessage = latest.optString("body", "");
+                                lastMessageAt =
+                                        latest.optString("created_at", null);
+                                lastMessageType =
+                                        latest.optString("message_type", "text");
+                            }
+                        }
+
+                        out.add(new Conversation(
+                                c.optString("id"),
+                                c.optString("title"),
+                                c.optBoolean("is_direct"),
+                                lastMessage,
+                                lastMessageAt,
+                                lastMessageType
+                        ));
                     }
                 }
 
                 cb.success(out);
+
             } catch (Exception e) {
                 cb.error(e);
             }
         });
     }
+    
 
     @Override
     public void ensureSelfConversation(Callback<Conversation> cb) {
