@@ -487,6 +487,47 @@ public final class SupabaseChatRepository implements ChatRepository {
         });
     }
 
+    /**
+     * Records the authenticated user's read position for a conversation.
+     * Requires the mark_conversation_read RPC function in Supabase.
+     */
+    @Override
+    public void markConversationRead(
+            String conversationId,
+            Callback<Boolean> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession u = required();
+
+                if (conversationId == null
+                        || conversationId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "معرّف المحادثة غير صالح."
+                    );
+                }
+
+                JSONObject payload = new JSONObject()
+                        .put(
+                                "p_conversation_id",
+                                conversationId.trim()
+                        );
+
+                api.request(
+                        "POST",
+                        "/rest/v1/rpc/mark_conversation_read",
+                        u.accessToken,
+                        payload
+                );
+
+                cb.success(true);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
     private Message message(JSONObject x) {
         Attachment a = null;
         JSONArray aa = x.optJSONArray("attachments");
@@ -543,5 +584,5 @@ public final class SupabaseChatRepository implements ChatRepository {
 
         return u;
     }
-    }
-                                
+                                    }
+            
