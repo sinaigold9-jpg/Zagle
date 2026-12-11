@@ -27,9 +27,6 @@ public final class SupabaseChatRepository implements ChatRepository {
     private final LocalMediaCache cache;
     private final MediaStorageRepository mediaStorage;
 
-    /**
-     * Default constructor: use Backblaze B2 through the Worker.
-     */
     public SupabaseChatRepository(
             Context context,
             SupabaseClient api,
@@ -43,17 +40,14 @@ public final class SupabaseChatRepository implements ChatRepository {
         );
     }
 
-    /**
-     * Allows the application container to inject a storage provider.
-     */
     public SupabaseChatRepository(
             Context context,
             SupabaseClient api,
             SecureSessionStore sessions,
             MediaStorageRepository mediaStorage
     ) {
-        if (context == null || api == null ||
-                sessions == null || mediaStorage == null) {
+        if (context == null || api == null
+                || sessions == null || mediaStorage == null) {
             throw new IllegalArgumentException(
                     "Chat repository dependencies must not be null"
             );
@@ -88,22 +82,98 @@ public final class SupabaseChatRepository implements ChatRepository {
 
                 if (rows != null) {
                     for (int i = 0; i < rows.length(); i++) {
-                        JSONObject c = rows.optJSONObject(i);
-                        JSONObject x = c == null
+                        JSONObject member = rows.optJSONObject(i);
+                        JSONObject c = member == null
                                 ? null
-                                : c.optJSONObject("conversations");
+                                : member.optJSONObject("conversations");
 
-                        if (x != null) {
+                        if (c != null) {
                             out.add(new Conversation(
-                                    x.optString("id"),
-                                    x.optString("title"),
-                                    x.optBoolean("is_direct")
+                                    c.optString("id"),
+                                    c.optString("title"),
+                                    c.optBoolean("is_direct")
                             ));
                         }
                     }
                 }
 
                 cb.success(out);
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void ensureSelfConversation(Callback<Conversation> cb) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession u = required();
+                final String selfTitle = "دردشتي مع نفسي";
+
+                JSONObject existing = api.request(
+                        "GET",
+                        "/rest/v1/conversation_members?user_id=eq."
+                                + u.userId
+                                + "&select=conversation_id,conversations(id,title,is_direct)"
+                                + "&order=created_at.desc",
+                        u.accessToken,
+                        null
+                );
+
+                JSONArray rows = existing.optJSONArray("rows");
+
+                if (rows != null) {
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject member = rows.optJSONObject(i);
+                        JSONObject c = member == null
+                                ? null
+                                : member.optJSONObject("conversations");
+
+                        if (c != null
+                                && selfTitle.equals(c.optString("title"))
+                                && c.optBoolean("is_direct", false)) {
+                            cb.success(new Conversation(
+                                    c.optString("id"),
+                                    selfTitle,
+                                    true
+                            ));
+                            return;
+                        }
+                    }
+                }
+
+                String conversationId = UUID.randomUUID().toString();
+
+                JSONObject conversationPayload = new JSONObject()
+                        .put("id", conversationId)
+                        .put("title", selfTitle)
+                        .put("is_direct", true);
+
+                api.request(
+                        "POST",
+                        "/rest/v1/conversations",
+                        u.accessToken,
+                        conversationPayload
+                );
+
+                JSONObject memberPayload = new JSONObject()
+                        .put("conversation_id", conversationId)
+                        .put("user_id", u.userId)
+                        .put("role", "owner");
+
+                api.request(
+                        "POST",
+                        "/rest/v1/conversation_members",
+                        u.accessToken,
+                        memberPayload
+                );
+
+                cb.success(new Conversation(
+                        conversationId,
+                        selfTitle,
+                        true
+                ));
 
             } catch (Exception e) {
                 cb.error(e);
@@ -139,7 +209,6 @@ public final class SupabaseChatRepository implements ChatRepository {
                 if (rows != null) {
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject x = rows.optJSONObject(i);
-
                         if (x != null) {
                             out.add(message(x));
                         }
@@ -147,7 +216,6 @@ public final class SupabaseChatRepository implements ChatRepository {
                 }
 
                 cb.success(out);
-
             } catch (Exception e) {
                 cb.error(e);
             }
@@ -162,18 +230,10 @@ public final class SupabaseChatRepository implements ChatRepository {
     ) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
-                cb.success(
-                        insertMessage(
-                                required(),
-                                id,
-                                body,
-                                "text",
-                                null,
-                                null,
-                                0
-                        )
-                );
-
+                cb.success(insertMessage(
+                        required(), id, body, "text",
+                        null, null, 0
+                ));
             } catch (Exception e) {
                 cb.error(e);
             }
@@ -222,30 +282,27 @@ public final class SupabaseChatRepository implements ChatRepository {
                                 mime
                         );
 
-                if (stored == null ||
-                        stored.path == null ||
-                        stored.path.trim().isEmpty()) {
+                if (stored == null
+                        || stored.path == null
+                        || stored.path.trim().isEmpty()) {
                     throw new IOException(
                             "Media storage returned an invalid path"
                     );
                 }
 
-                cb.success(
-                        insertMessage(
-                                u,
-                                id,
-                                "",
-                                mime,
-                                stored.path,
-                                name,
-                                stored.sizeBytes,
-                                mime
-                        )
-                );
+                cb.success(insertMessage(
+                        u,
+                        id,
+                        "",
+                        mime,
+                        stored.path,
+                        name,
+                        stored.sizeBytes,
+                        mime
+                ));
 
             } catch (Exception e) {
                 cb.error(e);
-
             } finally {
                 cache.delete(temp);
             }
@@ -262,14 +319,7 @@ public final class SupabaseChatRepository implements ChatRepository {
             long sizeBytes
     ) throws Exception {
         return insertMessage(
-                u,
-                id,
-                body,
-                type,
-                path,
-                name,
-                sizeBytes,
-                type
+                u, id, body, type, path, name, sizeBytes, type
         );
     }
 
@@ -283,7 +333,6 @@ public final class SupabaseChatRepository implements ChatRepository {
             long sizeBytes,
             String mimeType
     ) throws Exception {
-
         JSONObject payload = new JSONObject()
                 .put("conversation_id", id)
                 .put("sender_id", u.userId)
@@ -301,9 +350,7 @@ public final class SupabaseChatRepository implements ChatRepository {
         JSONObject x = first(r);
 
         if (x == null) {
-            throw new IOException(
-                    "Message was not acknowledged"
-            );
+            throw new IOException("Message was not acknowledged");
         }
 
         if (path != null && name != null) {
@@ -348,9 +395,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                         required().accessToken,
                         new JSONObject().put("status", status.name())
                 );
-
                 cb.success(true);
-
             } catch (Exception e) {
                 cb.error(e);
             }
@@ -359,7 +404,6 @@ public final class SupabaseChatRepository implements ChatRepository {
 
     private Message message(JSONObject x) {
         Attachment a = null;
-
         JSONArray aa = x.optJSONArray("attachments");
 
         if (aa != null && aa.length() > 0) {
@@ -378,7 +422,6 @@ public final class SupabaseChatRepository implements ChatRepository {
         }
 
         MessageStatus st;
-
         try {
             st = MessageStatus.valueOf(
                     x.optString("status", "SENT")
@@ -412,5 +455,5 @@ public final class SupabaseChatRepository implements ChatRepository {
 
         return u;
     }
-                    }
-                    
+            }
+            
