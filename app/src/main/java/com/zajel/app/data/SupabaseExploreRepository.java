@@ -48,6 +48,9 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                         ? ""
                         : query.trim();
 
+                // A leading @ means the user explicitly wants a username search.
+                boolean usernameSearch = normalized.startsWith("@");
+
                 // Accept @username, @@username, and plain usernames.
                 while (normalized.startsWith("@")) {
                     normalized = normalized.substring(1).trim();
@@ -63,60 +66,66 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
                 List<ExploreItem> result = new ArrayList<>();
 
-                String groupsPath =
-                        "/rest/v1/groups"
-                        + "?is_private=eq.false"
-                        + "&or=(title.ilike.*" + term
-                        + "*,description.ilike.*" + term + "*)"
-                        + "&select=id,title,description,owner_id"
-                        + "&limit=25";
+                // @username searches target profiles only, not groups or rooms.
+                if (!usernameSearch) {
+                    String groupsPath =
+                            "/rest/v1/groups"
+                            + "?is_private=eq.false"
+                            + "&or=(title.ilike.*" + term
+                            + "*,description.ilike.*" + term + "*)"
+                            + "&select=id,title,description,owner_id"
+                            + "&limit=25";
 
-                // Group search errors must not block user discovery.
-                try {
-                    addGroups(
-                            result,
-                            api.request(
-                                    "GET",
-                                    groupsPath,
-                                    user.accessToken,
-                                    null
-                            )
-                    );
-                } catch (Exception ignored) {
-                    // Continue with rooms and profiles.
-                }
+                    // Group search errors must not block user discovery.
+                    try {
+                        addGroups(
+                                result,
+                                api.request(
+                                        "GET",
+                                        groupsPath,
+                                        user.accessToken,
+                                        null
+                                )
+                        );
+                    } catch (Exception ignored) {
+                        // Continue with rooms and profiles.
+                    }
 
-                String roomsPath =
-                        "/rest/v1/rooms"
-                        + "?is_private=eq.false"
-                        + "&or=(title.ilike.*" + term
-                        + "*,description.ilike.*" + term + "*)"
-                        + "&select=id,title,description,owner_id"
-                        + "&limit=25";
+                    String roomsPath =
+                            "/rest/v1/rooms"
+                            + "?is_private=eq.false"
+                            + "&or=(title.ilike.*" + term
+                            + "*,description.ilike.*" + term + "*)"
+                            + "&select=id,title,description,owner_id"
+                            + "&limit=25";
 
-                // Room search errors must not block user discovery.
-                try {
-                    addRooms(
-                            result,
-                            api.request(
-                                    "GET",
-                                    roomsPath,
-                                    user.accessToken,
-                                    null
-                            )
-                    );
-                } catch (Exception ignored) {
-                    // Continue with profiles.
+                    // Room search errors must not block user discovery.
+                    try {
+                        addRooms(
+                                result,
+                                api.request(
+                                        "GET",
+                                        roomsPath,
+                                        user.accessToken,
+                                        null
+                                )
+                        );
+                    } catch (Exception ignored) {
+                        // Continue with profiles.
+                    }
+
                 }
 
                 String profilesPath =
                         "/rest/v1/profiles"
                         + "?is_discoverable=eq.true"
                         + "&id=neq." + encode(user.userId)
-                        + "&or=(username.ilike.*" + term
-                        + "*,display_name.ilike.*" + term
-                        + "*,first_name.ilike.*" + term
-                        + "*,last_name.ilike.*" + term + ")"
+                        + (usernameSearch
+                                ? "&username=ilike.*" + term + "*"
+                                : "&or=(username.ilike.*" + term
+                                        + "*,display_name.ilike.*" + term
+                                        + "*,first_name.ilike.*" + term
+                                        + "*,last_name.ilike.*" + term + ")")
                         + "&select=id,username,display_name,first_name,last_name"
                         + "&limit=50";
 
@@ -129,8 +138,15 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
                 JSONArray profiles = rows(profilesResponse);
 
-                Map<String, String> relationships =
-                        loadRelationships(user);
+                Map<String, String> relationships = new HashMap<>();
+
+                // Relationship loading is supplementary. A permissions or
+                // friend_requests error must not prevent profile discovery.
+                try {
+                    relationships = loadRelationships(user);
+                } catch (Exception ignored) {
+                    relationships.clear();
+                }
 
                 for (int i = 0; i < profiles.length(); i++) {
                     JSONObject profile = profiles.optJSONObject(i);
@@ -138,8 +154,7 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                     if (profile == null) {
                         continue;
                     }
-
-                    String id = profile.optString("id", "").trim();
+                                        String id = profile.optString("id", "").trim();
 
                     if (id.isEmpty() || id.equals(user.userId)) {
                         continue;
@@ -294,8 +309,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                                 row.optString("title"),
                                 row.optString("reason")
                         ));
-                    }
-                }
+            }
+                                    }
 
                 callback.success(result);
 
@@ -450,6 +465,4 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
         return user;
     }
-                    }
-
-                    
+                                              }
