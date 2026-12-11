@@ -3,6 +3,8 @@ package com.zajel.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -14,6 +16,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -21,7 +24,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.content.Intent;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.ChatRepository;
@@ -38,6 +40,11 @@ public final class MainActivity extends Activity {
     private TextView conversationsStatus;
     private EditText searchInput;
     private TextView clearSearch;
+    private TextView homeTitle;
+    private TextView searchButton;
+    private LinearLayout.LayoutParams titleParams;
+    private LinearLayout.LayoutParams searchParams;
+
     private final java.util.List<View> conversationRows =
             new java.util.ArrayList<>();
 
@@ -92,38 +99,48 @@ public final class MainActivity extends Activity {
                 page,
                 new FrameLayout.LayoutParams(-1, -1));
 
+        // الشريط العلوي الحديث
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(12), dp(14), dp(12));
+        header.setPadding(dp(8), dp(8), dp(8), dp(8));
         header.setBackgroundColor(surface);
 
-        TextView title = text("زاجل", 27, ink, true);
-        header.addView(
-                title,
-                new LinearLayout.LayoutParams(0, -2, 1));
+        homeTitle = text("زاجل", 25, ink, true);
+        homeTitle.setGravity(Gravity.CENTER_VERTICAL);
+
+        titleParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        titleParams.setMargins(dp(5), 0, dp(4), 0);
+        header.addView(homeTitle, titleParams);
 
         searchInput = new EditText(this);
         searchInput.setSingleLine(true);
         searchInput.setTextSize(15);
-        searchInput.setHint("بحث في المحادثات");
+        searchInput.setHint("ابحث في المحادثات");
         searchInput.setHintTextColor(muted);
         searchInput.setTextColor(ink);
-        searchInput.setBackground(round(input, dp(22)));
-        searchInput.setPadding(dp(14), 0, dp(14), 0);
+        searchInput.setBackground(round(input, dp(18)));
+        searchInput.setPadding(dp(12), 0, dp(12), 0);
+        searchInput.setVisibility(View.GONE);
 
-        LinearLayout.LayoutParams searchParams =
-                new LinearLayout.LayoutParams(0, dp(44), 1f);
-        searchParams.setMargins(dp(10), 0, dp(6), 0);
+        searchParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        searchParams.setMargins(dp(3), 0, dp(3), 0);
         header.addView(searchInput, searchParams);
 
-        clearSearch = text("مسح", 13, accent, true);
+        clearSearch = text("✕", 17, muted, true);
         clearSearch.setGravity(Gravity.CENTER);
+        clearSearch.setVisibility(View.GONE);
         header.addView(
                 clearSearch,
-                new LinearLayout.LayoutParams(-2, dp(44)));
-        clearSearch.setVisibility(View.GONE);
-        clearSearch.setOnClickListener(v -> searchInput.setText(""));
+                new LinearLayout.LayoutParams(dp(32), dp(44)));
+
+        clearSearch.setOnClickListener(v -> {
+            if (searchInput.getText().length() > 0) {
+                searchInput.setText("");
+            } else {
+                closeSearch();
+            }
+        });
 
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -134,8 +151,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onTextChanged(
                     CharSequence s, int start, int before, int count) {
-                clearSearch.setVisibility(
-                        s.length() == 0 ? View.GONE : View.VISIBLE);
+                clearSearch.setText(s.length() == 0 ? "✕" : "مسح");
                 filterConversations(s.toString());
             }
 
@@ -144,12 +160,51 @@ public final class MainActivity extends Activity {
             }
         });
 
-        TextView menu = text("☰", 27, ink, false);
-        menu.setGravity(Gravity.CENTER);
+        // الإشعارات
+        TextView notificationsButton =
+                createHeaderButton("♧", "الإشعارات");
+
+        notificationsButton.setOnClickListener(v ->
+                open(NotificationsActivity.class));
+
+        header.addView(
+                notificationsButton,
+                new LinearLayout.LayoutParams(dp(42), dp(44)));
+
+        // طلبات الصداقة
+        TextView requestsButton =
+                createHeaderButton("♙", "طلبات الصداقة");
+
+        requestsButton.setOnClickListener(v ->
+                open(FriendRequestsActivity.class));
+
+        header.addView(
+                requestsButton,
+                new LinearLayout.LayoutParams(dp(42), dp(44)));
+
+        // البحث: الضغط على العدسة يظهر حقل الكتابة
+        searchButton = createHeaderButton("🔍", "بحث");
+
+        searchButton.setOnClickListener(v -> {
+            if (searchInput.getVisibility() == View.VISIBLE) {
+                closeSearch();
+            } else {
+                openSearch();
+            }
+        });
+
+        header.addView(
+                searchButton,
+                new LinearLayout.LayoutParams(dp(42), dp(44)));
+
+        // زر القائمة الجانبية يبقى كما هو
+        TextView menu = createHeaderButton("☰", "القائمة");
+        menu.setTextSize(25);
+        menu.setOnClickListener(this::showNavigationMenu);
+
         header.addView(
                 menu,
-                new LinearLayout.LayoutParams(dp(44), dp(46)));
-        menu.setOnClickListener(this::showNavigationMenu);
+                new LinearLayout.LayoutParams(dp(42), dp(44)));
 
         page.addView(header);
 
@@ -226,8 +281,7 @@ public final class MainActivity extends Activity {
                 "جهات الاتصال  ←", 14, accent, true);
         chatHeader.addView(contactsButton);
         contactsButton.setOnClickListener(v ->
-                startActivity(
-                        new Intent(this, ContactsActivity.class)));
+                open(ContactsActivity.class));
 
         chatSection.addView(chatHeader);
 
@@ -259,6 +313,51 @@ public final class MainActivity extends Activity {
         screen.addView(createButton, fabParams);
 
         setContentView(screen);
+    }
+
+    private TextView createHeaderButton(
+            String symbol, String description) {
+        TextView button = text(symbol, 21, ink, false);
+        button.setGravity(Gravity.CENTER);
+        button.setContentDescription(description);
+        button.setBackground(round(surface, dp(14)));
+        return button;
+    }
+
+    private void openSearch() {
+        homeTitle.setVisibility(View.GONE);
+        searchInput.setVisibility(View.VISIBLE);
+        clearSearch.setVisibility(View.VISIBLE);
+        searchButton.setText("✕");
+        searchInput.requestFocus();
+
+        searchInput.post(() -> {
+            InputMethodManager keyboard =
+                    (InputMethodManager) getSystemService(
+                            Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) {
+                keyboard.showSoftInput(
+                        searchInput, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+    }
+
+    private void closeSearch() {
+        searchInput.setText("");
+        searchInput.setVisibility(View.GONE);
+        clearSearch.setVisibility(View.GONE);
+        homeTitle.setVisibility(View.VISIBLE);
+        searchButton.setText("🔍");
+
+        InputMethodManager keyboard =
+                (InputMethodManager) getSystemService(
+                        Context.INPUT_METHOD_SERVICE);
+        if (keyboard != null) {
+            keyboard.hideSoftInputFromWindow(
+                    searchInput.getWindowToken(), 0);
+        }
+
+        filterConversations("");
     }
 
     private View createStoryItem(
@@ -304,7 +403,6 @@ public final class MainActivity extends Activity {
                 "الملف الشخصي",
                 "استكشاف",
                 "جهات الاتصال",
-                "الإشعارات",
                 "القنوات",
                 "المجتمعات والمجموعات",
                 "الخصوصية والأمان",
@@ -314,7 +412,6 @@ public final class MainActivity extends Activity {
                 () -> open(ProfileActivity.class),
                 () -> open(ExploreActivity.class),
                 () -> open(ContactsActivity.class),
-                () -> open(NotificationsActivity.class),
                 () -> open(ChannelsActivity.class),
                 () -> open(CommunitiesActivity.class),
                 () -> open(PrivacySecurityActivity.class),
@@ -437,6 +534,9 @@ public final class MainActivity extends Activity {
                             for (Conversation conversation : rows) {
                                 addConversation(conversation);
                             }
+
+                            filterConversations(
+                                    searchInput.getText().toString());
                         });
                     }
 
@@ -477,7 +577,7 @@ public final class MainActivity extends Activity {
                 12, muted, false);
         type.setPadding(0, dp(5), 0, 0);
         details.addView(type);
-
+        
         row.addView(
                 details,
                 new LinearLayout.LayoutParams(0, -2, 1));
@@ -577,7 +677,7 @@ public final class MainActivity extends Activity {
     private String safeTitle(String value) {
         if (value == null || value.trim().isEmpty()) {
             return "محادثة";
-                    }
+        }
 
         return value.trim();
     }
