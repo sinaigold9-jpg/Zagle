@@ -22,7 +22,10 @@ public interface ChatRepository {
             Callback<Conversation> cb
     );
 
-    void messages(String conversationId, Callback<List<Message>> cb);
+    void messages(
+            String conversationId,
+            Callback<List<Message>> cb
+    );
 
     void sendText(
             String conversationId,
@@ -43,6 +46,21 @@ public interface ChatRepository {
             MessageStatus status,
             Callback<Boolean> cb
     );
+
+    /**
+     * Records the current user's read position for a conversation.
+     * The Supabase implementation will persist this state remotely.
+     */
+    default void markConversationRead(
+            String conversationId,
+            Callback<Boolean> cb
+    ) {
+        cb.error(
+                new UnsupportedOperationException(
+                        "Marking conversations as read is not implemented yet."
+                )
+        );
+    }
 
     interface Callback<T> {
         void success(T value);
