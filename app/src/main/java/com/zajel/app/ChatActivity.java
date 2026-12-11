@@ -2,17 +2,19 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.graphics.Color;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -34,6 +36,8 @@ public final class ChatActivity extends Activity {
     public static final String EXTRA_CONVERSATION_TITLE =
             "com.zajel.app.CONVERSATION_TITLE";
 
+    private static final int REQUEST_ATTACHMENT = 7401;
+
     private AppContainer container;
     private String conversationId;
     private String conversationTitle;
@@ -44,6 +48,7 @@ public final class ChatActivity extends Activity {
     private EditText messageInput;
     private TextView statusText;
     private Button sendButton;
+    private Button attachmentButton;
 
     private int ink;
     private int muted;
@@ -67,8 +72,7 @@ public final class ChatActivity extends Activity {
         UserSession session = container.auth.current();
 
         if (session == null) {
-            startActivity(new android.content.Intent(
-                    this, AuthActivity.class));
+            startActivity(new Intent(this, AuthActivity.class));
             finish();
             return;
         }
@@ -115,7 +119,7 @@ public final class ChatActivity extends Activity {
         root.setBackgroundColor(background);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        // Header
+        // رأس المحادثة
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -124,8 +128,10 @@ public final class ChatActivity extends Activity {
 
         TextView back = text("رجوع", 14, accent, true);
         back.setGravity(Gravity.CENTER);
-        header.addView(back, new LinearLayout.LayoutParams(
-                dp(58), dp(44)));
+
+        header.addView(
+                back,
+                new LinearLayout.LayoutParams(dp(58), dp(44)));
 
         back.setOnClickListener(v -> finish());
 
@@ -142,12 +148,15 @@ public final class ChatActivity extends Activity {
         subtitle.setPadding(0, dp(3), 0, 0);
         titleBox.addView(subtitle);
 
-        header.addView(titleBox,
+        header.addView(
+                titleBox,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView refresh = text("تحديث", 13, accent, true);
         refresh.setGravity(Gravity.CENTER);
-        header.addView(refresh,
+
+        header.addView(
+                refresh,
                 new LinearLayout.LayoutParams(dp(58), dp(44)));
 
         refresh.setOnClickListener(v -> loadMessages());
@@ -156,10 +165,12 @@ public final class ChatActivity extends Activity {
 
         View line = new View(this);
         line.setBackgroundColor(divider);
-        root.addView(line,
+
+        root.addView(
+                line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        // Message list
+        // قائمة الرسائل
         messagesScroll = new ScrollView(this);
         messagesScroll.setFillViewport(true);
         messagesScroll.setClipToPadding(false);
@@ -174,7 +185,8 @@ public final class ChatActivity extends Activity {
 
         messagesScroll.addView(messagesContainer);
 
-        root.addView(messagesScroll,
+        root.addView(
+                messagesScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         statusText = text(
@@ -183,7 +195,7 @@ public final class ChatActivity extends Activity {
         statusText.setPadding(dp(12), dp(5), dp(12), dp(5));
         root.addView(statusText);
 
-        // Message composer
+        // شريط كتابة الرسائل
         LinearLayout composer = new LinearLayout(this);
         composer.setOrientation(LinearLayout.HORIZONTAL);
         composer.setGravity(Gravity.CENTER_VERTICAL);
@@ -206,21 +218,37 @@ public final class ChatActivity extends Activity {
         messageInput.setLayoutDirection(
                 View.LAYOUT_DIRECTION_RTL);
 
-        composer.addView(messageInput,
+        composer.addView(
+                messageInput,
                 new LinearLayout.LayoutParams(0, -2, 1));
+
+        attachmentButton = new Button(this);
+        attachmentButton.setText("📎");
+        attachmentButton.setTextSize(16);
+        attachmentButton.setAllCaps(false);
+        attachmentButton.setContentDescription("إرفاق ملف");
+        attachmentButton.setTextColor(accent);
+        attachmentButton.setBackground(
+                rounded(inputColor, dp(16)));
+
+        LinearLayout.LayoutParams attachmentParams =
+                new LinearLayout.LayoutParams(dp(48), dp(46));
+        attachmentParams.setMargins(dp(6), 0, 0, 0);
+
+        composer.addView(attachmentButton, attachmentParams);
+        attachmentButton.setOnClickListener(
+                v -> chooseAttachment());
 
         sendButton = new Button(this);
         sendButton.setText("إرسال");
         sendButton.setTextColor(accentText);
         sendButton.setTextSize(13);
         sendButton.setAllCaps(false);
-        sendButton.setBackground(
-                rounded(accent, dp(18)));
+        sendButton.setBackground(rounded(accent, dp(18)));
 
         LinearLayout.LayoutParams sendParams =
-                new LinearLayout.LayoutParams(
-                        dp(76), dp(46));
-        sendParams.setMargins(dp(8), 0, 0, 0);
+                new LinearLayout.LayoutParams(dp(76), dp(46));
+        sendParams.setMargins(dp(6), 0, 0, 0);
 
         composer.addView(sendButton, sendParams);
         sendButton.setOnClickListener(v -> sendMessage());
@@ -228,10 +256,9 @@ public final class ChatActivity extends Activity {
         root.addView(composer);
 
         setContentView(root);
-    }
-
-    private void loadMessages() {
-        if (isFinishing()) {
+            }
+        private void loadMessages() {
+        if (isFinishing() || messagesContainer == null) {
             return;
         }
 
@@ -283,9 +310,9 @@ public final class ChatActivity extends Activity {
                                     "تعذر تحميل الرسائل.");
 
                             showError(
-                                    "فشل جلب الرسائل من الخادم. "
-                                    + "تحقق من الاتصال والصلاحيات، "
-                                    + "ثم اضغط تحديث.");
+                                    "تعذر تحميل الرسائل من الخادم. "
+                                    + "تحقق من الاتصال وصلاحيات قاعدة "
+                                    + "البيانات، ثم اضغط تحديث.");
                         });
                     }
                 });
@@ -297,20 +324,22 @@ public final class ChatActivity extends Activity {
 
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.setGravity(mine
-                ? Gravity.END : Gravity.START);
+        wrapper.setGravity(mine ? Gravity.END : Gravity.START);
         wrapper.setPadding(0, dp(4), 0, dp(4));
 
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(
                 dp(12), dp(9), dp(12), dp(7));
-        bubble.setBackground(rounded(
-                mine ? accent : card, dp(16)));
+        bubble.setBackground(
+                rounded(mine ? accent : card, dp(16)));
 
         TextView sender = text(
                 mine ? "أنت" : "الطرف الآخر",
-                11, mine ? accentText : muted, true);
+                11,
+                mine ? accentText : muted,
+                true);
+
         bubble.addView(sender);
 
         String body = message.body == null
@@ -326,31 +355,46 @@ public final class ChatActivity extends Activity {
 
             TextView attachmentView = text(
                     "📎 " + attachmentName,
-                    14, mine ? accentText : ink, true);
+                    14,
+                    mine ? accentText : ink,
+                    true);
 
-            attachmentView.setPadding(0, dp(6), 0, dp(3));
+            attachmentView.setPadding(
+                    0, dp(6), 0, dp(3));
+
             bubble.addView(attachmentView);
 
             if (attachment.sizeBytes > 0) {
                 TextView size = text(
                         formatSize(attachment.sizeBytes),
-                        11, mine ? accentText : muted, false);
+                        11,
+                        mine ? accentText : muted,
+                        false);
+
                 bubble.addView(size);
             }
 
         } else if (!body.isEmpty()) {
             TextView content = text(
-                    body, 15, mine ? accentText : ink, false);
+                    body,
+                    15,
+                    mine ? accentText : ink,
+                    false);
+
             content.setPadding(0, dp(5), 0, dp(2));
             content.setMaxWidth(
-                    (int) (getResources().getDisplayMetrics()
-                            .widthPixels * 0.72f));
+                    (int) (getResources()
+                            .getDisplayMetrics().widthPixels * 0.72f));
+
             bubble.addView(content);
 
         } else {
             TextView empty = text(
                     "رسالة بدون محتوى نصي",
-                    13, mine ? accentText : muted, false);
+                    13,
+                    mine ? accentText : muted,
+                    false);
+
             bubble.addView(empty);
         }
 
@@ -358,19 +402,21 @@ public final class ChatActivity extends Activity {
                 && !message.createdAt.trim().isEmpty()) {
             TextView time = text(
                     message.createdAt,
-                    10, mine ? accentText : muted, false);
+                    10,
+                    mine ? accentText : muted,
+                    false);
+
             time.setPadding(0, dp(5), 0, 0);
             bubble.addView(time);
         }
 
+        LinearLayout.LayoutParams bubbleParams =
+                new LinearLayout.LayoutParams(-2, -2);
+
+        bubbleParams.setMargins(0, dp(2), 0, dp(2));
+        bubble.setLayoutParams(bubbleParams);
+
         wrapper.addView(bubble);
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        -2, -2);
-        params.setMargins(0, dp(2), 0, dp(2));
-        bubble.setLayoutParams(params);
-
         messagesContainer.addView(wrapper);
     }
 
@@ -383,7 +429,7 @@ public final class ChatActivity extends Activity {
             return;
         }
 
-        sendButton.setEnabled(false);
+        setSending(true);
         statusText.setText("جارٍ إرسال الرسالة...");
 
         container.chats.sendText(
@@ -394,28 +440,147 @@ public final class ChatActivity extends Activity {
                     @Override
                     public void success(Message sent) {
                         runOnUiThread(() -> {
-                            sendButton.setEnabled(true);
-
                             if (isFinishing()) {
                                 return;
                             }
 
+                            setSending(false);
                             messageInput.setText("");
+                            hideKeyboard();
+                            loadMessages();
+                        });
+                    }
 
-                            try {
-                                InputMethodManager imm =
-                                        (InputMethodManager)
-                                        getSystemService(
-                                                Context.INPUT_METHOD_SERVICE);
-
-                                if (imm != null) {
-                                    imm.hideSoftInputFromWindow(
-                                            messageInput.getWindowToken(),
-                                            0);
-                                }
-                            } catch (Exception ignored) {
-                                // لا نوقف الإرسال بسبب لوحة المفاتيح.
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing()) {
+                                return;
                             }
+
+                            setSending(false);
+                            statusText.setText(
+                                    "تعذر إرسال الرسالة.");
+
+                            showError(
+                                    "لم يتم إرسال الرسالة. "
+                                    + "تحقق من الاتصال وصلاحيات "
+                                    + "قاعدة البيانات ثم حاول مجددًا.");
+                        });
+                    }
+                });
+    }
+
+    private void chooseAttachment() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+
+        try {
+            startActivityForResult(
+                    intent,
+                    REQUEST_ATTACHMENT);
+        } catch (Exception error) {
+            showError("تعذر فتح نافذة اختيار الملفات على جهازك.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data) {
+
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode != REQUEST_ATTACHMENT
+                || resultCode != RESULT_OK
+                || data == null
+                || data.getData() == null) {
+            return;
+        }
+
+        Uri uri = data.getData();
+
+        String displayName = getDisplayName(uri);
+        String mimeType = getContentResolver().getType(uri);
+
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            mimeType = "application/octet-stream";
+        }
+
+        uploadAttachment(uri, displayName, mimeType);
+    }
+
+    private String getDisplayName(Uri uri) {
+        Cursor cursor = null;
+
+        try {
+            cursor = getContentResolver().query(
+                    uri,
+                    new String[] { OpenableColumns.DISPLAY_NAME },
+                    null,
+                    null,
+                    null);
+
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(
+                        OpenableColumns.DISPLAY_NAME);
+
+                if (index >= 0) {
+                    String name = cursor.getString(index);
+
+                    if (name != null && !name.trim().isEmpty()) {
+                        return name.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // نستخدم اسمًا بديلًا إذا تعذر قراءة اسم الملف.
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+
+        String lastSegment = uri.getLastPathSegment();
+
+        if (lastSegment != null && !lastSegment.trim().isEmpty()) {
+            return lastSegment;
+        }
+
+        return "attachment";
+                              }
+        private void uploadAttachment(
+            Uri uri,
+            String displayName,
+            String mimeType) {
+
+        if (uri == null) {
+            showError("لم يتم اختيار ملف صالح.");
+            return;
+        }
+
+        setSending(true);
+        statusText.setText("جارٍ رفع الملف وإرساله...");
+
+        container.chats.sendAttachment(
+                conversationId,
+                uri,
+                displayName,
+                mimeType,
+                new ChatRepository.Callback<Message>() {
+
+                    @Override
+                    public void success(Message sent) {
+                        runOnUiThread(() -> {
+                            if (isFinishing()) {
+                                return;
+                            }
+
+                            setSending(false);
+                            statusText.setText(
+                                    "تم إرسال الملف بنجاح.");
 
                             loadMessages();
                         });
@@ -424,21 +589,56 @@ public final class ChatActivity extends Activity {
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
-                            sendButton.setEnabled(true);
-
                             if (isFinishing()) {
                                 return;
                             }
 
+                            setSending(false);
                             statusText.setText(
-                                    "تعذر إرسال الرسالة.");
+                                    "تعذر إرسال الملف.");
 
                             showError(
-                                    "لم يتم إرسال الرسالة. "
-                                    + "تحقق من الاتصال ثم حاول مجددًا.");
+                                    "لم يتم إرسال الملف. قد يكون "
+                                    + "نوعه غير مدعوم، أو حجمه أكبر "
+                                    + "من الحد المسموح، أو توجد "
+                                    + "مشكلة في الاتصال أو التخزين.");
                         });
                     }
                 });
+    }
+
+    private void setSending(boolean sending) {
+        if (sendButton != null) {
+            sendButton.setEnabled(!sending);
+        }
+
+        if (attachmentButton != null) {
+            attachmentButton.setEnabled(!sending);
+        }
+
+        if (messageInput != null) {
+            messageInput.setEnabled(!sending);
+        }
+    }
+
+    private void hideKeyboard() {
+        try {
+            if (messageInput == null) {
+                return;
+            }
+
+            InputMethodManager manager =
+                    (InputMethodManager) getSystemService(
+                            Context.INPUT_METHOD_SERVICE);
+
+            if (manager != null) {
+                manager.hideSoftInputFromWindow(
+                        messageInput.getWindowToken(),
+                        0);
+            }
+        } catch (Exception ignored) {
+            // لا نوقف عمل المحادثة بسبب لوحة المفاتيح.
+        }
     }
 
     private String formatSize(long bytes) {
@@ -448,12 +648,14 @@ public final class ChatActivity extends Activity {
 
         if (bytes < 1024L * 1024L) {
             return String.format(
-                    Locale.US, "%.1f KB",
+                    Locale.US,
+                    "%.1f KB",
                     bytes / 1024.0);
         }
 
         return String.format(
-                Locale.US, "%.1f MB",
+                Locale.US,
+                "%.1f MB",
                 bytes / (1024.0 * 1024.0));
     }
 
@@ -467,17 +669,22 @@ public final class ChatActivity extends Activity {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        view.setTextDirection(
+                View.TEXT_DIRECTION_FIRST_STRONG);
 
         if (bold) {
             view.setTypeface(
-                    Typeface.DEFAULT, Typeface.BOLD);
+                    Typeface.DEFAULT,
+                    Typeface.BOLD);
         }
 
         return view;
     }
 
-    private GradientDrawable rounded(int color, int radius) {
+    private GradientDrawable rounded(
+            int color,
+            int radius) {
+
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
@@ -500,5 +707,4 @@ public final class ChatActivity extends Activity {
                 .setPositiveButton("حسنًا", null)
                 .show();
     }
-  }
-                          
+                }
