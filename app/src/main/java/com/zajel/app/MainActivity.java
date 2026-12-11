@@ -5,6 +5,9 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -41,9 +44,7 @@ public final class MainActivity extends Activity {
     private EditText searchInput;
     private TextView clearSearch;
     private TextView homeTitle;
-    private TextView searchButton;
-    private LinearLayout.LayoutParams titleParams;
-    private LinearLayout.LayoutParams searchParams;
+    private HeaderIconView searchButton;
 
     private final java.util.List<View> conversationRows =
             new java.util.ArrayList<>();
@@ -99,18 +100,19 @@ public final class MainActivity extends Activity {
                 page,
                 new FrameLayout.LayoutParams(-1, -1));
 
-        // الشريط العلوي الحديث
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(8), dp(8), dp(8), dp(8));
+        header.setPadding(dp(6), dp(6), dp(6), dp(6));
         header.setBackgroundColor(surface);
 
-        homeTitle = text("زاجل", 25, ink, true);
+        homeTitle = text("زاجل", 24, ink, true);
         homeTitle.setGravity(Gravity.CENTER_VERTICAL);
+        homeTitle.setSingleLine(true);
 
-        titleParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        titleParams.setMargins(dp(5), 0, dp(4), 0);
+        LinearLayout.LayoutParams titleParams =
+                new LinearLayout.LayoutParams(0, dp(44), 1f);
+        titleParams.setMargins(dp(4), 0, dp(4), 0);
         header.addView(homeTitle, titleParams);
 
         searchInput = new EditText(this);
@@ -119,20 +121,24 @@ public final class MainActivity extends Activity {
         searchInput.setHint("ابحث في المحادثات");
         searchInput.setHintTextColor(muted);
         searchInput.setTextColor(ink);
-        searchInput.setBackground(round(input, dp(18)));
-        searchInput.setPadding(dp(12), 0, dp(12), 0);
+        searchInput.setBackground(round(input, dp(16)));
+        searchInput.setPadding(dp(10), 0, dp(10), 0);
         searchInput.setVisibility(View.GONE);
+        searchInput.setImeOptions(
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
 
-        searchParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
-        searchParams.setMargins(dp(3), 0, dp(3), 0);
+        LinearLayout.LayoutParams searchParams =
+                new LinearLayout.LayoutParams(0, dp(40), 1f);
+        searchParams.setMargins(dp(2), 0, dp(2), 0);
         header.addView(searchInput, searchParams);
 
-        clearSearch = text("✕", 17, muted, true);
+        clearSearch = text("إغلاق", 12, muted, true);
         clearSearch.setGravity(Gravity.CENTER);
         clearSearch.setVisibility(View.GONE);
+        clearSearch.setSingleLine(true);
         header.addView(
                 clearSearch,
-                new LinearLayout.LayoutParams(dp(32), dp(44)));
+                new LinearLayout.LayoutParams(dp(38), dp(42)));
 
         clearSearch.setOnClickListener(v -> {
             if (searchInput.getText().length() > 0) {
@@ -151,7 +157,8 @@ public final class MainActivity extends Activity {
             @Override
             public void onTextChanged(
                     CharSequence s, int start, int before, int count) {
-                clearSearch.setText(s.length() == 0 ? "✕" : "مسح");
+                clearSearch.setText(
+                        s.length() == 0 ? "إغلاق" : "مسح");
                 filterConversations(s.toString());
             }
 
@@ -160,31 +167,19 @@ public final class MainActivity extends Activity {
             }
         });
 
-        // الإشعارات
-        TextView notificationsButton =
-                createHeaderButton("♧", "الإشعارات");
-
+        HeaderIconView notificationsButton =
+                createHeaderButton("bell", "الإشعارات");
         notificationsButton.setOnClickListener(v ->
                 open(NotificationsActivity.class));
+        addHeaderButton(header, notificationsButton);
 
-        header.addView(
-                notificationsButton,
-                new LinearLayout.LayoutParams(dp(42), dp(44)));
-
-        // طلبات الصداقة
-        TextView requestsButton =
-                createHeaderButton("♙", "طلبات الصداقة");
-
+        HeaderIconView requestsButton =
+                createHeaderButton("friends", "طلبات الصداقة");
         requestsButton.setOnClickListener(v ->
                 open(FriendRequestsActivity.class));
+        addHeaderButton(header, requestsButton);
 
-        header.addView(
-                requestsButton,
-                new LinearLayout.LayoutParams(dp(42), dp(44)));
-
-        // البحث: الضغط على العدسة يظهر حقل الكتابة
-        searchButton = createHeaderButton("🔍", "بحث");
-
+        searchButton = createHeaderButton("search", "بحث");
         searchButton.setOnClickListener(v -> {
             if (searchInput.getVisibility() == View.VISIBLE) {
                 closeSearch();
@@ -192,19 +187,12 @@ public final class MainActivity extends Activity {
                 openSearch();
             }
         });
+        addHeaderButton(header, searchButton);
 
-        header.addView(
-                searchButton,
-                new LinearLayout.LayoutParams(dp(42), dp(44)));
-
-        // زر القائمة الجانبية يبقى كما هو
-        TextView menu = createHeaderButton("☰", "القائمة");
-        menu.setTextSize(25);
+        HeaderIconView menu =
+                createHeaderButton("menu", "القائمة");
         menu.setOnClickListener(this::showNavigationMenu);
-
-        header.addView(
-                menu,
-                new LinearLayout.LayoutParams(dp(42), dp(44)));
+        addHeaderButton(header, menu);
 
         page.addView(header);
 
@@ -228,7 +216,6 @@ public final class MainActivity extends Activity {
                 scroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // القصص والحالات
         LinearLayout storiesSection = new LinearLayout(this);
         storiesSection.setOrientation(LinearLayout.VERTICAL);
         storiesSection.setPadding(0, dp(12), 0, dp(14));
@@ -262,7 +249,6 @@ public final class MainActivity extends Activity {
                 gap,
                 new LinearLayout.LayoutParams(-1, dp(10)));
 
-        // المحادثات
         LinearLayout chatSection = new LinearLayout(this);
         chatSection.setOrientation(LinearLayout.VERTICAL);
         chatSection.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -296,7 +282,6 @@ public final class MainActivity extends Activity {
 
         content.addView(chatSection);
 
-        // زر إنشاء جديد
         TextView createButton = text("+", 36, accentText, false);
         createButton.setGravity(Gravity.CENTER);
         createButton.setElevation(dp(8));
@@ -315,20 +300,25 @@ public final class MainActivity extends Activity {
         setContentView(screen);
     }
 
-    private TextView createHeaderButton(
-            String symbol, String description) {
-        TextView button = text(symbol, 21, ink, false);
-        button.setGravity(Gravity.CENTER);
-        button.setContentDescription(description);
-        button.setBackground(round(surface, dp(14)));
-        return button;
+    private void addHeaderButton(
+            LinearLayout header, HeaderIconView button) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(dp(40), dp(42));
+        params.setMargins(dp(1), 0, dp(1), 0);
+        header.addView(button, params);
+    }
+
+    private HeaderIconView createHeaderButton(
+            String iconType, String description) {
+        return new HeaderIconView(iconType, description);
     }
 
     private void openSearch() {
         homeTitle.setVisibility(View.GONE);
         searchInput.setVisibility(View.VISIBLE);
         clearSearch.setVisibility(View.VISIBLE);
-        searchButton.setText("✕");
+        searchButton.setIconType("close");
+        searchButton.setContentDescription("إغلاق البحث");
         searchInput.requestFocus();
 
         searchInput.post(() -> {
@@ -347,7 +337,8 @@ public final class MainActivity extends Activity {
         searchInput.setVisibility(View.GONE);
         clearSearch.setVisibility(View.GONE);
         homeTitle.setVisibility(View.VISIBLE);
-        searchButton.setText("🔍");
+        searchButton.setIconType("search");
+        searchButton.setContentDescription("بحث");
 
         InputMethodManager keyboard =
                 (InputMethodManager) getSystemService(
@@ -358,6 +349,134 @@ public final class MainActivity extends Activity {
         }
 
         filterConversations("");
+    }
+
+    private final class HeaderIconView extends View {
+
+        private final Paint paint =
+                new Paint(Paint.ANTI_ALIAS_FLAG);
+        private String iconType;
+        private String description;
+
+        HeaderIconView(String type, String contentDescription) {
+            super(MainActivity.this);
+            iconType = type;
+            description = contentDescription;
+
+            setContentDescription(contentDescription);
+            setFocusable(true);
+            setClickable(true);
+            setBackground(round(surface, dp(12)));
+        }
+
+        void setIconType(String type) {
+            iconType = type;
+            invalidate();
+        }
+
+        @Override
+        public void setContentDescription(CharSequence value) {
+            super.setContentDescription(value);
+            description = value == null ? "" : value.toString();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float r = dp(10);
+
+            paint.setColor(ink);
+            paint.setStrokeWidth(dp(1.8f));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+
+            Path path = new Path();
+
+            switch (iconType) {
+                case "bell":
+                    path.moveTo(cx - r * 0.78f, cy + r * 0.52f);
+                    path.lineTo(cx - r * 0.62f, cy + r * 0.25f);
+                    path.lineTo(cx - r * 0.62f, cy - r * 0.18f);
+                    path.cubicTo(
+                            cx - r * 0.62f, cy - r * 0.95f,
+                            cx + r * 0.62f, cy - r * 0.95f,
+                            cx + r * 0.62f, cy - r * 0.18f);
+                    path.lineTo(cx + r * 0.62f, cy + r * 0.25f);
+                    path.lineTo(cx + r * 0.78f, cy + r * 0.52f);
+                    path.close();
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(
+                            cx - r * 0.78f, cy + r * 0.52f,
+                            cx + r * 0.78f, cy + r * 0.52f, paint);
+                    canvas.drawArc(
+                            cx - r * 0.28f, cy + r * 0.42f,
+                            cx + r * 0.28f, cy + r * 0.88f,
+                            0, 180, false, paint);
+                    break;
+
+                case "friends":
+                    canvas.drawCircle(
+                            cx, cy - r * 0.43f, r * 0.31f, paint);
+                    path.moveTo(cx - r * 0.83f, cy + r * 0.75f);
+                    path.cubicTo(
+                            cx - r * 0.78f, cy - r * 0.04f,
+                            cx + r * 0.78f, cy - r * 0.04f,
+                            cx + r * 0.83f, cy + r * 0.75f);
+                    canvas.drawPath(path, paint);
+
+                    canvas.drawCircle(
+                            cx + r * 0.68f, cy - r * 0.53f,
+                            r * 0.22f, paint);
+                    path.reset();
+                    path.moveTo(cx + r * 0.52f, cy - r * 0.12f);
+                    path.cubicTo(
+                            cx + r * 1.08f, cy - r * 0.16f,
+                            cx + r * 1.08f, cy + r * 0.35f,
+                            cx + r * 1.08f, cy + r * 0.55f);
+                    canvas.drawPath(path, paint);
+                    break;
+
+                case "search":
+                    canvas.drawCircle(
+                            cx - r * 0.16f, cy - r * 0.16f,
+                            r * 0.58f, paint);
+                    canvas.drawLine(
+                            cx + r * 0.28f, cy + r * 0.28f,
+                            cx + r * 0.83f, cy + r * 0.83f, paint);
+                    break;
+
+                case "close":
+                    canvas.drawLine(
+                            cx - r * 0.55f, cy - r * 0.55f,
+                            cx + r * 0.55f, cy + r * 0.55f, paint);
+                    canvas.drawLine(
+                            cx + r * 0.55f, cy - r * 0.55f,
+                            cx - r * 0.55f, cy + r * 0.55f, paint);
+                    break;
+
+                case "menu":
+                    canvas.drawLine(
+                            cx - r * 0.8f, cy - r * 0.55f,
+                            cx + r * 0.8f, cy - r * 0.55f, paint);
+                    canvas.drawLine(
+                            cx - r * 0.8f, cy,
+                            cx + r * 0.8f, cy, paint);
+                    canvas.drawLine(
+                            cx - r * 0.8f, cy + r * 0.55f,
+                            cx + r * 0.8f, cy + r * 0.55f, paint);
+                    break;
+
+                default:
+                    canvas.drawCircle(cx, cy, r * 0.65f, paint);
+                    break;
+            }
+
+            paint.setStyle(Paint.Style.FILL);
+        }
     }
 
     private View createStoryItem(
@@ -396,8 +515,8 @@ public final class MainActivity extends Activity {
         item.setOnClickListener(v -> action.run());
 
         return item;
-    }
-
+                          }
+                                   
     private void showNavigationMenu(View anchor) {
         showAppMenu("القائمة الرئيسية", new String[] {
                 "الملف الشخصي",
@@ -577,7 +696,7 @@ public final class MainActivity extends Activity {
                 12, muted, false);
         type.setPadding(0, dp(5), 0, 0);
         details.addView(type);
-        
+
         row.addView(
                 details,
                 new LinearLayout.LayoutParams(0, -2, 1));
@@ -708,4 +827,5 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-}
+                           }
+            
