@@ -14,6 +14,14 @@ public interface ChatRepository {
 
     void ensureSelfConversation(Callback<Conversation> cb);
 
+    /**
+     * Opens or creates a direct conversation with an accepted friend.
+     */
+    void openDirectConversation(
+            String friendUserId,
+            Callback<Conversation> cb
+    );
+
     void messages(String conversationId, Callback<List<Message>> cb);
 
     void sendText(
