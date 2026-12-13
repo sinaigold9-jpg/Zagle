@@ -1,6 +1,7 @@
 package com.zajel.app.data;
 
 import com.zajel.app.core.SupabaseClient;
+import com.zajel.app.domain.Friend;
 import com.zajel.app.domain.FriendRequest;
 import com.zajel.app.domain.UserSession;
 
@@ -10,7 +11,11 @@ import org.json.JSONObject;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -242,6 +247,134 @@ public final class SupabaseFriendRequestRepository {
     }
 
     /**
+     * Lists the current user's accepted friends.
+     *
+     * Reads the security-invoker view public.friends
+     * (see supabase/friends_system.sql), then loads the
+     * visible profile names for those friend IDs.
+     */
+    public void listFriends(
+            Callback<List<Friend>> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession user = required();
+
+                JSONArray links = rows(api.request(
+                        "GET",
+                        "/rest/v1/friends"
+                                + "?select=friend_id,friends_since"
+                                + "&order=friends_since.desc"
+                                + "&limit=200",
+                        user.accessToken,
+                        null
+                ));
+
+                // Keep the newest-first order and remove duplicates.
+                Set<String> ids = new LinkedHashSet<>();
+
+                for (int i = 0; i < links.length(); i++) {
+                    JSONObject item = links.optJSONObject(i);
+
+                    if (item == null) {
+                        continue;
+                    }
+
+                    String friendId =
+                            item.optString("friend_id", "").trim();
+
+                    if (!friendId.isEmpty()
+                            && !friendId.equals(user.userId)) {
+                        ids.add(friendId);
+                    }
+                }
+
+                List<Friend> friends = new ArrayList<>();
+
+                if (ids.isEmpty()) {
+                    callback.success(friends);
+                    return;
+                }
+
+                StringBuilder idList = new StringBuilder();
+
+                for (String id : ids) {
+                    if (idList.length() > 0) {
+                        idList.append(",");
+                    }
+
+                    idList.append(encode(id));
+                }
+
+                JSONArray profiles = rows(api.request(
+                        "GET",
+                        "/rest/v1/profiles"
+                                + "?id=in.(" + idList + ")"
+                                + "&select=id,username,display_name,"
+                                + "first_name,last_name"
+                                + "&limit=200",
+                        user.accessToken,
+                        null
+                ));
+
+                Map<String, JSONObject> byId = new HashMap<>();
+
+                for (int i = 0; i < profiles.length(); i++) {
+                    JSONObject profile = profiles.optJSONObject(i);
+
+                    if (profile != null) {
+                        byId.put(
+                                profile.optString("id", ""),
+                                profile
+                        );
+                    }
+                }
+
+                for (String id : ids) {
+                    JSONObject profile = byId.get(id);
+
+                    if (profile == null) {
+                        // Profile is hidden by its privacy setting.
+                        friends.add(new Friend(id, "", ""));
+                        continue;
+                    }
+
+                    String username =
+                            clean(profile.optString("username", ""));
+
+                    String displayName =
+                            clean(profile.optString("display_name", ""));
+
+                    String fullName = (
+                            clean(profile.optString("first_name", ""))
+                            + " "
+                            + clean(profile.optString("last_name", ""))
+                    ).trim();
+
+                    String title = !displayName.isEmpty()
+                            ? displayName
+                            : !fullName.isEmpty()
+                                    ? fullName
+                                    : !username.isEmpty()
+                                            ? "@" + removeAt(username)
+                                            : "";
+
+                    friends.add(new Friend(
+                            id,
+                            title,
+                            removeAt(username)
+                    ));
+                }
+
+                callback.success(friends);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    /**
      * Accepts an incoming pending request.
      */
     public void accept(
@@ -437,4 +570,3 @@ public final class SupabaseFriendRequestRepository {
         );
     }
                         }
-                    
