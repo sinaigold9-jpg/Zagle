@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.domain.Attachment;
 import com.zajel.app.domain.Message;
@@ -111,6 +112,10 @@ public final class ChatActivity extends Activity {
         divider = getColor(R.color.zajel_divider);
         inputColor = getColor(R.color.zajel_input);
         accentText = getColor(R.color.zajel_accent_text);
+    }
+
+    private boolean isOnline() {
+        return NetworkStatus.isOnline(this);
     }
 
     private void buildScreen() {
@@ -257,7 +262,8 @@ public final class ChatActivity extends Activity {
 
         setContentView(root);
             }
-        private void loadMessages() {
+    
+    private void loadMessages() {
         if (isFinishing() || messagesContainer == null) {
             return;
         }
@@ -276,16 +282,21 @@ public final class ChatActivity extends Activity {
                                 return;
                             }
 
+                            boolean online = isOnline();
+
                             messagesContainer.removeAllViews();
 
                             if (rows == null || rows.isEmpty()) {
-                                statusText.setText(
-                                        "لا توجد رسائل بعد. ابدأ المحادثة.");
+                                statusText.setText(online
+                                        ? "لا توجد رسائل بعد. ابدأ المحادثة."
+                                        : "لا يوجد اتصال بالإنترنت، ولا توجد رسائل محفوظة.");
                                 return;
                             }
 
-                            statusText.setText(
-                                    "عدد الرسائل: " + rows.size());
+                            statusText.setText(online
+                                    ? "عدد الرسائل: " + rows.size()
+                                    : "وضع عدم الاتصال • رسائل محفوظة: "
+                                            + rows.size());
 
                             for (Message message : rows) {
                                 if (message != null) {
@@ -303,6 +314,14 @@ public final class ChatActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             if (isFinishing()) {
+                                return;
+                            }
+
+                            if (!isOnline()) {
+                                // بدون إنترنت ولا نسخة محفوظة: شريط فقط، بلا نافذة خطأ.
+                                statusText.setText(
+                                        "لا يوجد اتصال بالإنترنت. "
+                                        + "ستظهر الرسائل عند عودة الاتصال.");
                                 return;
                             }
 
@@ -429,6 +448,13 @@ public final class ChatActivity extends Activity {
             return;
         }
 
+        if (!isOnline()) {
+            // يبقى النص في الحقل ولا يضيع.
+            statusText.setText(
+                    "لا يوجد اتصال بالإنترنت. لم تُرسل الرسالة.");
+            return;
+        }
+
         setSending(true);
         statusText.setText("جارٍ إرسال الرسالة...");
 
@@ -472,6 +498,12 @@ public final class ChatActivity extends Activity {
     }
 
     private void chooseAttachment() {
+        if (!isOnline()) {
+            statusText.setText(
+                    "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
+            return;
+        }
+
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -550,14 +582,21 @@ public final class ChatActivity extends Activity {
         }
 
         return "attachment";
-                              }
-        private void uploadAttachment(
+    }
+
+    private void uploadAttachment(
             Uri uri,
             String displayName,
             String mimeType) {
 
         if (uri == null) {
             showError("لم يتم اختيار ملف صالح.");
+            return;
+        }
+
+        if (!isOnline()) {
+            statusText.setText(
+                    "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
             return;
         }
 
@@ -597,14 +636,53 @@ public final class ChatActivity extends Activity {
                             statusText.setText(
                                     "تعذر إرسال الملف.");
 
-                            showError(
-                                    "لم يتم إرسال الملف. قد يكون "
-                                    + "نوعه غير مدعوم، أو حجمه أكبر "
-                                    + "من الحد المسموح، أو توجد "
-                                    + "مشكلة في الاتصال أو التخزين.");
+                            showError(describeUploadError(error));
                         });
                     }
                 });
+    }
+
+    /**
+     * يحوّل خطأ الرفع إلى سبب مفهوم بالعربية مع الرمز التقني،
+     * حتى نعرف أي حلقة (Worker / Backblaze / Supabase) هي التي تفشل.
+     */
+    private String describeUploadError(Exception error) {
+        String code = error == null || error.getMessage() == null
+                ? "unknown_error"
+                : error.getMessage();
+
+        String reason;
+
+        if (code.contains("media_upload_url_request_failed_401")) {
+            reason = "انتهت جلسة الدخول. سجّل الخروج ثم الدخول مجددًا.";
+        } else if (code.contains("media_upload_url_request_failed_503")) {
+            reason = "خادم الملفات غير مهيّأ بعد "
+                    + "(إعدادات Backblaze أو قاعدة D1 في Cloudflare).";
+        } else if (code.contains("media_upload_url_request_failed_404")) {
+            reason = "مسار الرفع غير موجود على الخادم. "
+                    + "قد لا يكون Cloudflare Worker محدّثًا أو منشورًا.";
+        } else if (code.contains("media_upload_url_request_failed_413")
+                || code.contains("invalid_media_size")) {
+            reason = "الملف فارغ أو أكبر من الحد المسموح (25 ميجابايت).";
+        } else if (code.contains("media_upload_url_request_failed_415")
+                || code.contains("media_upload_url_request_failed_400")) {
+            reason = "نوع الملف غير مدعوم. المدعوم: صور وفيديو وصوت "
+                    + "وPDF وTXT وZIP وملفات Office الحديثة.";
+        } else if (code.contains("media_upload_url_request_failed_502")) {
+            reason = "خدمة التحقق من الهوية لا تستجيب. حاول بعد قليل.";
+        } else if (code.contains("backblaze_upload_failed_")) {
+            reason = "رفض Backblaze استلام الملف "
+                    + "(غالبًا التوقيع أو صلاحيات المفتاح أو اسم الـ Bucket).";
+        } else if (code.contains("HTTP ")) {
+            reason = "تم رفع الملف لكن فشل حفظ الرسالة في قاعدة البيانات.";
+        } else if (error instanceof java.io.IOException) {
+            reason = "مشكلة في الاتصال بالإنترنت أو بالخادم.";
+        } else {
+            reason = "حدث خطأ غير متوقع أثناء الرفع.";
+        }
+
+        return "لم يتم إرسال الملف.\n\n" + reason
+                + "\n\nالرمز التقني:\n" + code;
     }
 
     private void setSending(boolean sending) {
@@ -707,4 +785,4 @@ public final class ChatActivity extends Activity {
                 .setPositiveButton("حسنًا", null)
                 .show();
     }
-                }
+                                }
