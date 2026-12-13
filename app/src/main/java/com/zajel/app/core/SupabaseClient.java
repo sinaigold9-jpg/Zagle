@@ -101,9 +101,18 @@ public final class SupabaseClient {
             if ("POST".equalsIgnoreCase(method)
                     && path.startsWith("/rest/v1/")
                     && !path.contains("/rpc/")) {
+
+                // PostgREST ignores on_conflict unless a resolution is
+                // requested; without it the second save fails with a
+                // duplicate-key error. This makes upserts work.
+                boolean upsert = path.contains("on_conflict=");
+
                 connection.setRequestProperty(
                         "Prefer",
-                        "return=representation"
+                        upsert
+                                ? "resolution=merge-duplicates,"
+                                        + "return=representation"
+                                : "return=representation"
                 );
             }
 
@@ -314,5 +323,4 @@ public final class SupabaseClient {
             super(message);
         }
     }
-                    }
-    
+    }
