@@ -1,4 +1,6 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
 
 android {
     namespace 'com.zajel.app'
@@ -16,17 +18,38 @@ android {
         buildConfig true
     }
 
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         debug {
-            buildConfigField 'String', 'SUPABASE_URL', '"' + (project.findProperty('zajelSupabaseUrl') ?: '') + '"'
-            buildConfigField 'String', 'SUPABASE_ANON_KEY', '"' + (project.findProperty('zajelSupabaseAnonKey') ?: '') + '"'
+            buildConfigField 'String', 'SUPABASE_URL',
+                    '"' + (project.findProperty('zajelSupabaseUrl') ?: '') + '"'
+            buildConfigField 'String', 'SUPABASE_ANON_KEY',
+                    '"' + (project.findProperty('zajelSupabaseAnonKey') ?: '') + '"'
         }
 
         release {
+            signingConfig signingConfigs.release
             minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            buildConfigField 'String', 'SUPABASE_URL', '"' + (project.findProperty('zajelSupabaseUrl') ?: '') + '"'
-            buildConfigField 'String', 'SUPABASE_ANON_KEY', '"' + (project.findProperty('zajelSupabaseAnonKey') ?: '') + '"'
+
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
+
+            buildConfigField 'String', 'SUPABASE_URL',
+                    '"' + (project.findProperty('zajelSupabaseUrl') ?: '') + '"'
+            buildConfigField 'String', 'SUPABASE_ANON_KEY',
+                    '"' + (project.findProperty('zajelSupabaseAnonKey') ?: '') + '"'
         }
     }
 }
