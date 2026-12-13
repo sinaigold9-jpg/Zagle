@@ -7,9 +7,12 @@ on:
       - main
       - master
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
-    name: Build Native Android APK
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -28,13 +31,13 @@ jobs:
       - name: Prepare Gradle Wrapper
         run: chmod +x ./gradlew
 
-      - name: Build APK
+      - name: Build Debug APK
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "Missing GitHub Actions secrets: SUPABASE_URL or SUPABASE_ANON_KEY"
+            echo "Missing GitHub Secrets: SUPABASE_URL or SUPABASE_ANON_KEY"
             exit 1
           fi
 
@@ -46,10 +49,62 @@ jobs:
             -PzajelSupabaseAnonKey="$SUPABASE_ANON_KEY" \
             --stacktrace
 
-      - name: Upload APK
+      - name: Prepare Release Signing Key
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
+             [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
+             [ -z "$ANDROID_KEY_ALIAS" ] || \
+             [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Release signing secrets are not configured."
+            echo "The Debug APK will still be available."
+            echo "release_signing_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/zajel-release.jks"
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "The decoded keystore is empty."
+            exit 1
+          fi
+
+          echo "release_signing_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build Signed Release APK
+        if: steps.signing.outputs.release_signing_ready == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/zajel-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease \
+            -PzajelSupabaseUrl="$SUPABASE_URL" \
+            -PzajelSupabaseAnonKey="$SUPABASE_ANON_KEY" \
+            --stacktrace
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Native-Android-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          name: Zajel-Debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Signed Release APK
+        if: steps.signing.outputs.release_signing_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zajel-Signed-Release-APK
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           
