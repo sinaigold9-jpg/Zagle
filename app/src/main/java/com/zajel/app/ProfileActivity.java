@@ -1,6 +1,5 @@
 package com.zajel.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -15,11 +14,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.ThemeManager;
 import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
 
-public final class ProfileActivity extends Activity {
+public final class ProfileActivity extends BaseActivity {
 
     private AppContainer container;
     private TextView profileName;
@@ -132,6 +132,11 @@ public final class ProfileActivity extends Activity {
                 displayValue(session.email), 15, ink, false);
         card.addView(email);
 
+        addDivider(card);
+
+        addLabel(card, "المظهر");
+        card.addView(buildThemeSelector());
+
         // المعرّف الداخلي محفوظ في النظام ولا يظهر للمستخدم.
 
         profileStatus = text(
@@ -159,6 +164,56 @@ public final class ProfileActivity extends Activity {
         note.setGravity(Gravity.CENTER);
         note.setPadding(dp(8), dp(12), dp(8), 0);
         content.addView(note);
+    }
+
+    /**
+     * اختيار المظهر: حسب النظام / فاتح / داكن.
+     * الأزرار تحتفظ بألوان التطبيق في كل الأوضاع.
+     */
+    private View buildThemeSelector() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        final int current = ThemeManager.getMode(this);
+
+        int[] modes = {
+                ThemeManager.MODE_SYSTEM,
+                ThemeManager.MODE_LIGHT,
+                ThemeManager.MODE_DARK
+        };
+
+        for (int i = 0; i < modes.length; i++) {
+            final int mode = modes[i];
+            boolean selected = mode == current;
+
+            TextView chip = text(
+                    ThemeManager.label(mode),
+                    14,
+                    selected ? accentText : ink,
+                    true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(6), dp(11), dp(6), dp(11));
+            chip.setBackground(
+                    round(selected ? accent : input, dp(12)));
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(0, -2, 1);
+            params.setMargins(dp(3), 0, dp(3), 0);
+            row.addView(chip, params);
+
+            chip.setOnClickListener(v -> {
+                if (mode == ThemeManager.getMode(this)) {
+                    return;
+                }
+
+                ThemeManager.setMode(this, mode);
+                recreate();
+            });
+        }
+
+        return row;
     }
 
     private void loadProfile() {
@@ -439,4 +494,3 @@ public final class ProfileActivity extends Activity {
         return drawable;
     }
             }
-        
