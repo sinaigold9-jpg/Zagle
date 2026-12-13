@@ -67,6 +67,8 @@ public final class SupabaseChatRepository implements ChatRepository {
             try {
                 UserSession u = required();
 
+                // The messages embed is nested inside conversations,
+                // so its order/limit parameters must use the full path.
                 JSONObject r = api.request(
                         "GET",
                         "/rest/v1/conversation_members?user_id=eq."
@@ -76,8 +78,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                                 + "id,title,is_direct,"
                                 + "messages(body,created_at,message_type)"
                                 + ")"
-                                + "&messages.order=created_at.desc"
-                                + "&messages.limit=1"
+                                + "&conversations.messages.order=created_at.desc"
+                                + "&conversations.messages.limit=1"
                                 + "&order=created_at.desc",
                         u.accessToken,
                         null
@@ -134,7 +136,6 @@ public final class SupabaseChatRepository implements ChatRepository {
             }
         });
     }
-    
 
     @Override
     public void ensureSelfConversation(Callback<Conversation> cb) {
@@ -287,8 +288,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                 cb.error(e);
             }
         });
-    }
-
+                            }
+    
     @Override
     public void messages(
             String id,
@@ -616,5 +617,4 @@ public final class SupabaseChatRepository implements ChatRepository {
 
         return u;
     }
-                                    }
-            
+        }
