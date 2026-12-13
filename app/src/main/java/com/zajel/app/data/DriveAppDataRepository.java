@@ -192,8 +192,8 @@ public final class DriveAppDataRepository {
                 connection.disconnect();
             }
         }
-    }
-
+                }
+    
     /**
      * Downloads a backup and decrypts it.
      *
@@ -257,6 +257,77 @@ public final class DriveAppDataRepository {
                 connection.disconnect();
             }
         }
+    }
+
+    /**
+     * Deletes one backup file from the user's appDataFolder.
+     */
+    public void deleteBackup(
+            String fileId,
+            String accessToken
+    ) throws Exception {
+
+        requireToken(accessToken);
+
+        if (fileId == null || fileId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Backup file ID is missing");
+        }
+
+        HttpURLConnection connection = null;
+
+        try {
+            String encodedId = URLEncoder.encode(
+                    fileId.trim(), StandardCharsets.UTF_8.name()
+            );
+
+            URL url = new URL(DRIVE_API + "/" + encodedId);
+
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("DELETE");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setRequestProperty(
+                    "Authorization", "Bearer " + accessToken
+            );
+
+            int code = connection.getResponseCode();
+
+            // Drive returns 204 No Content on success.
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException(
+                        "Google Drive delete failed (HTTP "
+                                + code + "): "
+                                + readResponse(connection)
+                );
+            }
+
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /**
+     * Returns the total size in bytes of all backups
+     * stored by this app in the user's appDataFolder.
+     */
+    public long totalBackupBytes(String accessToken) throws Exception {
+        JSONArray files = listBackups(accessToken);
+        long total = 0L;
+
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject file = files.optJSONObject(i);
+
+            if (file == null) {
+                continue;
+            }
+
+            // Drive returns "size" as a string.
+            total += file.optLong("size", 0L);
+        }
+
+        return total;
     }
 
     /**
@@ -379,5 +450,4 @@ public final class DriveAppDataRepository {
 
         return out.toByteArray();
     }
-            }
-              
+    }
