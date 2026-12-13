@@ -3,6 +3,7 @@ package com.zajel.app.data;
 import android.content.Context;
 import android.net.Uri;
 
+import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.core.SupabaseClient;
 import com.zajel.app.domain.Attachment;
 import com.zajel.app.domain.Conversation;
@@ -26,6 +27,8 @@ public final class SupabaseChatRepository implements ChatRepository {
     private final SecureSessionStore sessions;
     private final LocalMediaCache cache;
     private final MediaStorageRepository mediaStorage;
+    private final Context appContext;
+    private final LocalChatCache chatCache;
 
     public SupabaseChatRepository(
             Context context,
@@ -55,9 +58,9 @@ public final class SupabaseChatRepository implements ChatRepository {
 
         this.api = api;
         this.sessions = sessions;
-        this.cache = new LocalMediaCache(
-                context.getApplicationContext()
-        );
+        this.appContext = context.getApplicationContext();
+        this.cache = new LocalMediaCache(this.appContext);
+        this.chatCache = new LocalChatCache(this.appContext);
         this.mediaStorage = mediaStorage;
     }
 
@@ -219,6 +222,10 @@ public final class SupabaseChatRepository implements ChatRepository {
      * through the secure Supabase RPC function.
      *
      * The database function must verify friendship and blocks.
+     *
+     * Offline behavior: when there is no connection, the conversation
+     * that was opened before (and cached on this device) is returned,
+     * so the chat screen can open and show saved messages.
      */
     @Override
     public void openDirectConversation(
@@ -244,51 +251,81 @@ public final class SupabaseChatRepository implements ChatRepository {
                     );
                 }
 
-                JSONObject payload = new JSONObject()
-                        .put("p_friend_id", friendId);
+                try {
+                    if (!NetworkStatus.isOnline(appContext)) {
+                        throw new IOException("offline");
+                    }
 
-                JSONObject response = api.request(
-                        "POST",
-                        "/rest/v1/rpc/open_direct_conversation_with_friend",
-                        u.accessToken,
-                        payload
-                );
+                    JSONObject payload = new JSONObject()
+                            .put("p_friend_id", friendId);
 
-                JSONArray rows = response.optJSONArray("rows");
-
-                JSONObject result = rows == null
-                        ? null
-                        : rows.optJSONObject(0);
-
-                if (result == null) {
-                    throw new IOException(
-                            "لم تُرجع قاعدة البيانات محادثة صالحة."
+                    JSONObject response = api.request(
+                            "POST",
+                            "/rest/v1/rpc/open_direct_conversation_with_friend",
+                            u.accessToken,
+                            payload
                     );
-                }
 
-                String conversationId =
-                        result.optString("conversation_id", "");
+                    JSONArray rows = response.optJSONArray("rows");
 
-                String conversationTitle =
-                        result.optString("conversation_title", "");
+                    JSONObject result = rows == null
+                            ? null
+                            : rows.optJSONObject(0);
 
-                if (conversationId.trim().isEmpty()) {
-                    throw new IOException(
-                            "لم يتم استلام معرّف المحادثة من Supabase."
+                    if (result == null) {
+                        throw new IllegalStateException(
+                                "لم تُرجع قاعدة البيانات محادثة صالحة."
+                        );
+                    }
+
+                    String conversationId =
+                            result.optString("conversation_id", "");
+
+                    String conversationTitle =
+                            result.optString("conversation_title", "");
+
+                    if (conversationId.trim().isEmpty()) {
+                        throw new IllegalStateException(
+                                "لم يتم استلام معرّف المحادثة من Supabase."
+                        );
+                    }
+
+                    chatCache.saveDirectConversation(
+                            u.userId,
+                            friendId,
+                            conversationId,
+                            conversationTitle
                     );
-                }
 
-                cb.success(new Conversation(
-                        conversationId,
-                        conversationTitle,
-                        true
-                ));
+                    cb.success(new Conversation(
+                            conversationId,
+                            conversationTitle,
+                            true
+                    ));
+                    return;
+
+                } catch (Exception connectionOrServer) {
+                    if (isConnectionProblem(connectionOrServer)) {
+                        Conversation cached =
+                                chatCache.loadDirectConversation(
+                                        u.userId,
+                                        friendId
+                                );
+
+                        if (cached != null) {
+                            cb.success(cached);
+                            return;
+                        }
+                    }
+
+                    throw connectionOrServer;
+                }
 
             } catch (Exception e) {
                 cb.error(e);
             }
         });
-                            }
+            }
     
     @Override
     public void messages(
@@ -299,33 +336,56 @@ public final class SupabaseChatRepository implements ChatRepository {
             try {
                 UserSession u = required();
 
-                JSONObject r = api.request(
-                        "GET",
-                        "/rest/v1/messages?conversation_id=eq."
-                                + id
-                                + "&select=id,conversation_id,sender_id,body,"
-                                + "created_at,status,"
-                                + "attachments(id,message_id,name,mime_type,"
-                                + "storage_path,size_bytes)"
-                                + "&order=created_at.asc&limit=100",
-                        u.accessToken,
-                        null
-                );
+                try {
+                    if (!NetworkStatus.isOnline(appContext)) {
+                        throw new IOException("offline");
+                    }
 
-                JSONArray rows = r.optJSONArray("rows");
-                List<Message> out = new ArrayList<>();
+                    JSONObject r = api.request(
+                            "GET",
+                            "/rest/v1/messages?conversation_id=eq."
+                                    + id
+                                    + "&select=id,conversation_id,sender_id,body,"
+                                    + "created_at,status,"
+                                    + "attachments(id,message_id,name,mime_type,"
+                                    + "storage_path,size_bytes)"
+                                    + "&order=created_at.asc&limit=100",
+                            u.accessToken,
+                            null
+                    );
 
-                if (rows != null) {
-                    for (int i = 0; i < rows.length(); i++) {
-                        JSONObject x = rows.optJSONObject(i);
+                    JSONArray rows = r.optJSONArray("rows");
+                    List<Message> out = new ArrayList<>();
 
-                        if (x != null) {
-                            out.add(message(x));
+                    if (rows != null) {
+                        for (int i = 0; i < rows.length(); i++) {
+                            JSONObject x = rows.optJSONObject(i);
+
+                            if (x != null) {
+                                out.add(message(x));
+                            }
                         }
                     }
+
+                    chatCache.saveMessages(u.userId, id, out);
+
+                    cb.success(out);
+                    return;
+
+                } catch (Exception connectionOrServer) {
+                    if (isConnectionProblem(connectionOrServer)) {
+                        List<Message> cached =
+                                chatCache.loadMessages(u.userId, id);
+
+                        if (cached != null) {
+                            cb.success(cached);
+                            return;
+                        }
+                    }
+
+                    throw connectionOrServer;
                 }
 
-                cb.success(out);
             } catch (Exception e) {
                 cb.error(e);
             }
@@ -561,6 +621,16 @@ public final class SupabaseChatRepository implements ChatRepository {
         });
     }
 
+    /**
+     * True when the failure is caused by the network (offline, timeout,
+     * unreachable server) rather than by a real server/authorization error.
+     * Only then is it safe to fall back to data cached on the device.
+     */
+    private boolean isConnectionProblem(Exception error) {
+        return error instanceof IOException
+                || !NetworkStatus.isOnline(appContext);
+    }
+
     private Message message(JSONObject x) {
         Attachment a = null;
         JSONArray aa = x.optJSONArray("attachments");
@@ -617,4 +687,4 @@ public final class SupabaseChatRepository implements ChatRepository {
 
         return u;
     }
-        }
+    }
