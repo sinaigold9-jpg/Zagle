@@ -12,7 +12,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -22,31 +21,44 @@ import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.ChatRepository;
+import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.domain.Conversation;
+import com.zajel.app.domain.Friend;
 
 import java.util.List;
 
-public final class MainActivity extends Activity {
-
-    private static final int PICK_STORY_IMAGE = 501;
+public final class MainActivity extends BaseActivity {
 
     private AppContainer container;
+
+    private ScrollView homeScroll;
     private LinearLayout conversationsList;
+    private LinearLayout friendsList;
+    private LinearLayout chatSection;
+    private LinearLayout friendsSection;
     private TextView conversationsStatus;
+    private TextView friendsStatus;
     private EditText searchInput;
     private TextView clearSearch;
     private TextView homeTitle;
     private HeaderIconView searchButton;
+    private HeaderIconView friendsButton;
+
+    private boolean homeReady;
+    private boolean showingFriends;
+    private boolean loadingFriends;
+    private boolean openingChat;
 
     private final java.util.List<View> conversationRows =
+            new java.util.ArrayList<>();
+
+    private final java.util.List<View> friendRows =
             new java.util.ArrayList<>();
 
     private int ink;
@@ -73,7 +85,19 @@ public final class MainActivity extends Activity {
         }
 
         showHome();
-        loadConversations();
+        homeReady = true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        // Reload on every return so newly accepted friends
+        // and new conversations appear immediately.
+        if (homeReady) {
+            loadConversations();
+            loadFriends();
+        }
     }
 
     private void loadColors() {
@@ -100,14 +124,44 @@ public final class MainActivity extends Activity {
                 page,
                 new FrameLayout.LayoutParams(-1, -1));
 
+        // الشريط العلوي: ترتيب ثابت من اليسار لليمين مهما كانت لغة الجهاز.
+        // القائمة، البحث، الإشعارات، طلبات الصداقة، العنوان، ثم الأصدقاء.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setPadding(dp(6), dp(6), dp(6), dp(6));
         header.setBackgroundColor(surface);
 
-        homeTitle = text("زاجل", 24, ink, true);
-        homeTitle.setGravity(Gravity.CENTER_VERTICAL);
+        HeaderIconView menu =
+                createHeaderButton("menu", "القائمة");
+        menu.setOnClickListener(this::showNavigationMenu);
+        addHeaderButton(header, menu);
+
+        searchButton = createHeaderButton("search", "بحث");
+        searchButton.setOnClickListener(v -> {
+            if (searchInput.getVisibility() == View.VISIBLE) {
+                closeSearch();
+            } else {
+                openSearch();
+            }
+        });
+        addHeaderButton(header, searchButton);
+
+        HeaderIconView notificationsButton =
+                createHeaderButton("bell", "الإشعارات");
+        notificationsButton.setOnClickListener(v ->
+                open(NotificationsActivity.class));
+        addHeaderButton(header, notificationsButton);
+
+        HeaderIconView requestsButton =
+                createHeaderButton("addfriend", "طلبات الصداقة");
+        requestsButton.setOnClickListener(v ->
+                open(FriendRequestsActivity.class));
+        addHeaderButton(header, requestsButton);
+
+        homeTitle = text("زاجل", 22, ink, true);
+        homeTitle.setGravity(Gravity.CENTER);
         homeTitle.setSingleLine(true);
 
         LinearLayout.LayoutParams titleParams =
@@ -167,32 +221,11 @@ public final class MainActivity extends Activity {
             }
         });
 
-        HeaderIconView notificationsButton =
-                createHeaderButton("bell", "الإشعارات");
-        notificationsButton.setOnClickListener(v ->
-                open(NotificationsActivity.class));
-        addHeaderButton(header, notificationsButton);
-
-        HeaderIconView requestsButton =
-                createHeaderButton("friends", "طلبات الصداقة");
-        requestsButton.setOnClickListener(v ->
-                open(FriendRequestsActivity.class));
-        addHeaderButton(header, requestsButton);
-
-        searchButton = createHeaderButton("search", "بحث");
-        searchButton.setOnClickListener(v -> {
-            if (searchInput.getVisibility() == View.VISIBLE) {
-                closeSearch();
-            } else {
-                openSearch();
-            }
-        });
-        addHeaderButton(header, searchButton);
-
-        HeaderIconView menu =
-                createHeaderButton("menu", "القائمة");
-        menu.setOnClickListener(this::showNavigationMenu);
-        addHeaderButton(header, menu);
+        // زر الأصدقاء على أقصى اليمين.
+        friendsButton = createHeaderButton("friends", "الأصدقاء");
+        friendsButton.setOnClickListener(v ->
+                setFriendsMode(!showingFriends));
+        addHeaderButton(header, friendsButton);
 
         page.addView(header);
 
@@ -202,54 +235,57 @@ public final class MainActivity extends Activity {
                 line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setClipToPadding(false);
-        scroll.setVerticalScrollBarEnabled(false);
+        homeScroll = new ScrollView(this);
+        homeScroll.setFillViewport(false);
+        homeScroll.setClipToPadding(false);
+        homeScroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(8), 0, dp(100));
 
-        scroll.addView(content);
+        homeScroll.addView(content);
         page.addView(
-                scroll,
+                homeScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout storiesSection = new LinearLayout(this);
-        storiesSection.setOrientation(LinearLayout.VERTICAL);
-        storiesSection.setPadding(0, dp(12), 0, dp(14));
-        storiesSection.setBackgroundColor(card);
+        // قسم الأصدقاء: قائمة رأسية، والضغط على صديق يفتح المحادثة.
+        friendsSection = new LinearLayout(this);
+        friendsSection.setOrientation(LinearLayout.VERTICAL);
+        friendsSection.setPadding(dp(16), dp(16), dp(16), dp(12));
+        friendsSection.setBackgroundColor(card);
+        friendsSection.setVisibility(View.GONE);
 
-        TextView storiesTitle = text(
-                "القصص والحالات", 19, ink, true);
-        storiesTitle.setPadding(dp(18), 0, dp(18), dp(12));
-        storiesSection.addView(storiesTitle);
+        LinearLayout friendsHeader = new LinearLayout(this);
+        friendsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        friendsHeader.setOrientation(LinearLayout.HORIZONTAL);
 
-        HorizontalScrollView storiesScroll =
-                new HorizontalScrollView(this);
-        storiesScroll.setHorizontalScrollBarEnabled(false);
-        storiesScroll.setClipToPadding(false);
-        storiesScroll.setPadding(dp(12), 0, dp(12), dp(4));
+        TextView friendsTitle = text("الأصدقاء", 21, ink, true);
+        friendsHeader.addView(
+                friendsTitle,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-        LinearLayout storiesRow = new LinearLayout(this);
-        storiesRow.setOrientation(LinearLayout.HORIZONTAL);
-        storiesRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView addFriendsLink = text(
+                "إضافة أصدقاء  ←", 14, accent, true);
+        friendsHeader.addView(addFriendsLink);
+        addFriendsLink.setOnClickListener(v ->
+                open(ExploreActivity.class));
 
-        storiesRow.addView(createStoryItem(
-                "حالتي", "＋", true, this::pickStoryImage));
+        friendsSection.addView(friendsHeader);
 
-        storiesScroll.addView(storiesRow);
-        storiesSection.addView(storiesScroll);
-        content.addView(storiesSection);
+        friendsStatus = text(
+                "جارٍ تحميل الأصدقاء...", 14, muted, false);
+        friendsStatus.setPadding(0, dp(18), 0, dp(10));
+        friendsSection.addView(friendsStatus);
 
-        View gap = new View(this);
-        gap.setBackgroundColor(background);
-        content.addView(
-                gap,
-                new LinearLayout.LayoutParams(-1, dp(10)));
+        friendsList = new LinearLayout(this);
+        friendsList.setOrientation(LinearLayout.VERTICAL);
+        friendsSection.addView(friendsList);
 
-        LinearLayout chatSection = new LinearLayout(this);
+        content.addView(friendsSection);
+
+        // قسم المحادثات.
+        chatSection = new LinearLayout(this);
         chatSection.setOrientation(LinearLayout.VERTICAL);
         chatSection.setPadding(dp(16), dp(16), dp(16), dp(12));
         chatSection.setBackgroundColor(card);
@@ -298,8 +334,8 @@ public final class MainActivity extends Activity {
         screen.addView(createButton, fabParams);
 
         setContentView(screen);
-    }
-
+            }
+    
     private void addHeaderButton(
             LinearLayout header, HeaderIconView button) {
         LinearLayout.LayoutParams params =
@@ -311,6 +347,30 @@ public final class MainActivity extends Activity {
     private HeaderIconView createHeaderButton(
             String iconType, String description) {
         return new HeaderIconView(iconType, description);
+    }
+
+    /**
+     * التبديل بين قائمة المحادثات وقائمة الأصدقاء.
+     */
+    private void setFriendsMode(boolean friendsMode) {
+        showingFriends = friendsMode;
+
+        friendsSection.setVisibility(
+                friendsMode ? View.VISIBLE : View.GONE);
+        chatSection.setVisibility(
+                friendsMode ? View.GONE : View.VISIBLE);
+
+        friendsButton.setActive(friendsMode);
+
+        homeTitle.setText(friendsMode ? "الأصدقاء" : "زاجل");
+
+        searchInput.setHint(friendsMode
+                ? "ابحث في الأصدقاء"
+                : "ابحث في المحادثات");
+
+        filterConversations(searchInput.getText().toString());
+
+        homeScroll.post(() -> homeScroll.scrollTo(0, 0));
     }
 
     private void openSearch() {
@@ -357,6 +417,7 @@ public final class MainActivity extends Activity {
                 new Paint(Paint.ANTI_ALIAS_FLAG);
         private String iconType;
         private String description;
+        private boolean active;
 
         HeaderIconView(String type, String contentDescription) {
             super(MainActivity.this);
@@ -374,6 +435,11 @@ public final class MainActivity extends Activity {
             invalidate();
         }
 
+        void setActive(boolean value) {
+            active = value;
+            invalidate();
+        }
+
         @Override
         public void setContentDescription(CharSequence value) {
             super.setContentDescription(value);
@@ -388,7 +454,7 @@ public final class MainActivity extends Activity {
             float cy = getHeight() / 2f;
             float r = dp(10);
 
-            paint.setColor(ink);
+            paint.setColor(active ? accent : ink);
             paint.setStrokeWidth(dp(1.8f));
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -440,6 +506,24 @@ public final class MainActivity extends Activity {
                     canvas.drawPath(path, paint);
                     break;
 
+                case "addfriend":
+                    canvas.drawCircle(
+                            cx - r * 0.2f, cy - r * 0.42f,
+                            r * 0.3f, paint);
+                    path.moveTo(cx - r * 0.9f, cy + r * 0.75f);
+                    path.cubicTo(
+                            cx - r * 0.85f, cy - r * 0.05f,
+                            cx + r * 0.45f, cy - r * 0.05f,
+                            cx + r * 0.5f, cy + r * 0.75f);
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(
+                            cx + r * 0.5f, cy + r * 0.2f,
+                            cx + r * 1.1f, cy + r * 0.2f, paint);
+                    canvas.drawLine(
+                            cx + r * 0.8f, cy - r * 0.1f,
+                            cx + r * 0.8f, cy + r * 0.5f, paint);
+                    break;
+
                 case "search":
                     canvas.drawCircle(
                             cx - r * 0.16f, cy - r * 0.16f,
@@ -477,46 +561,8 @@ public final class MainActivity extends Activity {
 
             paint.setStyle(Paint.Style.FILL);
         }
-    }
-
-    private View createStoryItem(
-            String label,
-            String symbol,
-            boolean ownStory,
-            Runnable action) {
-
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(5), dp(2), dp(5), dp(2));
-
-        TextView circle = text(
-                symbol, ownStory ? 28 : 25,
-                ownStory ? accent : ink, false);
-        circle.setGravity(Gravity.CENTER);
-
-        GradientDrawable border = round(
-                ownStory ? input : card, dp(36));
-        border.setStroke(dp(2), ownStory ? accent : divider);
-        circle.setBackground(border);
-
-        item.addView(
-                circle,
-                new LinearLayout.LayoutParams(dp(64), dp(64)));
-
-        TextView caption = text(label, 12, ink, false);
-        caption.setGravity(Gravity.CENTER);
-        caption.setMaxLines(1);
-        caption.setPadding(0, dp(6), 0, 0);
-        item.addView(caption);
-
-        item.setLayoutParams(
-                new LinearLayout.LayoutParams(dp(82), -2));
-        item.setOnClickListener(v -> action.run());
-
-        return item;
-                          }
-                                   
+                               }
+    
     private void showNavigationMenu(View anchor) {
         showAppMenu("القائمة الرئيسية", new String[] {
                 "الملف الشخصي",
@@ -548,29 +594,39 @@ public final class MainActivity extends Activity {
 
         showAppMenu("إنشاء جديد", choices, new Runnable[] {
                 () -> open(CommunitiesActivity.class),
-                () -> showStoryNotice(
+                () -> showNotice(
                         "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
                 () -> open(ChannelsActivity.class)
         });
     }
 
+    /**
+     * يفلتر القائمتين (المحادثات والأصدقاء) بنفس نص البحث.
+     */
     private void filterConversations(String query) {
         String needle = query == null ? ""
                 : query.trim().toLowerCase(java.util.Locale.ROOT);
 
-        for (View view : conversationRows) {
+        applyFilter(conversationRows, needle);
+        applyFilter(friendRows, needle);
+
+        if (conversationsStatus != null
+                && !conversationRows.isEmpty()) {
+            conversationsStatus.setText(needle.isEmpty()
+                    ? "أحدث المحادثات"
+                    : "نتائج البحث في المحادثات");
+        }
+    }
+
+    private void applyFilter(
+            java.util.List<View> rows, String needle) {
+        for (View view : rows) {
             Object tag = view.getTag();
             String title = tag == null ? "" : String.valueOf(tag);
 
             view.setVisibility(
                     title.toLowerCase(java.util.Locale.ROOT).contains(needle)
                             ? View.VISIBLE : View.GONE);
-        }
-
-        if (conversationsStatus != null) {
-            conversationsStatus.setText(needle.isEmpty()
-                    ? "أحدث المحادثات"
-                    : "نتائج البحث في المحادثات");
         }
     }
 
@@ -638,6 +694,10 @@ public final class MainActivity extends Activity {
                     @Override
                     public void success(List<Conversation> rows) {
                         runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
                             conversationsList.removeAllViews();
                             conversationRows.clear();
 
@@ -661,14 +721,22 @@ public final class MainActivity extends Activity {
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() ->
-                                conversationsStatus.setText(
-                                        "تعذر تحميل المحادثات. حاول لاحقًا."));
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            conversationsStatus.setText(
+                                    "تعذر تحميل المحادثات. حاول لاحقًا.");
+                        });
                     }
                 });
     }
 
     private void addConversation(Conversation conversation) {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -704,20 +772,23 @@ public final class MainActivity extends Activity {
         TextView arrow = text("‹", 28, muted, false);
         row.addView(arrow);
 
-        conversationsList.addView(row);
-        conversationRows.add(row);
-        row.setTag(safeTitle(conversation.title));
-
         View line = new View(this);
         line.setBackgroundColor(divider);
-        conversationsList.addView(
+
+        wrapper.addView(row);
+        wrapper.addView(
                 line,
                 new LinearLayout.LayoutParams(-1, dp(1)));
+
+        wrapper.setTag(safeTitle(conversation.title));
+
+        conversationsList.addView(wrapper);
+        conversationRows.add(wrapper);
 
         row.setOnClickListener(v -> {
             if (conversation.id == null
                     || conversation.id.trim().isEmpty()) {
-                showStoryNotice(
+                showNotice(
                         "تعذر فتح المحادثة لأن معرّفها غير صالح.");
                 return;
             }
@@ -734,50 +805,197 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void pickStoryImage() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("image/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-
-        try {
-            startActivityForResult(
-                    Intent.createChooser(intent, "اختر صورة للحالة"),
-                    PICK_STORY_IMAGE);
-        } catch (Exception e) {
-            showStoryNotice(
-                    "تعذر فتح معرض الصور على هذا الجهاز.");
+    private void loadFriends() {
+        if (loadingFriends) {
+            return;
         }
+
+        loadingFriends = true;
+
+        container.friendRequests.listFriends(
+                new SupabaseFriendRequestRepository.Callback<List<Friend>>() {
+                    @Override
+                    public void success(List<Friend> rows) {
+                        runOnUiThread(() -> {
+                            loadingFriends = false;
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            friendsList.removeAllViews();
+                            friendRows.clear();
+
+                            if (rows == null || rows.isEmpty()) {
+                                friendsStatus.setVisibility(View.VISIBLE);
+                                friendsStatus.setText(
+                                        "لا يوجد أصدقاء بعد. "
+                                                + "اضغط «إضافة أصدقاء» للبحث عنهم.");
+                                return;
+                            }
+
+                            friendsStatus.setVisibility(View.GONE);
+
+                            for (Friend friend : rows) {
+                                if (friend != null) {
+                                    addFriend(friend);
+                                }
+                            }
+
+                            filterConversations(
+                                    searchInput.getText().toString());
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loadingFriends = false;
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            friendsList.removeAllViews();
+                            friendRows.clear();
+                            friendsStatus.setVisibility(View.VISIBLE);
+                            friendsStatus.setText(
+                                    "تعذر تحميل الأصدقاء. حاول لاحقًا.");
+                        });
+                    }
+                });
     }
 
-    @Override
-    protected void onActivityResult(
-            int requestCode, int resultCode, Intent data) {
+    private void addFriend(Friend friend) {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
 
-        super.onActivityResult(requestCode, resultCode, data);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(12));
 
-        if (requestCode == PICK_STORY_IMAGE
-                && resultCode == RESULT_OK
-                && data != null
-                && data.getData() != null) {
+        TextView avatar = text(
+                firstLetter(friend.displayName), 21, accent, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(round(input, dp(28)));
 
-            Uri imageUri = data.getData();
+        row.addView(
+                avatar,
+                new LinearLayout.LayoutParams(dp(52), dp(52)));
 
-            ImageView preview = new ImageView(this);
-            preview.setImageURI(imageUri);
-            preview.setAdjustViewBounds(true);
-            preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(12), 0, dp(8), 0);
 
-            new AlertDialog.Builder(this)
-                    .setTitle("معاينة الحالة")
-                    .setView(preview)
-                    .setMessage(
-                            "تم اختيار الصورة للمعاينة فقط. نشر الحالة وحفظها وربطها بالأصدقاء يحتاج إلى استكمال نظام القصص.")
-                    .setPositiveButton("حسنًا", null)
-                    .show();
-        }
+        TextView name = text(friend.displayName, 16, ink, true);
+        details.addView(name);
+
+        TextView sub = text(
+                friend.username.isEmpty()
+                        ? "صديق"
+                        : "@" + friend.username,
+                12, muted, false);
+        sub.setPadding(0, dp(5), 0, 0);
+        details.addView(sub);
+
+        row.addView(
+                details,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView arrow = text("‹", 28, muted, false);
+        row.addView(arrow);
+
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+
+        wrapper.addView(row);
+        wrapper.addView(
+                line,
+                new LinearLayout.LayoutParams(-1, dp(1)));
+
+        wrapper.setTag(friend.displayName + " " + friend.username);
+
+        friendsList.addView(wrapper);
+        friendRows.add(wrapper);
+
+        row.setOnClickListener(v -> openFriendChat(friend, row));
     }
 
-    private void showStoryNotice(String message) {
+    private void openFriendChat(Friend friend, View row) {
+        if (openingChat) {
+            return;
+        }
+
+        if (friend.id == null || friend.id.trim().isEmpty()) {
+            showNotice("معرّف الصديق غير متاح. حدّث الشاشة وحاول مجددًا.");
+            return;
+        }
+
+        openingChat = true;
+        row.setAlpha(0.5f);
+
+        container.chats.openDirectConversation(
+                friend.id,
+                new ChatRepository.Callback<Conversation>() {
+                    @Override
+                    public void success(Conversation conversation) {
+                        runOnUiThread(() -> {
+                            openingChat = false;
+                            row.setAlpha(1f);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (conversation == null
+                                    || conversation.id == null
+                                    || conversation.id.trim().isEmpty()) {
+                                showNotice(
+                                        "لم تُرجع قاعدة البيانات محادثة صالحة.");
+                                return;
+                            }
+
+                            String title =
+                                    conversation.title == null
+                                            || conversation.title.trim().isEmpty()
+                                    ? friend.displayName
+                                    : conversation.title.trim();
+
+                            Intent intent = new Intent(
+                                    MainActivity.this,
+                                    ChatActivity.class);
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_ID,
+                                    conversation.id);
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_TITLE,
+                                    title);
+
+                            startActivity(intent);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            openingChat = false;
+                            row.setAlpha(1f);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            showNotice(
+                                    "تعذر فتح المحادثة. تأكد من الاتصال "
+                                            + "ومن تنفيذ إعداد SQL في Supabase، "
+                                            + "ثم حاول مجددًا.");
+                        });
+                    }
+                });
+    }
+
+    private void showNotice(String message) {
         new AlertDialog.Builder(this)
                 .setMessage(message)
                 .setPositiveButton("حسنًا", null)
@@ -827,5 +1045,4 @@ public final class MainActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                           }
-            
+            }
