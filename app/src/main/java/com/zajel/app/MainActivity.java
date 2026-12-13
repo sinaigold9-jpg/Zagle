@@ -27,10 +27,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
+import com.zajel.app.data.LocalChatCache;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.Friend;
+import com.zajel.app.domain.UserSession;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +42,7 @@ import java.util.Locale;
 public final class MainActivity extends BaseActivity {
 
     private AppContainer container;
+    private LocalChatCache chatCache;
 
     private ScrollView homeScroll;
     private LinearLayout friendsList;
@@ -70,6 +74,7 @@ public final class MainActivity extends BaseActivity {
 
         loadColors();
         container = ((ZajelApplication) getApplication()).container();
+        chatCache = new LocalChatCache(this);
 
         if (container.auth.current() == null) {
             startActivity(new Intent(this, AuthActivity.class));
@@ -101,6 +106,11 @@ public final class MainActivity extends BaseActivity {
         divider = getColor(R.color.zajel_divider);
         input = getColor(R.color.zajel_input);
         accentText = getColor(R.color.zajel_accent_text);
+    }
+
+    private String currentUserId() {
+        UserSession session = container.auth.current();
+        return session == null ? "" : session.userId;
     }
 
     private void showHome() {
@@ -218,7 +228,7 @@ public final class MainActivity extends BaseActivity {
 
         homeScroll.addView(content);
         page.addView(homeScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        
+
         // القسم الرئيسي: الأصدقاء بواجهة المحادثات.
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -460,7 +470,7 @@ public final class MainActivity extends BaseActivity {
                     title.toLowerCase(Locale.ROOT).contains(needle)
                             ? View.VISIBLE : View.GONE);
         }
-                                          }
+    }
     
     private void showAppMenu(
             String title, String[] labels, Runnable[] actions) {
@@ -537,27 +547,10 @@ public final class MainActivity extends BaseActivity {
                                 return;
                             }
 
-                            friendsList.removeAllViews();
-                            friendRows.clear();
+                            // نحفظ نسخة محلية لتظهر القائمة بدون إنترنت.
+                            chatCache.saveFriends(currentUserId(), rows);
 
-                            friendsStatus.setVisibility(View.VISIBLE);
-
-                            if (rows == null || rows.isEmpty()) {
-                                friendsStatus.setText(
-                                        "لا يوجد أصدقاء بعد. "
-                                                + "اضغط «إضافة أصدقاء» للبحث عنهم.");
-                                return;
-                            }
-
-                            friendsStatus.setText("أصدقاؤك");
-
-                            for (Friend friend : rows) {
-                                if (friend != null) {
-                                    addFriend(friend);
-                                }
-                            }
-
-                            filterFriends(searchInput.getText().toString());
+                            renderFriends(rows, false);
                         });
                     }
 
@@ -570,14 +563,51 @@ public final class MainActivity extends BaseActivity {
                                 return;
                             }
 
+                            List<Friend> cached =
+                                    chatCache.loadFriends(currentUserId());
+
+                            if (cached != null) {
+                                renderFriends(cached, true);
+                                return;
+                            }
+
                             friendsList.removeAllViews();
                             friendRows.clear();
                             friendsStatus.setVisibility(View.VISIBLE);
                             friendsStatus.setText(
-                                    "تعذر تحميل الأصدقاء. حاول لاحقًا.");
+                                    NetworkStatus.isOnline(MainActivity.this)
+                                            ? "تعذر تحميل الأصدقاء. حاول لاحقًا."
+                                            : "لا يوجد اتصال بالإنترنت. "
+                                                    + "ستظهر قائمة الأصدقاء عند عودة الاتصال.");
                         });
                     }
                 });
+    }
+
+    private void renderFriends(List<Friend> rows, boolean fromCache) {
+        friendsList.removeAllViews();
+        friendRows.clear();
+
+        friendsStatus.setVisibility(View.VISIBLE);
+
+        if (rows == null || rows.isEmpty()) {
+            friendsStatus.setText(
+                    "لا يوجد أصدقاء بعد. "
+                            + "اضغط «إضافة أصدقاء» للبحث عنهم.");
+            return;
+        }
+
+        friendsStatus.setText(fromCache
+                ? "أصدقاؤك • نسخة محفوظة (بدون اتصال)"
+                : "أصدقاؤك");
+
+        for (Friend friend : rows) {
+            if (friend != null) {
+                addFriend(friend);
+            }
+        }
+
+        filterFriends(searchInput.getText().toString());
     }
 
     private void addFriend(Friend friend) {
@@ -694,6 +724,15 @@ public final class MainActivity extends BaseActivity {
                                 return;
                             }
 
+                            if (!NetworkStatus.isOnline(MainActivity.this)) {
+                                showNotice(
+                                        "لا يوجد اتصال بالإنترنت. "
+                                                + "افتح هذه المحادثة مرة واحدة "
+                                                + "بوجود اتصال ليتم حفظها، "
+                                                + "وبعدها ستفتح بدون إنترنت.");
+                                return;
+                            }
+
                             showNotice(
                                     "تعذر فتح المحادثة. تأكد من الاتصال "
                                             + "ومن تنفيذ إعداد SQL في Supabase، "
@@ -752,4 +791,4 @@ public final class MainActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                    }
+            }
