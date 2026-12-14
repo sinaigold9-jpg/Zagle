@@ -11,45 +11,74 @@ export async function authenticateSupabaseUser(request, env) {
     };
   }
 
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+  // Diagnostic 1: Verify that the required environment variables exist.
+  if (
+    typeof env.SUPABASE_URL !== "string" ||
+    !env.SUPABASE_URL.trim()
+  ) {
     return {
       ok: false,
-      response: Errors.serviceUnavailable("server_not_configured"),
+      response: Errors.serviceUnavailable(
+        "supabase_url_missing"
+      ),
     };
   }
 
+  if (
+    typeof env.SUPABASE_ANON_KEY !== "string" ||
+    !env.SUPABASE_ANON_KEY.trim()
+  ) {
+    return {
+      ok: false,
+      response: Errors.serviceUnavailable(
+        "supabase_key_missing"
+      ),
+    };
+  }
+
+  const supabaseUrlValue = env.SUPABASE_URL.trim();
+  const supabaseKey = env.SUPABASE_ANON_KEY.trim();
+
+  // Diagnostic 2: Verify that the Supabase URL is valid.
   let supabaseUrl;
 
   try {
-    supabaseUrl = new URL(env.SUPABASE_URL);
+    supabaseUrl = new URL(supabaseUrlValue);
   } catch {
     return {
       ok: false,
-      response: Errors.serviceUnavailable("server_not_configured"),
+      response: Errors.serviceUnavailable(
+        "supabase_url_invalid"
+      ),
     };
   }
 
   if (
     supabaseUrl.protocol !== "https:" ||
     supabaseUrl.username ||
-    supabaseUrl.password
+    supabaseUrl.password ||
+    !supabaseUrl.hostname
   ) {
     return {
       ok: false,
-      response: Errors.serviceUnavailable("server_not_configured"),
+      response: Errors.serviceUnavailable(
+        "supabase_url_invalid"
+      ),
     };
   }
 
+  // Diagnostic 3: Verify the authenticated user with Supabase Auth.
   try {
     const response = await fetch(
       new URL("/auth/v1/user", supabaseUrl.origin),
       {
         method: "GET",
         headers: {
-          apikey: env.SUPABASE_ANON_KEY,
+          apikey: supabaseKey,
           Authorization: `Bearer ${match[1]}`,
+          Accept: "application/json",
         },
-      },
+      }
     );
 
     if (response.status === 401 || response.status === 403) {
@@ -63,8 +92,11 @@ export async function authenticateSupabaseUser(request, env) {
       return {
         ok: false,
         response: jsonResponse(
-          { error: "authentication_unavailable" },
-          502,
+          {
+            error: "authentication_unavailable",
+            details: "supabase_auth_http_error",
+          },
+          502
         ),
       };
     }
@@ -77,8 +109,11 @@ export async function authenticateSupabaseUser(request, env) {
       return {
         ok: false,
         response: jsonResponse(
-          { error: "authentication_unavailable" },
-          502,
+          {
+            error: "authentication_unavailable",
+            details: "supabase_auth_invalid_response",
+          },
+          502
         ),
       };
     }
@@ -102,9 +137,12 @@ export async function authenticateSupabaseUser(request, env) {
     return {
       ok: false,
       response: jsonResponse(
-        { error: "authentication_unavailable" },
-        502,
+        {
+          error: "authentication_unavailable",
+          details: "supabase_auth_network_error",
+        },
+        502
       ),
     };
   }
-  }
+          }
