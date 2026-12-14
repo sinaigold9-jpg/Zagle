@@ -104,7 +104,9 @@ public final class B2MediaStorageRepository
 
             if (responseCode < 200 || responseCode >= 300) {
                 throw new IllegalStateException(
-                        "media_upload_url_request_failed_" + responseCode
+                        "media_upload_url_request_failed_"
+                                + responseCode
+                                + errorSuffix(apiConnection)
                 );
             }
 
@@ -152,7 +154,9 @@ public final class B2MediaStorageRepository
 
                 if (uploadCode < 200 || uploadCode >= 300) {
                     throw new IllegalStateException(
-                            "backblaze_upload_failed_" + uploadCode
+                            "backblaze_upload_failed_"
+                                    + uploadCode
+                                    + errorSuffix(uploadConnection)
                     );
                 }
             } finally {
@@ -247,7 +251,9 @@ public final class B2MediaStorageRepository
 
             if (responseCode < 200 || responseCode >= 300) {
                 throw new IllegalStateException(
-                        "media_download_url_request_failed_" + responseCode
+                        "media_download_url_request_failed_"
+                                + responseCode
+                                + errorSuffix(apiConnection)
                 );
             }
 
@@ -288,7 +294,9 @@ public final class B2MediaStorageRepository
 
                 if (downloadCode < 200 || downloadCode >= 300) {
                     throw new IllegalStateException(
-                            "media_download_failed_" + downloadCode
+                            "media_download_failed_"
+                                    + downloadCode
+                                    + errorSuffix(downloadConnection)
                     );
                 }
 
@@ -402,4 +410,52 @@ public final class B2MediaStorageRepository
             return buffer.toString("UTF-8");
         }
     }
+
+    /**
+     * Returns ":error_code" taken from a failed response, or "".
+     *
+     * Understands the Worker's JSON ({"error":"..."}) and the S3/Backblaze
+     * XML (<Code>...</Code>). Only the short error code is kept, never the
+     * full body, so no tokens or private data can leak into the message.
+     */
+    private static String errorSuffix(HttpURLConnection connection) {
+        try (InputStream in = connection.getErrorStream()) {
+            if (in == null) {
+                return "";
+            }
+
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[1024];
+            int count;
+            int total = 0;
+
+            while (total < 4096 && (count = in.read(chunk)) != -1) {
+                buffer.write(chunk, 0, count);
+                total += count;
+            }
+
+            String text = buffer.toString("UTF-8");
+
+            try {
+                String code = new JSONObject(text).optString("error", "");
+
+                if (!code.isEmpty() && code.length() <= 80) {
+                    return ":" + code;
+                }
+            } catch (Exception ignored) {
+                // Not JSON; try the S3 XML format below.
+            }
+
+            int start = text.indexOf("<Code>");
+            int end = text.indexOf("</Code>");
+
+            if (start >= 0 && end > start + 6 && end - start < 90) {
+                return ":" + text.substring(start + 6, end);
+            }
+
+            return "";
+        } catch (Exception ignored) {
+            return "";
         }
+    }
+                }
