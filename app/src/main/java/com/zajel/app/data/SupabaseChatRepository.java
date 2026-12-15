@@ -16,6 +16,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.json.JSONArray;
@@ -23,12 +25,21 @@ import org.json.JSONObject;
 
 public final class SupabaseChatRepository implements ChatRepository {
 
+    private static final int MAX_FILE_NAME_LENGTH = 80;
+
     private final SupabaseClient api;
     private final SecureSessionStore sessions;
     private final LocalMediaCache cache;
     private final MediaStorageRepository mediaStorage;
     private final Context appContext;
     private final LocalChatCache chatCache;
+
+    private final ExecutorService downloads =
+            Executors.newFixedThreadPool(3);
+
+    // Prevents two downloads from writing the same file together.
+    private final ConcurrentHashMap<String, Object> downloadLocks =
+            new ConcurrentHashMap<>();
 
     public SupabaseChatRepository(
             Context context,
@@ -151,7 +162,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                         "GET",
                         "/rest/v1/conversation_members?user_id=eq."
                                 + u.userId
-                                + "&select=conversation_id,conversations(id,title,is_direct)"
+                                + "&select=conversation_id,"
+                                + "conversations(id,title,is_direct)"
                                 + "&order=created_at.desc",
                         u.accessToken,
                         null
@@ -218,14 +230,9 @@ public final class SupabaseChatRepository implements ChatRepository {
     }
 
     /**
-     * Opens an existing direct conversation or creates one
-     * through the secure Supabase RPC function.
-     *
-     * The database function must verify friendship and blocks.
-     *
-     * Offline behavior: when there is no connection, the conversation
-     * that was opened before (and cached on this device) is returned,
-     * so the chat screen can open and show saved messages.
+     * Opens an existing direct conversation or creates one through
+     * the secure Supabase RPC, which verifies friendship and blocks.
+     * Offline, the conversation cached on this device is returned.
      */
     @Override
     public void openDirectConversation(
@@ -266,11 +273,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                             payload
                     );
 
-                    JSONArray rows = response.optJSONArray("rows");
-
-                    JSONObject result = rows == null
-                            ? null
-                            : rows.optJSONObject(0);
+                    JSONObject result = first(response);
 
                     if (result == null) {
                         throw new IllegalStateException(
@@ -302,7 +305,6 @@ public final class SupabaseChatRepository implements ChatRepository {
                             conversationTitle,
                             true
                     ));
-                    return;
 
                 } catch (Exception connectionOrServer) {
                     if (isConnectionProblem(connectionOrServer)) {
@@ -325,8 +327,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                 cb.error(e);
             }
         });
-            }
-    
+    }
+
     @Override
     public void messages(
             String id,
@@ -341,15 +343,16 @@ public final class SupabaseChatRepository implements ChatRepository {
                         throw new IOException("offline");
                     }
 
+                    // Newest 100 first, then reversed for display.
                     JSONObject r = api.request(
                             "GET",
                             "/rest/v1/messages?conversation_id=eq."
                                     + id
                                     + "&select=id,conversation_id,sender_id,body,"
-                                    + "created_at,status,"
+                                    + "created_at,status,message_type,"
                                     + "attachments(id,message_id,name,mime_type,"
                                     + "storage_path,size_bytes)"
-                                    + "&order=created_at.asc&limit=100",
+                                    + "&order=created_at.desc&limit=100",
                             u.accessToken,
                             null
                     );
@@ -358,7 +361,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                     List<Message> out = new ArrayList<>();
 
                     if (rows != null) {
-                        for (int i = 0; i < rows.length(); i++) {
+                        for (int i = rows.length() - 1; i >= 0; i--) {
                             JSONObject x = rows.optJSONObject(i);
 
                             if (x != null) {
@@ -368,9 +371,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                     }
 
                     chatCache.saveMessages(u.userId, id, out);
-
                     cb.success(out);
-                    return;
 
                 } catch (Exception connectionOrServer) {
                     if (isConnectionProblem(connectionOrServer)) {
@@ -390,8 +391,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                 cb.error(e);
             }
         });
-    }
-
+                     }
+    
     @Override
     public void sendText(
             String id,
@@ -441,13 +442,14 @@ public final class SupabaseChatRepository implements ChatRepository {
                     );
                 }
 
-                temp = cache.copy(source, name);
+                String fileName = safeFileName(name);
+                temp = cache.copy(source, fileName);
 
                 String path = u.userId
                         + "/"
                         + UUID.randomUUID()
                         + "_"
-                        + new File(name).getName();
+                        + fileName;
 
                 MediaStorageRepository.StoredMedia stored =
                         mediaStorage.upload(
@@ -465,16 +467,18 @@ public final class SupabaseChatRepository implements ChatRepository {
                     );
                 }
 
-                cb.success(insertMessage(
+                Message sent = insertMessage(
                         u,
                         id,
                         "",
                         mime,
                         stored.path,
                         name,
-                        stored.sizeBytes,
-                        mime
-                ));
+                        stored.sizeBytes
+                );
+
+                keepLocalCopy(temp, sent.attachment);
+                cb.success(sent);
 
             } catch (Exception e) {
                 cb.error(e);
@@ -482,6 +486,96 @@ public final class SupabaseChatRepository implements ChatRepository {
                 cache.delete(temp);
             }
         });
+    }
+
+    @Override
+    public void downloadAttachment(
+            Attachment attachment,
+            Callback<File> cb
+    ) {
+        downloads.execute(() -> {
+            try {
+                if (attachment == null
+                        || attachment.storagePath == null
+                        || attachment.storagePath.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "invalid_attachment"
+                    );
+                }
+
+                File target = attachmentFile(attachment);
+
+                Object lock = downloadLocks.computeIfAbsent(
+                        target.getAbsolutePath(),
+                        key -> new Object()
+                );
+
+                synchronized (lock) {
+                    if (!isComplete(target, attachment.sizeBytes)) {
+                        mediaStorage.download(
+                                required().accessToken,
+                                attachment.storagePath,
+                                target
+                        );
+                    }
+                }
+
+                cb.success(target);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    private File attachmentFile(Attachment attachment) {
+        String key = attachment.id == null || attachment.id.isEmpty()
+                ? attachment.storagePath
+                : attachment.id;
+
+        File folder = new File(
+                new File(appContext.getCacheDir(), "attachments"),
+                key.replaceAll("[^A-Za-z0-9-]", "_")
+        );
+
+        return new File(folder, safeFileName(attachment.name));
+    }
+
+    private boolean isComplete(File file, long expectedSize) {
+        return file.isFile()
+                && file.length() > 0
+                && (expectedSize <= 0 || file.length() == expectedSize);
+    }
+
+    /** Keeps the sender's copy so it opens without downloading. */
+    private void keepLocalCopy(File source, Attachment attachment) {
+        if (source == null || attachment == null) {
+            return;
+        }
+
+        File target = attachmentFile(attachment);
+        File folder = target.getParentFile();
+
+        if (folder != null && (folder.isDirectory() || folder.mkdirs())) {
+            // A failed rename only means the file is downloaded later.
+            source.renameTo(target);
+        }
+    }
+
+    private String safeFileName(String name) {
+        String safe = name == null
+                ? ""
+                : name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1F\\x7F]", "_")
+                        .trim();
+
+        // Keep the end of long names so the extension survives.
+        if (safe.length() > MAX_FILE_NAME_LENGTH) {
+            safe = safe.substring(safe.length() - MAX_FILE_NAME_LENGTH);
+        }
+
+        return safe.isEmpty() || safe.equals(".") || safe.equals("..")
+                ? "attachment"
+                : safe;
     }
 
     private Message insertMessage(
@@ -492,21 +586,6 @@ public final class SupabaseChatRepository implements ChatRepository {
             String path,
             String name,
             long sizeBytes
-    ) throws Exception {
-        return insertMessage(
-                u, id, body, type, path, name, sizeBytes, type
-        );
-    }
-
-    private Message insertMessage(
-            UserSession u,
-            String id,
-            String body,
-            String type,
-            String path,
-            String name,
-            long sizeBytes,
-            String mimeType
     ) throws Exception {
         JSONObject payload = new JSONObject()
                 .put("conversation_id", id)
@@ -534,7 +613,7 @@ public final class SupabaseChatRepository implements ChatRepository {
             JSONObject attachmentPayload = new JSONObject()
                     .put("message_id", x.optString("id"))
                     .put("name", name)
-                    .put("mime_type", mimeType)
+                    .put("mime_type", type)
                     .put("storage_path", path)
                     .put("size_bytes", sizeBytes);
 
@@ -580,10 +659,7 @@ public final class SupabaseChatRepository implements ChatRepository {
         });
     }
 
-    /**
-     * Records the authenticated user's read position for a conversation.
-     * Requires the mark_conversation_read RPC function in Supabase.
-     */
+    /** Records the read position through mark_conversation_read. */
     @Override
     public void markConversationRead(
             String conversationId,
@@ -621,11 +697,7 @@ public final class SupabaseChatRepository implements ChatRepository {
         });
     }
 
-    /**
-     * True when the failure is caused by the network (offline, timeout,
-     * unreachable server) rather than by a real server/authorization error.
-     * Only then is it safe to fall back to data cached on the device.
-     */
+    /** True only for network failures, when cached data is safe to show. */
     private boolean isConnectionProblem(Exception error) {
         return error instanceof IOException
                 || !NetworkStatus.isOnline(appContext);
