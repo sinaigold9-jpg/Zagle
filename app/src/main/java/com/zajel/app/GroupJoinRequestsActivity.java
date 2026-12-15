@@ -9,6 +9,12 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.GroupRepository;
+
+import java.util.List;
 
 public final class GroupJoinRequestsActivity extends BaseActivity {
 
@@ -18,8 +24,13 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
     public static final String EXTRA_GROUP_TITLE =
             "com.zajel.app.GROUP_TITLE";
 
+    private AppContainer container;
     private String groupId;
     private String groupTitle;
+
+    private LinearLayout content;
+    private TextView statusView;
+    private TextView refreshView;
 
     private int ink;
     private int muted;
@@ -27,6 +38,9 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
     private int background;
     private int surface;
     private int divider;
+
+    private boolean loading;
+    private boolean actionRunning;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -39,6 +53,8 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         divider = getColor(R.color.zajel_divider);
 
+        container = ((ZajelApplication) getApplication()).container();
+
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
         groupTitle = getIntent().getStringExtra(EXTRA_GROUP_TITLE);
 
@@ -47,11 +63,16 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
             return;
         }
 
+        groupId = groupId.trim();
+
         if (groupTitle == null || groupTitle.trim().isEmpty()) {
             groupTitle = "المجموعة";
+        } else {
+            groupTitle = groupTitle.trim();
         }
 
         buildScreen();
+        loadRequests();
     }
 
     private void buildScreen() {
@@ -62,7 +83,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(14), dp(16), dp(14));
+        header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(surface);
 
         TextView back = text("رجوع", 14, accent, true);
@@ -73,15 +94,17 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
 
-        heading.addView(text(
-                "طلبات الانضمام", 18, ink, true));
-
-        heading.addView(text(
-                groupTitle, 12, muted, false));
+        heading.addView(text("طلبات الانضمام", 18, ink, true));
+        heading.addView(text(groupTitle, 12, muted, false));
 
         header.addView(
                 heading,
                 new LinearLayout.LayoutParams(0, -2, 1f));
+
+        refreshView = text("تحديث", 14, accent, true);
+        refreshView.setPadding(dp(8), dp(10), dp(4), dp(10));
+        refreshView.setOnClickListener(v -> loadRequests());
+        header.addView(refreshView);
 
         root.addView(header);
         root.addView(separator());
@@ -90,84 +113,16 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
 
-        LinearLayout content = new LinearLayout(this);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(22), dp(18), dp(24));
+        content.setPadding(dp(16), dp(18), dp(16), dp(24));
 
         scroll.addView(content);
 
-        content.addView(text(
-                "إدارة طلبات الأعضاء",
-                20, ink, true));
-
-        TextView introduction = text(
-                "تُستخدم هذه الصفحة لمراجعة الأشخاص الذين "
-                        + "يرغبون في الانضمام إلى المجموعة "
-                        + "والتعامل مع طلباتهم.",
-                14, muted, false);
-
-        introduction.setPadding(0, dp(10), 0, dp(20));
-        content.addView(introduction);
-
-        LinearLayout information = new LinearLayout(this);
-        information.setOrientation(LinearLayout.VERTICAL);
-        information.setGravity(Gravity.CENTER_HORIZONTAL);
-        information.setPadding(
-                dp(20), dp(26), dp(20), dp(26));
-        information.setBackground(round(surface, dp(16)));
-
-        TextView symbol = text(
-                "⋯", 36, accent, true);
-        symbol.setGravity(Gravity.CENTER);
-        information.addView(symbol);
-
-        TextView emptyTitle = text(
-                "قائمة الطلبات غير متصلة بعد",
-                16, ink, true);
-        emptyTitle.setGravity(Gravity.CENTER);
-        emptyTitle.setPadding(0, dp(12), 0, dp(8));
-        information.addView(emptyTitle);
-
-        TextView details = text(
-                "لم يتم ربط هذه الصفحة بقاعدة البيانات "
-                        + "حتى الآن، لذلك لا يمكن عرض الطلبات "
-                        + "الحقيقية أو قبولها أو رفضها من هنا.",
-                13, muted, false);
-        details.setGravity(Gravity.CENTER);
-        information.addView(details);
-
-        LinearLayout.LayoutParams infoParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        infoParams.topMargin = dp(8);
-        content.addView(information, infoParams);
-
-        TextView nextStep = text(
-                "ما الذي يلزم لتفعيل الصفحة؟",
-                16, ink, true);
-        nextStep.setPadding(0, dp(24), 0, dp(12));
-        content.addView(nextStep);
-
-        content.addView(infoCard(
-                "1. تحميل الطلبات",
-                "قراءة طلبات الانضمام الخاصة بهذه المجموعة "
-                        + "من الخدمة الخلفية."));
-
-        content.addView(infoCard(
-                "2. مراجعة الطلب",
-                "عرض بيانات مقدم الطلب والتحقق من صلاحية "
-                        + "المستخدم الذي يدير المجموعة."));
-
-        content.addView(infoCard(
-                "3. قبول الطلب أو رفضه",
-                "تنفيذ القرار من خلال العملية الخلفية "
-                        + "المعتمدة وتحديث القائمة بعد نجاحها."));
-
-        TextView footer = text(
-                "لم يتم تنفيذ أي قبول أو رفض، ولم يتم تغيير "
-                        + "أي بيانات في قاعدة البيانات من هذه الصفحة.",
-                12, muted, false);
-        footer.setPadding(0, dp(20), 0, dp(8));
-        content.addView(footer);
+        statusView = text("جارٍ تحميل طلبات الانضمام...", 14, muted, false);
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(dp(12), dp(28), dp(12), dp(28));
+        content.addView(statusView);
 
         root.addView(
                 scroll,
@@ -176,37 +131,316 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         setContentView(root);
     }
 
-    private View infoCard(String title, String description) {
+    private void loadRequests() {
+        if (loading || isFinishing()) {
+            return;
+        }
+
+        loading = true;
+        refreshView.setEnabled(false);
+        refreshView.setAlpha(0.5f);
+
+        content.removeAllViews();
+
+        statusView = text(
+                "جارٍ تحميل طلبات الانضمام...",
+                14, muted, false);
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(dp(12), dp(28), dp(12), dp(28));
+        content.addView(statusView);
+
+        container.groups.joinRequests(
+                groupId,
+                new GroupRepository.Callback<
+                        List<GroupRepository.JoinRequest>>() {
+
+                    @Override
+                    public void success(
+                            List<GroupRepository.JoinRequest> requests) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            refreshView.setEnabled(true);
+                            refreshView.setAlpha(1f);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            renderRequests(requests);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            refreshView.setEnabled(true);
+                            refreshView.setAlpha(1f);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            showLoadError(error);
+                        });
+                    }
+                });
+    }
+
+    private void renderRequests(
+            List<GroupRepository.JoinRequest> requests) {
+
+        content.removeAllViews();
+
+        content.addView(text(
+                "طلبات المجموعة",
+                20, ink, true));
+
+        TextView description = text(
+                "راجع الطلبات المعلقة، ثم اختر قبول الطلب أو رفضه.",
+                13, muted, false);
+        description.setPadding(0, dp(8), 0, dp(18));
+        content.addView(description);
+
+        if (requests == null || requests.isEmpty()) {
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(20), dp(30), dp(20), dp(30));
+            empty.setBackground(round(surface, dp(14)));
+
+            TextView symbol = text("✓", 30, accent, true);
+            symbol.setGravity(Gravity.CENTER);
+            empty.addView(symbol);
+
+            TextView title = text(
+                    "لا توجد طلبات معلقة",
+                    16, ink, true);
+            title.setGravity(Gravity.CENTER);
+            title.setPadding(0, dp(10), 0, dp(6));
+            empty.addView(title);
+
+            TextView details = text(
+                    "ستظهر هنا طلبات الانضمام التي تنتظر المراجعة.",
+                    13, muted, false);
+            details.setGravity(Gravity.CENTER);
+            empty.addView(details);
+
+            content.addView(empty);
+            return;
+        }
+
+        for (GroupRepository.JoinRequest request : requests) {
+            if (request == null) {
+                continue;
+            }
+
+            content.addView(requestCard(request));
+        }
+    }
+
+    private View requestCard(
+            GroupRepository.JoinRequest request) {
+
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackground(round(surface, dp(12)));
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setBackground(round(surface, dp(14)));
 
-        card.addView(text(title, 14, ink, true));
+        TextView user = text(
+                "معرّف المستخدم: " + safe(request.userId),
+                15, ink, true);
+        card.addView(user);
 
-        TextView details = text(
-                description, 12, muted, false);
-        details.setPadding(0, dp(6), 0, 0);
-        card.addView(details);
+        TextView created = text(
+                "تاريخ الطلب: " + safe(request.createdAt),
+                12, muted, false);
+        created.setPadding(0, dp(7), 0, dp(4));
+        card.addView(created);
+
+        TextView pending = text(
+                "الحالة: بانتظار المراجعة",
+                12, muted, false);
+        pending.setPadding(0, dp(2), 0, dp(12));
+        card.addView(pending);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView approve = actionText("قبول الطلب", accent);
+        approve.setOnClickListener(v ->
+                confirmReview(request, true));
+
+        TextView reject = actionText("رفض الطلب", 0xFFB3261E);
+        reject.setOnClickListener(v ->
+                confirmReview(request, false));
+
+        actions.addView(
+                approve,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        actions.addView(
+                reject,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        card.addView(actions);
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(9);
+        params.bottomMargin = dp(12);
         card.setLayoutParams(params);
 
         return card;
+    }
+
+    private void confirmReview(
+            GroupRepository.JoinRequest request,
+            boolean approve) {
+
+        if (actionRunning) {
+            return;
+        }
+
+        String title = approve ? "قبول طلب الانضمام" : "رفض طلب الانضمام";
+        String message = approve
+                ? "هل تريد قبول هذا المستخدم وإضافته إلى المجموعة والمحادثة؟"
+                : "هل تريد رفض طلب الانضمام؟";
+
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton(
+                        approve ? "قبول" : "رفض",
+                        (dialog, which) -> reviewRequest(request, approve))
+                .show();
+    }
+
+    private void reviewRequest(
+            GroupRepository.JoinRequest request,
+            boolean approve) {
+
+        if (actionRunning) {
+            return;
+        }
+
+        actionRunning = true;
+        setActionsEnabled(false);
+
+        Toast.makeText(
+                this,
+                approve ? "جارٍ قبول الطلب..." : "جارٍ رفض الطلب...",
+                Toast.LENGTH_SHORT).show();
+
+        container.groups.reviewJoinRequest(
+                request.id,
+                approve,
+                new GroupRepository.Callback<String>() {
+
+                    @Override
+                    public void success(String result) {
+                        runOnUiThread(() -> {
+                            actionRunning = false;
+                            setActionsEnabled(true);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            Toast.makeText(
+                                    GroupJoinRequestsActivity.this,
+                                    approve
+                                            ? "تم قبول طلب الانضمام."
+                                            : "تم رفض طلب الانضمام.",
+                                    Toast.LENGTH_LONG).show();
+
+                            loadRequests();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            actionRunning = false;
+                            setActionsEnabled(true);
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            new AlertDialog.Builder(
+                                    GroupJoinRequestsActivity.this)
+                                    .setTitle("تعذّر تنفيذ الطلب")
+                                    .setMessage(errorMessage(error))
+                                    .setPositiveButton("حسنًا", null)
+                                    .show();
+                        });
+                    }
+                });
+    }
+
+    private void setActionsEnabled(boolean enabled) {
+        if (content == null) {
+            return;
+        }
+
+        setEnabledRecursively(content, enabled);
+        refreshView.setEnabled(enabled && !loading);
+    }
+
+    private void setEnabledRecursively(View view, boolean enabled) {
+        view.setEnabled(enabled);
+
+        if (view instanceof LinearLayout) {
+            LinearLayout layout = (LinearLayout) view;
+
+            for (int i = 0; i < layout.getChildCount(); i++) {
+                setEnabledRecursively(layout.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private void showLoadError(Exception error) {
+        content.removeAllViews();
+
+        TextView title = text(
+                "تعذّر تحميل طلبات الانضمام",
+                17, ink, true);
+        title.setGravity(Gravity.CENTER);
+        content.addView(title);
+
+        TextView details = text(
+                errorMessage(error),
+                13, muted, false);
+        details.setGravity(Gravity.CENTER);
+        details.setPadding(0, dp(12), 0, dp(18));
+        content.addView(details);
+
+        TextView retry = actionText("إعادة المحاولة", accent);
+        retry.setGravity(Gravity.CENTER);
+        retry.setOnClickListener(v -> loadRequests());
+        content.addView(retry);
     }
 
     private void showInvalidGroup() {
         new AlertDialog.Builder(this)
                 .setTitle("تعذّر فتح طلبات الانضمام")
                 .setMessage(
-                        "ارجع إلى قائمة مجموعاتك وافتح المجموعة "
-                                + "مرة أخرى.")
+                        "معرّف المجموعة غير صالح. ارجع إلى قائمة "
+                                + "مجموعاتك وافتح المجموعة مرة أخرى.")
                 .setPositiveButton(
                         "رجوع", (dialog, which) -> finish())
                 .setOnCancelListener(dialog -> finish())
                 .show();
+    }
+
+    private TextView actionText(String value, int color) {
+        TextView view = text(value, 14, color, true);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(8), dp(12), dp(8), dp(12));
+        view.setBackground(round(background, dp(9)));
+        return view;
     }
 
     private View separator() {
@@ -239,10 +473,28 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         return drawable;
     }
 
+    private String safe(String value) {
+        if (value == null || value.trim().isEmpty()
+                || "null".equalsIgnoreCase(value)) {
+            return "غير متاح";
+        }
+
+        return value;
+    }
+
+    private String errorMessage(Exception error) {
+        if (error == null || error.getMessage() == null
+                || error.getMessage().trim().isEmpty()) {
+            return "حدث خطأ غير معروف. حاول مرة أخرى.";
+        }
+
+        return error.getMessage();
+    }
+
     private int dp(float value) {
         return (int) (
                 value * getResources()
                         .getDisplayMetrics().density + 0.5f);
     }
-    }
-          
+                }
+            
