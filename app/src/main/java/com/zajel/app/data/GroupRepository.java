@@ -40,6 +40,11 @@ public interface GroupRepository {
             Callback<String> cb
     );
 
+    void groupConversationId(
+            String groupId,
+            Callback<String> cb
+    );
+
     final class JoinRequest {
         public final String id;
         public final String userId;
