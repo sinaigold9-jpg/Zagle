@@ -319,8 +319,8 @@ public final class MainActivity extends BaseActivity {
         }
 
         filterFriends("");
-    }
-
+                     }
+    
     private final class HeaderIconView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -421,6 +421,8 @@ public final class MainActivity extends BaseActivity {
         }
     }
 
+    // تم التعديل: حُذف عنصر "الخصوصية والأمان" لأنه انتقل إلى
+    // إعدادات الملف الشخصي (ProfileSettingsActivity).
     private void showNavigationMenu(View anchor) {
         showAppMenu("القائمة الرئيسية", new String[] {
                 "الملف الشخصي",
@@ -428,7 +430,6 @@ public final class MainActivity extends BaseActivity {
                 "جهات الاتصال",
                 "القنوات",
                 "المجموعات",
-                "الخصوصية والأمان",
                 "النسخ الاحتياطي",
                 "إدارة الملفات"
         }, new Runnable[] {
@@ -437,7 +438,6 @@ public final class MainActivity extends BaseActivity {
                 () -> open(ContactsActivity.class),
                 () -> open(ChannelsActivity.class),
                 () -> open(GroupsActivity.class),
-                () -> open(PrivacySecurityActivity.class),
                 () -> open(BackupActivity.class),
                 () -> open(FileManagerActivity.class)
         });
@@ -471,7 +471,7 @@ public final class MainActivity extends BaseActivity {
                             ? View.VISIBLE : View.GONE);
         }
     }
-    
+
     private void showAppMenu(
             String title, String[] labels, Runnable[] actions) {
 
@@ -527,8 +527,8 @@ public final class MainActivity extends BaseActivity {
                             .widthPixels * 0.88f),
                     -2);
         }
-    }
-        
+                                }
+
     private void loadFriends() {
         if (loadingFriends) {
             return;
@@ -791,5 +791,4 @@ public final class MainActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                                  }
-        
+             }
