@@ -64,7 +64,7 @@ public final class AppContainer {
         auth = new SupabaseAuthRepository(api, sessionStore);
 
         profiles =
-                new SupabaseProfileRepository(api, sessionStore);
+                new SupabaseProfileRepository(app, api, sessionStore); // تم التعديل
 
         chats = new SupabaseChatRepository(
                 app,
@@ -99,4 +99,4 @@ public final class AppContainer {
         friendRequests =
                 new SupabaseFriendRequestRepository(api, sessionStore);
     }
-}
+            }
