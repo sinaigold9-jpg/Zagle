@@ -4,8 +4,15 @@ import { Errors, jsonResponse } from "./errors.js";
 import { parseJsonObject, isValidIdentifier } from "./validation.js";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const URL_EXPIRY_SECONDS = 300;
 const RETENTION_DAYS = 30;
+
+// Profile avatars are not temporary chat media, so they are not
+// subject to the 30-day retention limit.
+const AVATAR_EXPIRES_AT = "9999-12-31T23:59:59.000Z";
+
+const MEDIA_PURPOSES = new Set(["chat", "avatar"]);
 
 const ALLOWED_MIME_PREFIXES = [
   "image/",
@@ -229,6 +236,13 @@ async function createPresignedUrl(
   );
 }
 
+function normalizeMimeType(mimeType) {
+  return mimeType
+    .toLowerCase()
+    .split(";")[0]
+    .trim();
+}
+
 function isAllowedMimeType(mimeType) {
   if (
     typeof mimeType !== "string" ||
@@ -237,16 +251,21 @@ function isAllowedMimeType(mimeType) {
     return false;
   }
 
-  const normalized = mimeType
-    .toLowerCase()
-    .split(";")[0]
-    .trim();
+  const normalized = normalizeMimeType(mimeType);
 
   return (
     ALLOWED_MIME_PREFIXES.some(
       (prefix) => normalized.startsWith(prefix)
     ) ||
     ALLOWED_MIME_TYPES.has(normalized)
+  );
+}
+
+function isImageMimeType(mimeType) {
+  return (
+    typeof mimeType === "string" &&
+    mimeType.length <= 150 &&
+    normalizeMimeType(mimeType).startsWith("image/")
   );
 }
 
@@ -265,6 +284,7 @@ async function querySupabaseRows(
     "attachments",
     "messages",
     "conversation_members",
+    "profiles",
   ]);
 
   if (
@@ -335,6 +355,145 @@ async function querySupabaseRows(
   } catch {
     return null;
   }
+    }
+/**
+ * Checks that the caller belongs to the conversation that owns
+ * this chat media. Returns "ok", "denied" or "unavailable".
+ * "unavailable" means Supabase could not answer, so access fails closed.
+ */
+async function checkConversationMediaAccess(
+  env,
+  authorization,
+  userId,
+  mediaId
+) {
+  const attachments = await querySupabaseRows(
+    env,
+    authorization,
+    "attachments",
+    {
+      select: "id,message_id,storage_path",
+      equals: {
+        storage_path: mediaId,
+      },
+    }
+  );
+
+  if (attachments === null) {
+    return "unavailable";
+  }
+
+  const attachment = attachments[0];
+
+  if (
+    !attachment ||
+    attachment.storage_path !== mediaId ||
+    typeof attachment.message_id !== "string" ||
+    !attachment.message_id
+  ) {
+    return "denied";
+  }
+
+  const messages = await querySupabaseRows(
+    env,
+    authorization,
+    "messages",
+    {
+      select: "id,conversation_id",
+      equals: {
+        id: attachment.message_id,
+      },
+    }
+  );
+
+  if (messages === null) {
+    return "unavailable";
+  }
+
+  const message = messages[0];
+
+  if (
+    !message ||
+    message.id !== attachment.message_id ||
+    typeof message.conversation_id !== "string" ||
+    !message.conversation_id
+  ) {
+    return "denied";
+  }
+
+  const memberships = await querySupabaseRows(
+    env,
+    authorization,
+    "conversation_members",
+    {
+      select: "user_id,conversation_id",
+      equals: {
+        user_id: userId,
+        conversation_id: message.conversation_id,
+      },
+    }
+  );
+
+  if (memberships === null) {
+    return "unavailable";
+  }
+
+  const membership = memberships[0];
+
+  if (
+    !membership ||
+    membership.user_id !== userId ||
+    membership.conversation_id !== message.conversation_id
+  ) {
+    return "denied";
+  }
+
+  return "ok";
+}
+
+/**
+ * An avatar may be read by its owner, or by any signed-in user
+ * while it is still the current avatar of the owner's profile.
+ * Supabase row-level security decides whether the profile is visible.
+ */
+async function checkAvatarAccess(
+  env,
+  authorization,
+  userId,
+  media
+) {
+  if (media.owner_id === userId) {
+    return "ok";
+  }
+
+  const profiles = await querySupabaseRows(
+    env,
+    authorization,
+    "profiles",
+    {
+      select: "id,avatar_url",
+      equals: {
+        id: media.owner_id,
+        avatar_url: media.id,
+      },
+    }
+  );
+
+  if (profiles === null) {
+    return "unavailable";
+  }
+
+  const profile = profiles[0];
+
+  if (
+    !profile ||
+    profile.id !== media.owner_id ||
+    profile.avatar_url !== media.id
+  ) {
+    return "denied";
+  }
+
+  return "ok";
 }
 
 export async function createMediaUploadUrl(
@@ -370,17 +529,38 @@ export async function createMediaUploadUrl(
   const { fileName, mimeType, sizeBytes } =
     parsed.value;
 
+  // Older app versions send no purpose; that means chat media.
+  const purpose =
+    parsed.value.purpose === undefined
+      ? "chat"
+      : parsed.value.purpose;
+
+  if (
+    typeof purpose !== "string" ||
+    !MEDIA_PURPOSES.has(purpose)
+  ) {
+    return Errors.badRequest("invalid_media_purpose");
+  }
+
+  const isAvatar = purpose === "avatar";
+  const maxBytes = isAvatar
+    ? MAX_AVATAR_BYTES
+    : MAX_FILE_BYTES;
+
   if (
     typeof fileName !== "string" ||
     fileName.trim().length === 0 ||
     fileName.length > 180 ||
     /[\/\\\u0000-\u001F\u007F]/.test(fileName) ||
-    !isAllowedMimeType(mimeType) ||
+    !(isAvatar
+      ? isImageMimeType(mimeType)
+      : isAllowedMimeType(mimeType)) ||
     !Number.isSafeInteger(sizeBytes) ||
     sizeBytes < 1 ||
-    sizeBytes > MAX_FILE_BYTES
+    sizeBytes > maxBytes
   ) {
-    return sizeBytes > MAX_FILE_BYTES
+    return Number.isSafeInteger(sizeBytes) &&
+      sizeBytes > maxBytes
       ? Errors.payloadTooLarge("file_too_large")
       : Errors.badRequest("invalid_media_metadata");
   }
@@ -398,9 +578,11 @@ export async function createMediaUploadUrl(
   const objectKey =
     "zagle/" + auth.user.id + "/" + mediaId;
 
-  const expiresAt = new Date(
-    Date.now() + RETENTION_DAYS * 86400000
-  ).toISOString();
+  const expiresAt = isAvatar
+    ? AVATAR_EXPIRES_AT
+    : new Date(
+        Date.now() + RETENTION_DAYS * 86400000
+      ).toISOString();
 
   try {
     const uploadUrl = await createPresignedUrl(
@@ -412,15 +594,16 @@ export async function createMediaUploadUrl(
     await db.prepare(
       `INSERT INTO media_objects
        (id, owner_id, object_key, mime_type,
-        size_bytes, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
+        size_bytes, expires_at, purpose)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       mediaId,
       auth.user.id,
       objectKey,
       mimeType,
       sizeBytes,
-      expiresAt
+      expiresAt,
+      purpose
     ).run();
 
     return jsonResponse(
@@ -429,9 +612,10 @@ export async function createMediaUploadUrl(
         storagePath: mediaId,
         uploadUrl,
         method: "PUT",
+        purpose,
         expiresInSeconds: URL_EXPIRY_SECONDS,
         mediaExpiresAt: expiresAt,
-        maxFileBytes: MAX_FILE_BYTES,
+        maxFileBytes: maxBytes,
       },
       201
     );
@@ -483,7 +667,7 @@ export async function createMediaDownloadUrl(
   try {
     const media = await db.prepare(
       `SELECT id, owner_id, object_key, mime_type,
-              size_bytes, expires_at, deleted_at
+              size_bytes, expires_at, deleted_at, purpose
        FROM media_objects
        WHERE id = ?
        LIMIT 1`
@@ -501,90 +685,27 @@ export async function createMediaDownloadUrl(
       return Errors.notFound("media_not_found");
     }
 
-    const attachments = await querySupabaseRows(
-      env,
-      authorization,
-      "attachments",
-      {
-        select: "id,message_id,storage_path",
-        equals: {
-          storage_path: mediaId,
-        },
-      }
-    );
+    const access = media.purpose === "avatar"
+      ? await checkAvatarAccess(
+          env,
+          authorization,
+          auth.user.id,
+          media
+        )
+      : await checkConversationMediaAccess(
+          env,
+          authorization,
+          auth.user.id,
+          mediaId
+        );
 
-    if (attachments === null) {
+    if (access === "unavailable") {
       return Errors.serviceUnavailable(
         "media_authorization_unavailable"
       );
     }
 
-    const attachment = attachments[0];
-
-    if (
-      !attachment ||
-      attachment.storage_path !== mediaId ||
-      typeof attachment.message_id !== "string" ||
-      !attachment.message_id
-    ) {
-      return Errors.notFound("media_not_found");
-    }
-
-    const messages = await querySupabaseRows(
-      env,
-      authorization,
-      "messages",
-      {
-        select: "id,conversation_id",
-        equals: {
-          id: attachment.message_id,
-        },
-      }
-    );
-
-    if (messages === null) {
-      return Errors.serviceUnavailable(
-        "media_authorization_unavailable"
-      );
-    }
-
-    const message = messages[0];
-
-    if (
-      !message ||
-      message.id !== attachment.message_id ||
-      typeof message.conversation_id !== "string" ||
-      !message.conversation_id
-    ) {
-      return Errors.notFound("media_not_found");
-    }
-
-    const memberships = await querySupabaseRows(
-      env,
-      authorization,
-      "conversation_members",
-      {
-        select: "user_id,conversation_id",
-        equals: {
-          user_id: auth.user.id,
-          conversation_id: message.conversation_id,
-        },
-      }
-    );
-
-    if (memberships === null) {
-      return Errors.serviceUnavailable(
-        "media_authorization_unavailable"
-      );
-    }
-
-    const membership = memberships[0];
-
-    if (
-      !membership ||
-      membership.user_id !== auth.user.id ||
-      membership.conversation_id !== message.conversation_id
-    ) {
+    if (access !== "ok") {
       return Errors.notFound("media_not_found");
     }
 
@@ -607,4 +728,4 @@ export async function createMediaDownloadUrl(
       "media_download_url_failed"
     );
   }
-                       }
+    }
