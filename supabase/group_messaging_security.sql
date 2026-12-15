@@ -3,37 +3,51 @@
 --
 -- Requires the existing schema and group messaging SQL files.
 --
--- Enforces conversation membership and admin-only group messaging.
--- Membership writes must go through trusted database functions.
--- Application repositories will need to use those functions.
+-- Enforces group membership write restrictions,
+-- conversation membership write restrictions,
+-- atomic group creation, and admin-only messaging.
+--
+-- Membership changes must use trusted SECURITY DEFINER functions.
+-- Application repositories must call the corresponding RPC functions.
 
 begin;
 
--- 1. Prevent clients from directly adding group members.
+-- 1. Prevent clients from directly adding, modifying,
+-- or removing group memberships.
 drop policy if exists group_members_insert_own_or_admin
     on public.group_members;
 
 revoke insert, update, delete
-    on public.group_members
-    from anon, authenticated;
+    on table public.group_members
+    from public, anon, authenticated;
 
--- 2. Prevent clients from directly adding conversation members.
--- Direct-chat and group-membership RPC functions use SECURITY DEFINER.
-drop policy if exists member_conversations_insert
-    on public.conversation_members;
 
+-- 2. Prevent clients from directly adding, modifying,
+-- or removing conversation memberships.
+-- Trusted database functions must maintain these memberships.
 revoke insert, update, delete
-    on public.conversation_members
-    from anon, authenticated;
+    on table public.conversation_members
+    from public, anon, authenticated;
 
--- 3. Prevent direct group creation that bypasses the atomic RPC.
+
+-- 3. Prevent clients from bypassing the atomic group-creation RPC.
 revoke insert
-    on public.groups
-    from anon, authenticated;
+    on table public.groups
+    from public, anon, authenticated;
 
--- 4. Replace the old message policy.
--- A sender must be authenticated and belong to the conversation.
--- For group conversations, admin_only_messages is enforced here.
+
+-- 4. Join requests may be read and submitted through the
+-- authorized policies, but clients cannot approve, reject,
+-- or delete requests through direct table access.
+revoke update, delete
+    on table public.group_join_requests
+    from public, anon, authenticated;
+
+
+-- 5. Replace the message insertion policy.
+-- The sender must be authenticated and belong to the conversation.
+-- If the conversation belongs to a group with admin-only messaging,
+-- only the owner or an administrator may send messages.
 drop policy if exists messages_insert_own
     on public.messages;
 
@@ -43,28 +57,29 @@ create policy messages_insert_own
     to authenticated
     with check (
         sender_id = (select auth.uid())
+
         and exists (
             select 1
             from public.conversation_members cm
             where cm.conversation_id = messages.conversation_id
               and cm.user_id = (select auth.uid())
         )
+
         and not exists (
             select 1
             from public.groups g
             where g.conversation_id = messages.conversation_id
-              and g.admin_only_messages = true
-              and not (
-                  g.owner_id = (select auth.uid())
-                  or exists (
-                      select 1
-                      from public.group_members gm
-                      where gm.group_id = g.id
-                        and gm.user_id = (select auth.uid())
-                        and gm.role in ('owner', 'admin')
-                  )
+              and g.admin_only_messages is true
+              and g.owner_id is distinct from (select auth.uid())
+              and not exists (
+                  select 1
+                  from public.group_members gm
+                  where gm.group_id = g.id
+                    and gm.user_id = (select auth.uid())
+                    and gm.role in ('owner', 'admin')
               )
         )
     );
+
 
 commit;
