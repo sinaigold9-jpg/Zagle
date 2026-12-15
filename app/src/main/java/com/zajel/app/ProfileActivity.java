@@ -2,32 +2,57 @@ package com.zajel.app;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
-import com.zajel.app.core.ThemeManager;
 import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
 
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public final class ProfileActivity extends BaseActivity {
 
+    private static final int REQUEST_PICK_AVATAR = 7411;
+    private static final int AVATAR_DECODE_SIDE = 512;
+
     private AppContainer container;
+
+    private ImageView avatarImage;
+    private TextView avatarInitial;
+    private TextView avatarAction;
     private TextView profileName;
     private TextView username;
     private TextView profileStatus;
     private TextView editUsernameButton;
+    private FrameLayout avatarFrame;
+
     private Profile currentProfile;
     private boolean profileLoaded;
+    private boolean avatarShown;
+    private boolean busy;
+
+    private final ExecutorService decoder =
+            Executors.newSingleThreadExecutor();
 
     private int ink;
     private int muted;
@@ -36,6 +61,7 @@ public final class ProfileActivity extends BaseActivity {
     private int surface;
     private int input;
     private int accentText;
+    private int divider;
 
     private int dp(float value) {
         return (int) (value * getResources()
@@ -53,6 +79,7 @@ public final class ProfileActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         input = getColor(R.color.zajel_input);
         accentText = getColor(R.color.zajel_accent_text);
+        divider = getColor(R.color.zajel_divider);
 
         container = ((ZajelApplication) getApplication()).container();
         UserSession session = container.auth.current();
@@ -63,157 +90,185 @@ public final class ProfileActivity extends BaseActivity {
         }
 
         buildScreen(session);
+        showSavedProfile();
         loadProfile();
     }
 
+    @Override
+    protected void onDestroy() {
+        decoder.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ───────────── الواجهة ─────────────
+
     private void buildScreen(UserSession session) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(background);
+
+        root.addView(buildHeader());
+
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        root.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(background);
+        scroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(28));
-        content.setBackgroundColor(background);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(dp(20), dp(28), dp(20), dp(28));
+
         scroll.addView(content);
-        setContentView(scroll);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView back = text("‹  رجوع", 17, accent, true);
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        back.setPadding(0, dp(8), 0, dp(16));
-        content.addView(back);
-        back.setOnClickListener(v -> finish());
+        // الصورة
+        avatarFrame = new FrameLayout(this);
+        avatarFrame.setBackground(round(input, dp(60)));
+        avatarFrame.setClickable(true);
+        avatarFrame.setFocusable(true);
+        avatarFrame.setContentDescription("صورة الملف الشخصي");
+        avatarFrame.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        avatarFrame.setClipToOutline(true);
 
-        TextView heading = text("الملف الشخصي", 26, ink, true);
-        heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, dp(12), 0, dp(20));
-        content.addView(heading);
+        avatarInitial = text("ز", 44, accent, true);
+        avatarInitial.setGravity(Gravity.CENTER);
+        avatarFrame.addView(avatarInitial,
+                new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(20), dp(18), dp(20));
-        card.setBackground(round(surface, dp(20)));
-        content.addView(card,
-                new LinearLayout.LayoutParams(-1, -2));
-
-        TextView avatar = text("ز", 38, accent, true);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(input, dp(50)));
+        avatarImage = new ImageView(this);
+        avatarImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarImage.setVisibility(View.GONE);
+        avatarFrame.addView(avatarImage,
+                new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout.LayoutParams avatarParams =
-                new LinearLayout.LayoutParams(dp(88), dp(88));
-        avatarParams.gravity = Gravity.CENTER;
-        avatarParams.bottomMargin = dp(12);
-        card.addView(avatar, avatarParams);
+                new LinearLayout.LayoutParams(dp(120), dp(120));
+        avatarParams.gravity = Gravity.CENTER_HORIZONTAL;
+        content.addView(avatarFrame, avatarParams);
 
-        profileName = text("جارٍ تحميل الاسم...", 21, ink, true);
+        avatarAction = text("تغيير الصورة", 14, accent, true);
+        avatarAction.setGravity(Gravity.CENTER);
+        avatarAction.setPadding(dp(12), dp(10), dp(12), dp(10));
+        avatarAction.setClickable(true);
+        avatarAction.setFocusable(true);
+        content.addView(avatarAction);
+
+        avatarFrame.setOnClickListener(v -> showAvatarMenu());
+        avatarAction.setOnClickListener(v -> showAvatarMenu());
+
+        // الاسم واسم المستخدم
+        profileName = text("مستخدم زاجل", 24, ink, true);
         profileName.setGravity(Gravity.CENTER);
-        card.addView(profileName);
+        profileName.setPadding(0, dp(8), 0, dp(2));
+        content.addView(profileName);
 
-        username = text("جارٍ تحميل اسم المستخدم...", 15, muted, false);
+        username = text("", 15, muted, false);
         username.setGravity(Gravity.CENTER);
-        username.setPadding(0, dp(4), 0, dp(10));
-        card.addView(username);
+        username.setPadding(0, dp(2), 0, dp(12));
+        username.setVisibility(View.GONE);
+        content.addView(username);
 
         editUsernameButton =
-                text("تعيين اسم مستخدم اختياري", 15, accent, true);
+                text("تعيين اسم مستخدم", 15, accent, true);
         editUsernameButton.setGravity(Gravity.CENTER);
         editUsernameButton.setPadding(
-                dp(12), dp(11), dp(12), dp(11));
+                dp(16), dp(11), dp(16), dp(11));
         editUsernameButton.setBackground(round(input, dp(14)));
-        card.addView(editUsernameButton);
+        editUsernameButton.setEnabled(false);
+        editUsernameButton.setAlpha(0.5f);
+        content.addView(editUsernameButton);
         editUsernameButton.setOnClickListener(
                 v -> showUsernameEditor());
 
-        addDivider(card);
+        // البريد الإلكتروني أو رقم الهاتف
+        View separator = new View(this);
+        separator.setBackgroundColor(divider);
+        LinearLayout.LayoutParams separatorParams =
+                new LinearLayout.LayoutParams(-1, dp(1));
+        separatorParams.topMargin = dp(24);
+        content.addView(separator, separatorParams);
 
-        addLabel(card, "البريد الإلكتروني أو رقم الهاتف");
+        TextView label = text(
+                "البريد الإلكتروني أو رقم الهاتف", 13, muted, false);
+        label.setPadding(0, dp(16), 0, dp(5));
+        label.setGravity(Gravity.START);
+        content.addView(label, new LinearLayout.LayoutParams(-1, -2));
+
         TextView email = text(
                 displayValue(session.email), 15, ink, false);
-        card.addView(email);
+        email.setGravity(Gravity.START);
+        content.addView(email, new LinearLayout.LayoutParams(-1, -2));
 
-        addDivider(card);
+        // حالة التقدم والأخطاء فقط (تظهر عند الحاجة)
+        profileStatus = text("", 13, muted, false);
+        profileStatus.setGravity(Gravity.CENTER);
+        profileStatus.setPadding(0, dp(20), 0, dp(4));
+        profileStatus.setVisibility(View.GONE);
+        content.addView(profileStatus);
 
-        addLabel(card, "المظهر");
-        card.addView(buildThemeSelector());
-
-        // المعرّف الداخلي محفوظ في النظام ولا يظهر للمستخدم.
-
-        profileStatus = text(
-                "جارٍ تحميل بيانات الملف الشخصي...",
-                13, muted, false);
-        profileStatus.setPadding(0, dp(12), 0, dp(4));
-        card.addView(profileStatus);
-
-        TextView logout = text(
-                "تسجيل الخروج", 17, accentText, true);
-        logout.setGravity(Gravity.CENTER);
-        logout.setPadding(dp(16), dp(15), dp(16), dp(15));
-        logout.setBackground(round(accent, dp(16)));
-
-        LinearLayout.LayoutParams logoutParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        logoutParams.topMargin = dp(22);
-        content.addView(logout, logoutParams);
-        logout.setOnClickListener(v -> confirmLogout());
-
-        TextView note = text(
-                "اسم المستخدم اختياري ويمكن تركه فارغًا. "
-                        + "يمكنك تسجيل الدخول بحساب آخر بعد تسجيل الخروج.",
-                13, muted, false);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(dp(8), dp(12), dp(8), 0);
-        content.addView(note);
+        setContentView(root);
     }
 
-    /**
-     * اختيار المظهر: حسب النظام / فاتح / داكن.
-     * الأزرار تحتفظ بألوان التطبيق في كل الأوضاع.
-     */
-    private View buildThemeSelector() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+    private View buildHeader() {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        // الاتجاه ثابت LTR ليبقى زر الإعدادات أعلى اليمين دائمًا.
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.setPadding(dp(12), dp(8), dp(12), dp(8));
+        header.setBackgroundColor(surface);
 
-        final int current = ThemeManager.getMode(this);
+        TextView back = text("‹  رجوع", 16, accent, true);
+        back.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        back.setPadding(dp(4), dp(10), dp(8), dp(10));
+        back.setOnClickListener(v -> finish());
+        header.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        int[] modes = {
-                ThemeManager.MODE_SYSTEM,
-                ThemeManager.MODE_LIGHT,
-                ThemeManager.MODE_DARK
-        };
+        TextView title = text("الملف الشخصي", 19, ink, true);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LinearLayout.LayoutParams(-2, -2));
 
-        for (int i = 0; i < modes.length; i++) {
-            final int mode = modes[i];
-            boolean selected = mode == current;
+        FrameLayout settingsSlot = new FrameLayout(this);
 
-            TextView chip = text(
-                    ThemeManager.label(mode),
-                    14,
-                    selected ? accentText : ink,
-                    true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(6), dp(11), dp(6), dp(11));
-            chip.setBackground(
-                    round(selected ? accent : input, dp(12)));
+        TextView settings = text("⚙", 24, ink, false);
+        settings.setGravity(Gravity.CENTER);
+        settings.setBackground(round(input, dp(22)));
+        settings.setContentDescription("الإعدادات");
+        settings.setClickable(true);
+        settings.setFocusable(true);
+        settings.setOnClickListener(v ->
+                startActivity(new Intent(
+                        this, ProfileSettingsActivity.class)));
 
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(0, -2, 1);
-            params.setMargins(dp(3), 0, dp(3), 0);
-            row.addView(chip, params);
+        settingsSlot.addView(settings, new FrameLayout.LayoutParams(
+                dp(44), dp(44), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
 
-            chip.setOnClickListener(v -> {
-                if (mode == ThemeManager.getMode(this)) {
-                    return;
-                }
+        header.addView(settingsSlot,
+                new LinearLayout.LayoutParams(0, dp(48), 1f));
 
-                ThemeManager.setMode(this, mode);
-                recreate();
-            });
+        return header;
+    }
+
+    // ───────────── البيانات ─────────────
+
+    /** يعرض النسخة المحفوظة فورًا، حتى بدون إنترنت. */
+    private void showSavedProfile() {
+        Profile saved = container.profiles.cached();
+
+        if (saved != null) {
+            applyProfile(saved);
         }
 
-        return row;
+        showAvatarFromDisk();
     }
 
     private void loadProfile() {
@@ -227,20 +282,13 @@ public final class ProfileActivity extends BaseActivity {
                             }
 
                             if (profile == null) {
-                                showProfileFallback(
-                                        "لم تُرجع الخدمة بيانات الملف الشخصي.");
+                                showLoadFailure();
                                 return;
                             }
 
-                            currentProfile = profile;
-                            profileLoaded = true;
-
-                            profileName.setText(nonEmpty(
-                                    profile.displayName, "مستخدم زاجل"));
-
-                            renderUsername();
-                            profileStatus.setText(
-                                    "تم تحميل بيانات الملف الشخصي.");
+                            applyProfile(profile);
+                            setStatus("");
+                            syncAvatar();
                         });
                     }
 
@@ -251,12 +299,27 @@ public final class ProfileActivity extends BaseActivity {
                                 return;
                             }
 
-                            showProfileFallback(
-                                    "تعذر تحميل بيانات الملف الشخصي. "
-                                            + "حاول تحديث الصفحة لاحقًا.");
+                            // إن كانت هناك نسخة معروضة نتركها دون رسالة.
+                            if (!profileLoaded) {
+                                showLoadFailure();
+                            }
                         });
                     }
                 });
+    }
+
+    private void applyProfile(Profile profile) {
+        currentProfile = profile;
+        profileLoaded = true;
+
+        profileName.setText(
+                nonEmpty(profile.displayName, "مستخدم زاجل"));
+
+        renderUsername();
+        updateInitial();
+
+        editUsernameButton.setEnabled(!busy);
+        editUsernameButton.setAlpha(busy ? 0.5f : 1f);
     }
 
     private void renderUsername() {
@@ -264,23 +327,276 @@ public final class ProfileActivity extends BaseActivity {
                 ? null : currentProfile.username;
 
         if (value == null || value.trim().isEmpty()) {
-            username.setText("لم يتم تعيين اسم مستخدم");
-            editUsernameButton.setText(
-                    "تعيين اسم مستخدم اختياري");
+            username.setVisibility(View.GONE);
+            editUsernameButton.setText("تعيين اسم مستخدم");
         } else {
             username.setText(
                     "@" + value.trim().replaceFirst("^@", ""));
+            username.setVisibility(View.VISIBLE);
             editUsernameButton.setText("تعديل اسم المستخدم");
         }
     }
 
+    private void showLoadFailure() {
+        setStatus("تعذر تحميل بيانات الملف الشخصي. "
+                + "اضغط هنا لإعادة المحاولة.");
+        profileStatus.setOnClickListener(v -> {
+            setStatus("");
+            loadProfile();
+        });
+    }
+
+    // ───────────── الصورة ─────────────
+
+    private void showAvatarFromDisk() {
+        File file = container.profiles.cachedAvatarFile();
+
+        if (file == null) {
+            setAvatarBitmap(null);
+            return;
+        }
+
+        decoder.execute(() -> {
+            Bitmap bitmap = decode(file);
+
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    setAvatarBitmap(bitmap);
+                }
+            });
+        });
+    }
+
+    /** ينزّل الصورة الحالية من Backblaze إن لم تكن محفوظة على الجهاز. */
+    private void syncAvatar() {
+        container.profiles.loadAvatar(
+                new ProfileRepository.Callback<File>() {
+                    @Override
+                    public void success(File file) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (file == null) {
+                                setAvatarBitmap(null);
+                            } else {
+                                showAvatarFromDisk();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // بدون إنترنت أو فشل التنزيل: نُبقي المعروض كما هو.
+                    }
+                });
+    }
+
+    private void setAvatarBitmap(Bitmap bitmap) {
+        avatarShown = bitmap != null;
+
+        if (bitmap != null) {
+            avatarImage.setImageBitmap(bitmap);
+            avatarImage.setVisibility(View.VISIBLE);
+            avatarInitial.setVisibility(View.GONE);
+        } else {
+            avatarImage.setImageDrawable(null);
+            avatarImage.setVisibility(View.GONE);
+            avatarInitial.setVisibility(View.VISIBLE);
+            updateInitial();
+        }
+    }
+
+    private void updateInitial() {
+        String name = currentProfile == null
+                ? "" : nonEmpty(currentProfile.displayName, "");
+
+        avatarInitial.setText(
+                name.isEmpty() ? "ز" : name.substring(0, 1));
+    }
+
+    private Bitmap decode(File file) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+
+            int sample = 1;
+
+            while (Math.max(bounds.outWidth, bounds.outHeight)
+                    / sample > AVATAR_DECODE_SIDE) {
+                sample *= 2;
+            }
+
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+
+            return BitmapFactory.decodeFile(
+                    file.getAbsolutePath(), options);
+
+        } catch (Exception | OutOfMemoryError error) {
+            return null;
+        }
+    }
+
+    private void showAvatarMenu() {
+        if (busy) {
+            return;
+        }
+
+        String[] items = avatarShown
+                ? new String[] { "اختيار صورة جديدة", "إزالة الصورة" }
+                : new String[] { "اختيار صورة" };
+
+        new AlertDialog.Builder(this)
+                .setTitle("صورة الملف الشخصي")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        pickAvatar();
+                    } else {
+                        confirmRemoveAvatar();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void pickAvatar() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+
+        try {
+            startActivityForResult(intent, REQUEST_PICK_AVATAR);
+        } catch (Exception error) {
+            setStatus("تعذر فتح نافذة اختيار الصور على جهازك.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(
+            int requestCode, int resultCode, Intent data) {
+
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode != REQUEST_PICK_AVATAR
+                || resultCode != RESULT_OK
+                || data == null
+                || data.getData() == null) {
+            return;
+        }
+
+        uploadAvatar(data.getData());
+    }
+
+    private void uploadAvatar(Uri uri) {
+        setBusy(true);
+        setStatus("جارٍ رفع الصورة...");
+
+        container.profiles.updateAvatar(
+                uri,
+                new ProfileRepository.Callback<Profile>() {
+                    @Override
+                    public void success(Profile profile) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            setStatus("");
+
+                            if (profile != null) {
+                                applyProfile(profile);
+                            }
+
+                            Toast.makeText(
+                                    ProfileActivity.this,
+                                    "تم تحديث الصورة",
+                                    Toast.LENGTH_SHORT).show();
+
+                            if (container.profiles
+                                    .cachedAvatarFile() == null) {
+                                syncAvatar();
+                            } else {
+                                showAvatarFromDisk();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            setStatus("تعذر تحديث الصورة: "
+                                    + errorMessage(error));
+                        });
+                    }
+                });
+    }
+
+    private void confirmRemoveAvatar() {
+        new AlertDialog.Builder(this)
+                .setTitle("إزالة الصورة")
+                .setMessage("هل تريد إزالة صورة الملف الشخصي؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("إزالة", (dialog, which) ->
+                        removeAvatar())
+                .show();
+    }
+
+    private void removeAvatar() {
+        setBusy(true);
+        setStatus("جارٍ إزالة الصورة...");
+
+        container.profiles.removeAvatar(
+                new ProfileRepository.Callback<Profile>() {
+                    @Override
+                    public void success(Profile profile) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            setStatus("");
+
+                            if (profile != null) {
+                                applyProfile(profile);
+                            }
+
+                            setAvatarBitmap(null);
+
+                            Toast.makeText(
+                                    ProfileActivity.this,
+                                    "تمت إزالة الصورة",
+                                    Toast.LENGTH_SHORT).show();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                                                        setBusy(false);
+                            setStatus("تعذرت إزالة الصورة: "
+                                    + errorMessage(error));
+                        });
+                    }
+                });
+    }
+
+    // ───────────── اسم المستخدم ─────────────
+
     private void showUsernameEditor() {
-        if (!profileLoaded || currentProfile == null) {
-            new AlertDialog.Builder(this)
-                    .setMessage(
-                            "انتظر حتى يتم تحميل بيانات الملف الشخصي.")
-                    .setPositiveButton("حسنًا", null)
-                    .show();
+        if (!profileLoaded || currentProfile == null || busy) {
             return;
         }
 
@@ -306,10 +622,8 @@ public final class ProfileActivity extends BaseActivity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("اسم المستخدم")
                 .setMessage(
-                        "اختياري: من 3 إلى 24 حرفًا. "
-                                + "استخدم الحروف الإنجليزية والأرقام "
-                                + "والشرطة السفلية فقط. "
-                                + "يمكنك تركه فارغًا لإزالته.")
+                        "من 3 إلى 24 حرفًا: حروف إنجليزية وأرقام "
+                                + "وشرطة سفلية فقط.")
                 .setView(wrapper)
                 .setNegativeButton("إلغاء", null)
                 .setNeutralButton("إزالة الاسم", null)
@@ -336,8 +650,8 @@ public final class ProfileActivity extends BaseActivity {
                                     "استخدم 3–24 حرفًا إنجليزيًا "
                                             + "أو رقمًا أو _");
                             return;
-                        }
-
+                           }
+                        
                         dialog.dismiss();
                         saveUsername(value);
                     });
@@ -351,16 +665,13 @@ public final class ProfileActivity extends BaseActivity {
             return;
         }
 
-        profileStatus.setText("جارٍ حفظ اسم المستخدم...");
-        editUsernameButton.setEnabled(false);
-
-        String displayName = currentProfile.displayName;
-        String avatarUrl = currentProfile.avatarUrl;
+        setBusy(true);
+        setStatus("جارٍ حفظ اسم المستخدم...");
 
         container.profiles.update(
                 value,
-                displayName,
-                avatarUrl,
+                currentProfile.displayName,
+                currentProfile.avatarUrl,
                 new ProfileRepository.Callback<Profile>() {
                     @Override
                     public void success(Profile profile) {
@@ -369,20 +680,17 @@ public final class ProfileActivity extends BaseActivity {
                                 return;
                             }
 
+                            setBusy(false);
+                            setStatus("");
+
                             if (profile != null) {
-                                currentProfile = profile;
-                            } else {
-                                currentProfile = new Profile(
-                                        currentProfile.id,
-                                        value,
-                                        displayName,
-                                        avatarUrl);
+                                applyProfile(profile);
                             }
 
-                            renderUsername();
-                            profileStatus.setText(
-                                    "تم حفظ اسم المستخدم.");
-                            editUsernameButton.setEnabled(true);
+                            Toast.makeText(
+                                    ProfileActivity.this,
+                                    "تم حفظ اسم المستخدم",
+                                    Toast.LENGTH_SHORT).show();
                         });
                     }
 
@@ -393,48 +701,44 @@ public final class ProfileActivity extends BaseActivity {
                                 return;
                             }
 
-                            profileStatus.setText(
+                            setBusy(false);
+                            setStatus(
                                     "تعذر حفظ اسم المستخدم. "
                                             + "قد يكون الاسم مستخدمًا "
                                             + "أو أن هناك مشكلة في الاتصال.");
-                            editUsernameButton.setEnabled(true);
                         });
                     }
                 });
     }
 
-    private void showProfileFallback(String message) {
-        profileName.setText("مستخدم زاجل");
-        username.setText("تعذر تحميل اسم المستخدم");
-        editUsernameButton.setEnabled(false);
-        editUsernameButton.setAlpha(0.5f);
-        profileStatus.setText(message);
+    // ───────────── أدوات مساعدة ─────────────
+    private void setBusy(boolean value) {
+        busy = value;
+
+        avatarFrame.setEnabled(!value);
+        avatarAction.setEnabled(!value);
+        avatarAction.setAlpha(value ? 0.5f : 1f);
+
+        boolean canEdit = profileLoaded && !value;
+        editUsernameButton.setEnabled(canEdit);
+        editUsernameButton.setAlpha(canEdit ? 1f : 0.5f);
     }
 
-    private void confirmLogout() {
-        new AlertDialog.Builder(this)
-                .setTitle("تسجيل الخروج")
-                .setMessage(
-                        "هل تريد تسجيل الخروج من هذا الحساب "
-                                + "والعودة إلى شاشة الدخول؟")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton(
-                        "تسجيل الخروج", (dialog, which) -> {
-                            try {
-                                container.auth.signOut();
-                                openLogin();
-                            } catch (Exception error) {
-                                new AlertDialog.Builder(this)
-                                        .setTitle("تعذر تسجيل الخروج")
-                                        .setMessage(
-                                                "لم يتمكن التطبيق من مسح "
-                                                        + "جلسة الحساب. "
-                                                        + "حاول مرة أخرى.")
-                                        .setPositiveButton("حسنًا", null)
-                                        .show();
-                            }
-                        })
-                .show();
+    private void setStatus(String message) {
+        profileStatus.setOnClickListener(null);
+        profileStatus.setClickable(false);
+        profileStatus.setText(message);
+        profileStatus.setVisibility(
+                message == null || message.isEmpty()
+                        ? View.GONE : View.VISIBLE);
+    }
+
+    private String errorMessage(Exception error) {
+        String message = error == null ? null : error.getMessage();
+
+        return message == null || message.trim().isEmpty()
+                ? "حاول مرة أخرى."
+                : message;
     }
 
     private void openLogin() {
@@ -444,23 +748,6 @@ public final class ProfileActivity extends BaseActivity {
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
-    }
-
-    private void addLabel(LinearLayout parent, String value) {
-        TextView label = text(value, 13, muted, false);
-        label.setPadding(0, dp(12), 0, dp(5));
-        parent.addView(label);
-    }
-
-    private void addDivider(LinearLayout parent) {
-        View line = new View(this);
-        line.setBackgroundColor(
-                getColor(R.color.zajel_divider));
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, dp(1));
-        params.topMargin = dp(12);
-        parent.addView(line, params);
     }
 
     private String displayValue(String value) {
