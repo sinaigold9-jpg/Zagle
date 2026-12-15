@@ -20,7 +20,7 @@ import java.util.UUID;
  *
  * Backblaze B2 credentials stay on the server.
  * Downloads use short-lived signed URLs issued only after
- * the Worker authorizes the authenticated conversation member.
+ * the Worker authorizes the authenticated user.
  */
 public final class B2MediaStorageRepository
         implements MediaStorageRepository {
@@ -28,11 +28,16 @@ public final class B2MediaStorageRepository
     private static final String API_BASE =
             "https://zagle.sinaigold9.workers.dev";
 
+    private static final String PURPOSE_CHAT = "chat";
+    private static final String PURPOSE_AVATAR = "avatar";
+
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int API_READ_TIMEOUT_MS = 20000;
     private static final int DOWNLOAD_READ_TIMEOUT_MS = 60000;
     private static final long MAX_FILE_BYTES =
             25L * 1024L * 1024L;
+    private static final long MAX_AVATAR_BYTES =
+            5L * 1024L * 1024L;
 
     private final SupabaseClient api;
 
@@ -47,6 +52,45 @@ public final class B2MediaStorageRepository
             String path,
             String mimeType
     ) throws Exception {
+        return uploadInternal(
+                bearerToken,
+                file,
+                path,
+                mimeType,
+                PURPOSE_CHAT,
+                MAX_FILE_BYTES
+        );
+    }
+
+    /**
+     * Uploads a profile picture. The Worker stores it without the
+     * 30-day expiry that applies to chat media.
+     *
+     * @return the media ID in {@link StoredMedia#path}
+     */
+    public StoredMedia uploadAvatar(
+            String bearerToken,
+            File file,
+            String mimeType
+    ) throws Exception {
+        return uploadInternal(
+                bearerToken,
+                file,
+                "avatar.jpg",
+                mimeType,
+                PURPOSE_AVATAR,
+                MAX_AVATAR_BYTES
+        );
+    }
+
+    private StoredMedia uploadInternal(
+            String bearerToken,
+            File file,
+            String path,
+            String mimeType,
+            String purpose,
+            long maxBytes
+    ) throws Exception {
 
         requireToken(bearerToken);
 
@@ -56,7 +100,7 @@ public final class B2MediaStorageRepository
 
         long fileSize = file.length();
 
-        if (fileSize <= 0 || fileSize > MAX_FILE_BYTES) {
+        if (fileSize <= 0 || fileSize > maxBytes) {
             throw new IllegalArgumentException("invalid_media_size");
         }
 
@@ -72,6 +116,7 @@ public final class B2MediaStorageRepository
         requestBody.put("fileName", new File(safeName).getName());
         requestBody.put("mimeType", contentType);
         requestBody.put("sizeBytes", fileSize);
+        requestBody.put("purpose", purpose);
 
         URL apiUrl = new URL(API_BASE + "/v1/media/upload-url");
         HttpURLConnection apiConnection =
@@ -458,4 +503,4 @@ public final class B2MediaStorageRepository
             return "";
         }
     }
-                }
+    }
