@@ -1,6 +1,7 @@
 package com.zajel.app;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -196,6 +197,7 @@ public final class GroupsActivity extends BaseActivity {
                     status.setText(
                             "مش قادرين نعرض مجموعاتك دلوقتي. "
                                     + "حاول مرة تانية.");
+
                     Button retry = button("إعادة المحاولة");
                     retry.setOnClickListener(v -> loadGroups());
                     content.addView(retry);
@@ -223,8 +225,8 @@ public final class GroupsActivity extends BaseActivity {
         EditText name = input("اكتب اسم المجموعة");
         content.addView(name, fieldParams());
 
-        TextView descriptionLabel = text("وصف المجموعة (اختياري)",
-                14, ink, true);
+        TextView descriptionLabel = text(
+                "وصف المجموعة (اختياري)", 14, ink, true);
         descriptionLabel.setPadding(0, dp(16), 0, dp(6));
         content.addView(descriptionLabel);
 
@@ -289,7 +291,8 @@ public final class GroupsActivity extends BaseActivity {
                                 .setTitle("تم إنشاء المجموعة")
                                 .setMessage(
                                         "تقدر دلوقتي ترجع لقائمة مجموعاتك.")
-                                .setPositiveButton("عرض مجموعاتي",
+                                .setPositiveButton(
+                                        "عرض مجموعاتي",
                                         (dialog, which) -> showMyGroups())
                                 .show();
                     });
@@ -325,6 +328,8 @@ public final class GroupsActivity extends BaseActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.setBackground(round(surface, dp(16)));
+        card.setClickable(true);
+        card.setFocusable(true);
 
         TextView title = text(
                 safe(group.title, "مجموعة بدون اسم"),
@@ -339,7 +344,8 @@ public final class GroupsActivity extends BaseActivity {
 
         if (group.description != null
                 && !group.description.trim().isEmpty()) {
-            card.addView(text(group.description.trim(), 14, muted, false));
+            card.addView(text(
+                    group.description.trim(), 14, muted, false));
         }
 
         TextView owner = text(
@@ -356,7 +362,117 @@ public final class GroupsActivity extends BaseActivity {
         params.bottomMargin = dp(10);
         card.setLayoutParams(params);
 
+        card.setOnClickListener(v -> openGroupChat(card, group));
+
         return card;
+    }
+
+    private void openGroupChat(View card, Group group) {
+        if (card == null || group == null
+                || isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        if (!card.isEnabled()) {
+            return;
+        }
+
+        card.setEnabled(false);
+        card.setAlpha(0.65f);
+
+        container.groups.groupConversationId(
+                group.id,
+                new GroupRepository.Callback<String>() {
+            @Override
+            public void success(String conversationId) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    if (conversationId == null
+                            || conversationId.trim().isEmpty()
+                            || "null".equalsIgnoreCase(
+                                    conversationId.trim())) {
+                        restoreGroupCard(card);
+
+                        showGroupChatError(
+                                "لم يتم العثور على معرّف محادثة "
+                                        + "صالح لهذه المجموعة.");
+                        return;
+                    }
+
+                    Intent intent = new Intent(
+                            GroupsActivity.this,
+                            ChatActivity.class);
+
+                    intent.putExtra(
+                            ChatActivity.EXTRA_CONVERSATION_ID,
+                            conversationId.trim());
+
+                    intent.putExtra(
+                            ChatActivity.EXTRA_CONVERSATION_TITLE,
+                            safe(group.title, "محادثة المجموعة"));
+
+                    try {
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        restoreGroupCard(card);
+                        showGroupChatError(
+                                "تعذّر فتح شاشة المحادثة: "
+                                        + errorMessage(e));
+                    }
+                });
+            }
+
+            @Override
+            public void error(Exception error) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    restoreGroupCard(card);
+
+                    showGroupChatError(
+                            "تعذّر فتح محادثة المجموعة.\n\n"
+                                    + errorMessage(error));
+                });
+            }
+        });
+    }
+
+    private void restoreGroupCard(View card) {
+        if (card != null && !isFinishing() && !isDestroyed()) {
+            card.setEnabled(true);
+            card.setAlpha(1f);
+        }
+    }
+
+    private void showGroupChatError(String message) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("تعذّر فتح المجموعة")
+                .setMessage(message)
+                .setPositiveButton("حسنًا", null)
+                .show();
+    }
+
+    private String errorMessage(Exception error) {
+        if (error == null) {
+            return "حدث خطأ غير معروف.";
+        }
+
+        String message = error.getMessage();
+
+        if (message == null || message.trim().isEmpty()) {
+            return "لم يقدّم الخادم تفاصيل إضافية عن الخطأ.";
+        }
+
+        return message;
     }
 
     private String currentUserId() {
@@ -439,5 +555,5 @@ public final class GroupsActivity extends BaseActivity {
         return (int) (value
                 * getResources().getDisplayMetrics().density + 0.5f);
     }
-                       }
-                       
+    }
+                             
