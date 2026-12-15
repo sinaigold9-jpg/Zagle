@@ -33,3 +33,4 @@ For a configured release build:
 ```
 
 Supabase credentials are supplied locally and must not be committed.
+
