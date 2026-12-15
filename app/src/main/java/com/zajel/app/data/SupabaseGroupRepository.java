@@ -117,7 +117,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 String groupId = created.optString("group_id", "");
 
-                if (groupId.isEmpty() || "null".equals(groupId)) {
+                if (groupId.isEmpty()
+                        || "null".equalsIgnoreCase(groupId)) {
                     throw new IllegalStateException(
                             "لم يتم استلام معرّف المجموعة.");
                 }
@@ -295,7 +296,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         JSONObject row = rows.optJSONObject(0);
 
                         if (row != null) {
-                            groupId = row.optString("review_private_group_join", "");
+                            groupId = row.optString(
+                                    "review_private_group_join", "");
                         }
                     }
                 }
@@ -307,6 +309,60 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 }
 
                 cb.success(groupId);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void groupConversationId(
+            String groupId,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                String path =
+                        "/rest/v1/groups?id=eq."
+                                + groupId
+                                + "&select=conversation_id";
+
+                JSONObject response = api.request(
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
+
+                JSONArray rows = response.optJSONArray("rows");
+
+                if (rows == null || rows.length() == 0) {
+                    throw new IllegalStateException(
+                            "لم يتم العثور على المجموعة.");
+                }
+
+                JSONObject row = rows.optJSONObject(0);
+
+                if (row == null) {
+                    throw new IllegalStateException(
+                            "تعذّر قراءة بيانات المجموعة.");
+                }
+
+                String conversationId =
+                        row.optString("conversation_id", "");
+
+                if (conversationId.trim().isEmpty()
+                        || "null".equalsIgnoreCase(
+                                conversationId.trim())) {
+                    throw new IllegalStateException(
+                            "لا توجد محادثة مرتبطة بهذه المجموعة.");
+                }
+
+                cb.success(conversationId);
 
             } catch (Exception e) {
                 cb.error(e);
@@ -343,5 +399,5 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-                                                    }
-                         
+            }
+                            
