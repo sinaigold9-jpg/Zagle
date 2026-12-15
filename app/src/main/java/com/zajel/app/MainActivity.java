@@ -436,7 +436,7 @@ public final class MainActivity extends BaseActivity {
                 () -> open(ExploreActivity.class),
                 () -> open(ContactsActivity.class),
                 () -> open(ChannelsActivity.class),
-                () -> open(CommunitiesActivity.class),
+                () -> open(GroupsActivity.class),
                 () -> open(PrivacySecurityActivity.class),
                 () -> open(BackupActivity.class),
                 () -> open(FileManagerActivity.class)
@@ -451,7 +451,7 @@ public final class MainActivity extends BaseActivity {
         };
 
         showAppMenu("إنشاء جديد", choices, new Runnable[] {
-                () -> open(CommunitiesActivity.class),
+                () -> open(GroupsActivity.class),
                 () -> showNotice(
                         "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
                 () -> open(ChannelsActivity.class)
@@ -528,7 +528,7 @@ public final class MainActivity extends BaseActivity {
                     -2);
         }
     }
-
+        
     private void loadFriends() {
         if (loadingFriends) {
             return;
@@ -791,4 +791,5 @@ public final class MainActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-            }
+                                  }
+        
