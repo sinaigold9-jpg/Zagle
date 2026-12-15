@@ -1,11 +1,12 @@
 -- Zajel Group Messaging - Atomic Group Creation
 -- File: supabase/group_messaging_create.sql
+--
 -- Requires:
 --   1. supabase/schema.sql
 --   2. supabase/group_messaging_schema.sql
 --   3. supabase/friends_system.sql
 --
--- Creates the group, its shared conversation, the owner membership,
+-- Creates the group, shared conversation, owner membership,
 -- and selected friend memberships in one database transaction.
 -- Safe to re-run.
 
@@ -32,6 +33,7 @@ declare
     v_group_id uuid;
     v_conversation_id uuid;
     v_member_id uuid;
+    v_member_count integer;
 begin
     v_user_id := auth.uid();
 
@@ -53,14 +55,24 @@ begin
         raise exception 'Group description must not exceed 2000 characters';
     end if;
 
-    -- Search visibility is configurable for private groups only.
     if coalesce(p_is_private, false) = false
        and coalesce(p_show_in_search, false) = true then
         raise exception 'Search visibility setting applies to private groups only';
     end if;
 
+    -- Limit the number of selected invitees.
+    select pg_catalog.count(*)
+      into v_member_count
+    from pg_catalog.unnest(
+        coalesce(p_member_ids, '{}'::uuid[])
+    ) as selected(member_id);
+
+    if v_member_count > 100 then
+        raise exception 'A group can add at most 100 members during creation';
+    end if;
+
     -- Validate every selected member before creating anything.
-    -- Only accepted friends can be added during creation.
+    -- Only accepted friends may be added during creation.
     foreach v_member_id in array
         coalesce(p_member_ids, '{}'::uuid[])
     loop
@@ -106,7 +118,34 @@ begin
         end if;
     end loop;
 
-    -- Create the group first.
+    -- Do not create a group containing selected members who
+    -- have blocked one another.
+    if exists (
+        select 1
+        from pg_catalog.unnest(
+            coalesce(p_member_ids, '{}'::uuid[])
+        ) as a(member_id)
+        join pg_catalog.unnest(
+            coalesce(p_member_ids, '{}'::uuid[])
+        ) as b(member_id)
+          on a.member_id < b.member_id
+        join public.user_blocks ub
+          on (
+              (
+                  ub.blocker_id = a.member_id
+                  and ub.blocked_id = b.member_id
+              )
+              or
+              (
+                  ub.blocker_id = b.member_id
+                  and ub.blocked_id = a.member_id
+              )
+          )
+    ) then
+        raise exception 'Selected members have a block between them';
+    end if;
+
+    -- Create the group.
     insert into public.groups (
         title,
         description,
@@ -131,7 +170,7 @@ begin
     )
     returning id into v_group_id;
 
-    -- A group uses a shared, non-direct conversation.
+    -- Create the shared, non-direct conversation.
     insert into public.conversations (
         title,
         is_direct
@@ -146,7 +185,7 @@ begin
     set conversation_id = v_conversation_id
     where id = v_group_id;
 
-    -- Register the owner in the group and its conversation.
+    -- Add the owner to the group and conversation.
     insert into public.group_members (
         group_id,
         user_id,
@@ -170,9 +209,9 @@ begin
     );
 
     -- Add selected friends to both membership tables.
-    -- Duplicate IDs are ignored.
+    -- Duplicate invitee IDs are inserted only once.
     for v_member_id in
-        select distinct member_id
+        select distinct selected.member_id
         from pg_catalog.unnest(
             coalesce(p_member_ids, '{}'::uuid[])
         ) as selected(member_id)
