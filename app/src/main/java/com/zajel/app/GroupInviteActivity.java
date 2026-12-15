@@ -16,12 +16,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.GroupRepository;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.domain.Friend;
+import com.zajel.app.domain.GroupMember;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public final class GroupInviteActivity extends BaseActivity {
@@ -38,18 +41,24 @@ public final class GroupInviteActivity extends BaseActivity {
     private EditText searchInput;
     private Button confirmButton;
 
-    private final Map<String, Friend> friends = new LinkedHashMap<>();
-    private final Map<String, CheckBox> checkBoxes = new LinkedHashMap<>();
+    private final Map<String, Friend> friends =
+            new LinkedHashMap<>();
+
+    private final Map<String, CheckBox> checkBoxes =
+            new LinkedHashMap<>();
 
     private String groupId;
     private String groupTitle;
+
     private int ink;
     private int muted;
     private int accent;
     private int background;
     private int surface;
     private int divider;
+
     private boolean loading;
+    private boolean submitting;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -62,7 +71,8 @@ public final class GroupInviteActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         divider = getColor(R.color.zajel_divider);
 
-        container = ((ZajelApplication) getApplication()).container();
+        container =
+                ((ZajelApplication) getApplication()).container();
 
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
         groupTitle = getIntent().getStringExtra(EXTRA_GROUP_TITLE);
@@ -71,6 +81,8 @@ public final class GroupInviteActivity extends BaseActivity {
             showInvalidGroup();
             return;
         }
+
+        groupId = groupId.trim();
 
         if (groupTitle == null || groupTitle.trim().isEmpty()) {
             groupTitle = "المجموعة";
@@ -98,7 +110,6 @@ public final class GroupInviteActivity extends BaseActivity {
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-
         titles.addView(text("إضافة أعضاء", 18, ink, true));
         titles.addView(text(groupTitle, 12, muted, false));
 
@@ -149,7 +160,7 @@ public final class GroupInviteActivity extends BaseActivity {
                 scroll,
                 new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        confirmButton = button("تأكيد الاختيار");
+        confirmButton = button("إضافة الأعضاء المحددين");
         confirmButton.setEnabled(false);
 
         LinearLayout.LayoutParams buttonParams =
@@ -184,12 +195,14 @@ public final class GroupInviteActivity extends BaseActivity {
     }
 
     private void loadFriends() {
-        if (loading) {
+        if (loading || isFinishing() || isDestroyed()) {
             return;
         }
 
         loading = true;
+        updateConfirmButton();
         status.setText("جارٍ تحميل الأصدقاء...");
+        status.setVisibility(View.VISIBLE);
 
         container.friendRequests.listFriends(
                 new SupabaseFriendRequestRepository.Callback<List<Friend>>() {
@@ -209,12 +222,14 @@ public final class GroupInviteActivity extends BaseActivity {
                                     if (friend != null
                                             && friend.id != null
                                             && !friend.id.trim().isEmpty()) {
-                                        friends.put(friend.id, friend);
+                                        friends.put(
+                                                friend.id.trim(), friend);
                                     }
                                 }
                             }
 
                             renderFriends();
+                            updateConfirmButton();
                         });
                     }
 
@@ -231,11 +246,11 @@ public final class GroupInviteActivity extends BaseActivity {
                             checkBoxes.clear();
 
                             status.setText(
-                                    "تعذّر تحميل الأصدقاء الآن. "
-                                            + "حاول مرة أخرى.");
+                                    "تعذّر تحميل الأصدقاء. "
+                                            + "تحقق من الاتصال ثم أعد المحاولة.");
                             status.setVisibility(View.VISIBLE);
 
-                            confirmButton.setEnabled(false);
+                            updateConfirmButton();
                         });
                     }
                 });
@@ -256,21 +271,25 @@ public final class GroupInviteActivity extends BaseActivity {
 
         for (Friend friend : friends.values()) {
             CheckBox checkBox = new CheckBox(this);
-            checkBox.setText(friend.displayName);
+
+            String displayName = friend.displayName == null
+                    || friend.displayName.trim().isEmpty()
+                    ? "مستخدم"
+                    : friend.displayName.trim();
+
+            String username = friend.username == null
+                    ? ""
+                    : friend.username.trim();
+
+            checkBox.setText(username.isEmpty()
+                    ? displayName
+                    : displayName + "\n@" + username);
+
             checkBox.setTextColor(ink);
             checkBox.setTextSize(15);
             checkBox.setButtonTintList(
                     android.content.res.ColorStateList.valueOf(accent));
             checkBox.setPadding(dp(8), dp(10), dp(8), dp(10));
-
-            String username = friend.username == null
-                    ? "" : friend.username.trim();
-
-            if (!username.isEmpty()) {
-                checkBox.setText(
-                        friend.displayName + "\n@" + username);
-            }
-
             checkBox.setTag(friend.id);
 
             checkBox.setOnCheckedChangeListener((button, checked) -> {
@@ -281,7 +300,6 @@ public final class GroupInviteActivity extends BaseActivity {
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(4), dp(10), dp(4));
             row.setBackground(round(surface, dp(12)));
-
             row.addView(checkBox);
 
             LinearLayout.LayoutParams params =
@@ -302,10 +320,12 @@ public final class GroupInviteActivity extends BaseActivity {
         }
 
         String needle = query == null
-                ? "" : query.trim().toLowerCase();
+                ? ""
+                : query.trim().toLowerCase(Locale.ROOT);
 
         for (int i = 0; i < friendsList.getChildCount(); i++) {
             View row = friendsList.getChildAt(i);
+
             Object tag = row instanceof LinearLayout
                     && ((LinearLayout) row).getChildCount() > 0
                     ? ((LinearLayout) row).getChildAt(0).getTag()
@@ -324,10 +344,12 @@ public final class GroupInviteActivity extends BaseActivity {
             }
 
             String name = friend.displayName == null
-                    ? "" : friend.displayName.toLowerCase();
+                    ? ""
+                    : friend.displayName.toLowerCase(Locale.ROOT);
 
             String username = friend.username == null
-                    ? "" : friend.username.toLowerCase();
+                    ? ""
+                    : friend.username.toLowerCase(Locale.ROOT);
 
             boolean matches = needle.isEmpty()
                     || name.contains(needle)
@@ -343,10 +365,18 @@ public final class GroupInviteActivity extends BaseActivity {
         }
 
         int count = selectedCount();
-        confirmButton.setEnabled(count > 0 && !loading);
-        confirmButton.setText(count == 0
-                ? "تأكيد الاختيار"
-                : "تأكيد الاختيار (" + count + ")");
+
+        confirmButton.setEnabled(
+                count > 0 && !loading && !submitting);
+
+        if (submitting) {
+            confirmButton.setText("جارٍ إضافة الأعضاء...");
+        } else if (count == 0) {
+            confirmButton.setText("إضافة الأعضاء المحددين");
+        } else {
+            confirmButton.setText(
+                    "إضافة الأعضاء المحددين (" + count + ")");
+        }
     }
 
     private int selectedCount() {
@@ -362,6 +392,10 @@ public final class GroupInviteActivity extends BaseActivity {
     }
 
     private void confirmSelection() {
+        if (submitting || loading) {
+            return;
+        }
+
         List<String> selectedIds = new ArrayList<>();
 
         for (Map.Entry<String, CheckBox> entry : checkBoxes.entrySet()) {
@@ -378,15 +412,91 @@ public final class GroupInviteActivity extends BaseActivity {
             return;
         }
 
-        /*
-         * هذه الخطوة تجمع الاختيارات في الواجهة فقط.
-         * إضافة الأعضاء الفعلية ستُربط لاحقًا بمستودع المجموعات.
-         */
-        Toast.makeText(
-                this,
-                "تم اختيار " + selectedIds.size()
-                        + " من الأصدقاء.",
-                Toast.LENGTH_LONG).show();
+        submitting = true;
+        updateConfirmButton();
+
+        addSelectedMember(selectedIds, 0, 0);
+    }
+
+    private void addSelectedMember(
+            List<String> selectedIds,
+            int index,
+            int addedCount) {
+
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        if (index >= selectedIds.size()) {
+            submitting = false;
+            updateConfirmButton();
+
+            Toast.makeText(
+                    this,
+                    "تمت إضافة " + addedCount
+                            + " عضوًا إلى المجموعة.",
+                    Toast.LENGTH_LONG).show();
+
+            setResult(RESULT_OK);
+            finish();
+            return;
+        }
+
+        String userId = selectedIds.get(index);
+
+        container.groups.addMember(
+                groupId,
+                userId,
+                "member",
+                new GroupRepository.Callback<GroupMember>() {
+                    @Override
+                    public void success(GroupMember member) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            addSelectedMember(
+                                    selectedIds,
+                                    index + 1,
+                                    addedCount + 1);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            submitting = false;
+                            updateConfirmButton();
+
+                            String reason = error == null
+                                    ? ""
+                                    : error.getMessage();
+
+                            if (reason == null || reason.trim().isEmpty()) {
+                                reason = "حدث خطأ غير معروف.";
+                            }
+
+                            String message = addedCount > 0
+                                    ? "أُضيف " + addedCount
+                                        + " عضوًا، ثم تعذرت إضافة العضو التالي: "
+                                        + reason
+                                    : "تعذرت إضافة الأعضاء: " + reason;
+
+                            status.setText(message);
+                            status.setVisibility(View.VISIBLE);
+
+                            Toast.makeText(
+                                    GroupInviteActivity.this,
+                                    message,
+                                    Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
     }
 
     private void showInvalidGroup() {
@@ -428,6 +538,7 @@ public final class GroupInviteActivity extends BaseActivity {
 
     private TextView text(
             String value, float size, int color, boolean bold) {
+
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -448,7 +559,8 @@ public final class GroupInviteActivity extends BaseActivity {
     }
 
     private int dp(float value) {
-        return (int) (value
-                * getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (
+                value * getResources().getDisplayMetrics().density + 0.5f);
     }
-  }
+                        }
+            
