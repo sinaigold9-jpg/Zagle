@@ -11,7 +11,6 @@ export async function authenticateSupabaseUser(request, env) {
     };
   }
 
-  // Diagnostic 1: Verify that the required environment variables exist.
   if (
     typeof env.SUPABASE_URL !== "string" ||
     !env.SUPABASE_URL.trim()
@@ -25,8 +24,8 @@ export async function authenticateSupabaseUser(request, env) {
   }
 
   if (
-    typeof env.SUPABASE_ANON_KEY !== "string" ||
-    !env.SUPABASE_ANON_KEY.trim()
+    typeof env.SUPABASE_PUBLISHABLE_KEY !== "string" ||
+    !env.SUPABASE_PUBLISHABLE_KEY.trim()
   ) {
     return {
       ok: false,
@@ -37,9 +36,8 @@ export async function authenticateSupabaseUser(request, env) {
   }
 
   const supabaseUrlValue = env.SUPABASE_URL.trim();
-  const supabaseKey = env.SUPABASE_ANON_KEY.trim();
+  const supabaseKey = env.SUPABASE_PUBLISHABLE_KEY.trim();
 
-  // Diagnostic 2: Verify that the Supabase URL is valid.
   let supabaseUrl;
 
   try {
@@ -67,7 +65,6 @@ export async function authenticateSupabaseUser(request, env) {
     };
   }
 
-  // Diagnostic 3: Verify the authenticated user with Supabase Auth.
   try {
     const response = await fetch(
       new URL("/auth/v1/user", supabaseUrl.origin),
