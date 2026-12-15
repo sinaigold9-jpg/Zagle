@@ -1,21 +1,10 @@
 -- Zajel Group Messaging - Administration
 -- File: supabase/group_messaging_admin.sql
---
--- Requires:
---   group_messaging_schema.sql
---   group_messaging_create.sql
---   group_messaging_membership.sql
---   group_messaging_security.sql
---   group_messaging_rls_fix.sql
---
--- All membership changes are performed atomically through RPCs.
+-- Corrected authorization checks for group administration.
 
 begin;
 
 -- 1. Owner changes a member's role.
--- Only "member" and "admin" can be assigned here.
--- Ownership must be transferred using transfer_group_ownership.
-
 create or replace function public.set_group_member_role(
     p_group_id uuid,
     p_target_user_id uuid,
@@ -29,6 +18,7 @@ as $$
 declare
     v_user_id uuid;
     v_owner_id uuid;
+    v_conversation_id uuid;
 begin
     v_user_id := auth.uid();
 
@@ -38,12 +28,13 @@ begin
 
     if p_group_id is null
        or p_target_user_id is null
+       or p_new_role is null
        or p_new_role not in ('member', 'admin') then
         raise exception 'Invalid group, member, or role';
     end if;
 
-    select g.owner_id
-      into v_owner_id
+    select g.owner_id, g.conversation_id
+      into v_owner_id, v_conversation_id
     from public.groups g
     where g.id = p_group_id
     for update;
@@ -52,7 +43,7 @@ begin
         raise exception 'Group not found';
     end if;
 
-    if v_owner_id <> v_user_id then
+    if v_owner_id is distinct from v_user_id then
         raise exception 'Only the group owner can change administrator roles';
     end if;
 
@@ -69,21 +60,19 @@ begin
         raise exception 'Target user is not a group member';
     end if;
 
-    update public.conversation_members cm
-    set role = p_new_role
-    from public.groups g
-    where g.id = p_group_id
-      and cm.conversation_id = g.conversation_id
-      and cm.user_id = p_target_user_id;
+    if v_conversation_id is not null then
+        update public.conversation_members
+        set role = p_new_role
+        where conversation_id = v_conversation_id
+          and user_id = p_target_user_id;
+    end if;
 
     return p_group_id;
 end;
 $$;
 
 
--- 2. Transfer ownership to an existing group member.
--- Both membership tables and the group owner are updated together.
-
+-- 2. Transfer ownership to an existing member.
 create or replace function public.transfer_group_ownership(
     p_group_id uuid,
     p_new_owner_id uuid
@@ -120,7 +109,7 @@ begin
         raise exception 'Group not found';
     end if;
 
-    if v_owner_id <> v_user_id then
+    if v_owner_id is distinct from v_user_id then
         raise exception 'Only the current owner can transfer ownership';
     end if;
 
@@ -165,10 +154,8 @@ $$;
 
 
 -- 3. Remove a member.
--- Owners can remove members and admins.
--- Admins can remove regular members only.
--- The owner cannot be removed through this function.
-
+-- Owner can remove admins and members.
+-- Admin can remove regular members only.
 create or replace function public.remove_group_member(
     p_group_id uuid,
     p_target_user_id uuid
@@ -210,15 +197,17 @@ begin
         raise exception 'The owner cannot be removed; transfer ownership first';
     end if;
 
-    select gm.role
-      into v_actor_role
-    from public.group_members gm
-    where gm.group_id = p_group_id
-      and gm.user_id = v_user_id;
+    if v_owner_id is distinct from v_user_id then
+        select gm.role
+          into v_actor_role
+        from public.group_members gm
+        where gm.group_id = p_group_id
+          and gm.user_id = v_user_id;
 
-    if v_owner_id <> v_user_id
-       and v_actor_role <> 'admin' then
-        raise exception 'Only the owner or an administrator can remove members';
+        -- IS DISTINCT FROM rejects NULL and every non-admin role.
+        if v_actor_role is distinct from 'admin' then
+            raise exception 'Only the owner or an administrator can remove members';
+        end if;
     end if;
 
     select gm.role
@@ -231,8 +220,8 @@ begin
         raise exception 'Target user is not a group member';
     end if;
 
-    if v_owner_id <> v_user_id
-       and v_target_role <> 'member' then
+    if v_owner_id is distinct from v_user_id
+       and v_target_role is distinct from 'member' then
         raise exception 'Administrators can remove regular members only';
     end if;
 
@@ -252,8 +241,7 @@ $$;
 
 
 -- 4. Leave a group.
--- The current owner must transfer ownership before leaving.
-
+-- The owner must transfer ownership first.
 create or replace function public.leave_group(
     p_group_id uuid
 )
@@ -310,8 +298,7 @@ end;
 $$;
 
 
--- 5. Only authenticated users may call these functions.
-
+-- 5. Restrict function execution to authenticated users.
 revoke all on function public.set_group_member_role(uuid, uuid, text)
     from public, anon;
 revoke all on function public.transfer_group_ownership(uuid, uuid)
@@ -331,3 +318,4 @@ grant execute on function public.leave_group(uuid)
     to authenticated;
 
 commit;
+        
