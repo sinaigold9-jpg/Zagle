@@ -92,6 +92,35 @@
             android:name=".CommunitiesActivity"
             android:exported="false" />
 
+        <!-- شاشات المجموعات -->
+        <activity
+            android:name=".GroupsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupDetailsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupInviteActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupManagementActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupSettingsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupJoinRequestsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupPermissionsActivity"
+            android:exported="false" />
+
         <activity
             android:name=".PrivacySecurityActivity"
             android:exported="false" />
