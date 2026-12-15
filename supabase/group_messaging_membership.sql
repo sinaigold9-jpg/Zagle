@@ -56,6 +56,8 @@ begin
         raise exception 'Group conversation is not configured';
     end if;
 
+    -- Reject joining if the user is blocked by, or has blocked,
+    -- any existing group member.
     if exists (
         select 1
         from public.group_members gm
@@ -93,6 +95,8 @@ $$;
 
 
 -- 2. Request membership in a private group.
+-- If a pending request already exists, return its ID instead
+-- of failing or creating a duplicate request.
 create or replace function public.request_private_group_join(
     p_group_id uuid
 )
@@ -119,13 +123,14 @@ begin
     select g.is_private
       into v_is_private
     from public.groups g
-    where g.id = p_group_id;
+    where g.id = p_group_id
+    for update;
 
     if not found then
         raise exception 'Group not found';
     end if;
 
-    if not v_is_private then
+    if v_is_private is distinct from true then
         raise exception 'Public groups can be joined directly';
     end if;
 
@@ -158,6 +163,10 @@ begin
     values (
         p_group_id, v_user_id, 'pending'
     )
+    on conflict (group_id, user_id)
+        where status = 'pending'
+    do update
+        set status = 'pending'
     returning id into v_request_id;
 
     return v_request_id;
@@ -217,24 +226,24 @@ begin
         raise exception 'Join request or group not found';
     end if;
 
-    if not (
-        v_owner_id = v_user_id
-        or exists (
+    -- Use explicit NULL-safe owner comparison and verify
+    -- administrator membership before allowing review.
+    if v_owner_id is distinct from v_user_id
+       and not exists (
             select 1
             from public.group_members gm
             where gm.group_id = v_group_id
               and gm.user_id = v_user_id
               and gm.role in ('owner', 'admin')
-        )
-    ) then
+       ) then
         raise exception 'Only the owner or an administrator can review requests';
     end if;
 
-    if not v_is_private then
+    if v_is_private is distinct from true then
         raise exception 'Join requests are only used for private groups';
     end if;
 
-    if v_request_status <> 'pending' then
+    if v_request_status is distinct from 'pending' then
         raise exception 'This join request has already been reviewed';
     end if;
 
@@ -243,6 +252,7 @@ begin
             raise exception 'Group conversation is not configured';
         end if;
 
+        -- Recheck blocking before granting membership.
         if exists (
             select 1
             from public.group_members gm
