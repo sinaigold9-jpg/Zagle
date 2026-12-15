@@ -1,35 +1,48 @@
 package com.zajel.app;
 
-import android.app.Activity;
+import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
-import com.zajel.app.domain.Attachment;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.AttachmentBinder;
+import com.zajel.app.ui.VoiceRecorder;
 
+import java.io.File;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
-public final class ChatActivity extends Activity {
+public final class ChatActivity extends BaseActivity {
 
     public static final String EXTRA_CONVERSATION_ID =
             "com.zajel.app.CONVERSATION_ID";
@@ -38,18 +51,29 @@ public final class ChatActivity extends Activity {
             "com.zajel.app.CONVERSATION_TITLE";
 
     private static final int REQUEST_ATTACHMENT = 7401;
+    private static final int REQUEST_MICROPHONE = 7403;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     private AppContainer container;
+    private AttachmentBinder attachments;
+    private VoiceRecorder recorder;
+
     private String conversationId;
     private String conversationTitle;
     private String currentUserId;
 
     private LinearLayout messagesContainer;
     private ScrollView messagesScroll;
+    private LinearLayout composer;
+    private LinearLayout recordingBar;
     private EditText messageInput;
     private TextView statusText;
-    private Button sendButton;
-    private Button attachmentButton;
+    private TextView recordingTime;
+    private TextView attachButton;
+    private TextView actionButton;
+
+    private boolean sending;
 
     private int ink;
     private int muted;
@@ -61,14 +85,29 @@ public final class ChatActivity extends Activity {
     private int inputColor;
     private int accentText;
 
+    private final Runnable recordingTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (recorder == null || !recorder.isRecording()) {
+                return;
+            }
+
+            long seconds = recorder.elapsedMillis() / 1000;
+
+            recordingTime.setText(String.format(
+                    Locale.US, "●  جارٍ التسجيل  %d:%02d",
+                    seconds / 60, seconds % 60));
+
+            handler.postDelayed(this, 500);
+        }
+    };
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
         loadColors();
-
-        container = ((ZajelApplication) getApplication())
-                .container();
+        container = ((ZajelApplication) getApplication()).container();
 
         UserSession session = container.auth.current();
 
@@ -79,16 +118,13 @@ public final class ChatActivity extends Activity {
         }
 
         currentUserId = session.userId;
+        conversationId = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
+        conversationTitle =
+                getIntent().getStringExtra(EXTRA_CONVERSATION_TITLE);
 
-        conversationId = getIntent().getStringExtra(
-                EXTRA_CONVERSATION_ID);
-
-        conversationTitle = getIntent().getStringExtra(
-                EXTRA_CONVERSATION_TITLE);
-
-        if (conversationId == null
-                || conversationId.trim().isEmpty()) {
-            showError("معرّف المحادثة غير صالح.");
+        if (conversationId == null || conversationId.trim().isEmpty()) {
+            Toast.makeText(this, "معرّف المحادثة غير صالح.",
+                    Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -98,8 +134,35 @@ public final class ChatActivity extends Activity {
             conversationTitle = "المحادثة";
         }
 
+        attachments = new AttachmentBinder(this, container.chats);
+        recorder = new VoiceRecorder(this, () -> finishRecording());
+
         buildScreen();
         loadMessages();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        if (recorder != null && recorder.isRecording()) {
+            cancelRecording();
+        }
+
+        if (attachments != null) {
+            attachments.stopAudio();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+
+        if (attachments != null) {
+            attachments.release();
+        }
+
+        super.onDestroy();
     }
 
     private void loadColors() {
@@ -114,9 +177,7 @@ public final class ChatActivity extends Activity {
         accentText = getColor(R.color.zajel_accent_text);
     }
 
-    private boolean isOnline() {
-        return NetworkStatus.isOnline(this);
-    }
+    // ───────────── الواجهة ─────────────
 
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
@@ -124,345 +185,312 @@ public final class ChatActivity extends Activity {
         root.setBackgroundColor(background);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        // رأس المحادثة
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(12), dp(10), dp(12), dp(10));
-        header.setBackgroundColor(surface);
-
-        TextView back = text("رجوع", 14, accent, true);
-        back.setGravity(Gravity.CENTER);
-
-        header.addView(
-                back,
-                new LinearLayout.LayoutParams(dp(58), dp(44)));
-
-        back.setOnClickListener(v -> finish());
-
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.setPadding(dp(8), 0, dp(8), 0);
-
-        TextView title = text(
-                conversationTitle, 18, ink, true);
-        titleBox.addView(title);
-
-        TextView subtitle = text(
-                "المحادثة والرسائل", 12, muted, false);
-        subtitle.setPadding(0, dp(3), 0, 0);
-        titleBox.addView(subtitle);
-
-        header.addView(
-                titleBox,
-                new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView refresh = text("تحديث", 13, accent, true);
-        refresh.setGravity(Gravity.CENTER);
-
-        header.addView(
-                refresh,
-                new LinearLayout.LayoutParams(dp(58), dp(44)));
-
-        refresh.setOnClickListener(v -> loadMessages());
-
-        root.addView(header);
+        root.addView(buildHeader());
 
         View line = new View(this);
         line.setBackgroundColor(divider);
+        root.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
 
-        root.addView(
-                line,
-                new LinearLayout.LayoutParams(-1, dp(1)));
-
-        // قائمة الرسائل
         messagesScroll = new ScrollView(this);
         messagesScroll.setFillViewport(true);
-        messagesScroll.setClipToPadding(false);
-        messagesScroll.setVerticalScrollBarEnabled(true);
 
         messagesContainer = new LinearLayout(this);
         messagesContainer.setOrientation(LinearLayout.VERTICAL);
-        messagesContainer.setPadding(
-                dp(12), dp(12), dp(12), dp(16));
-        messagesContainer.setLayoutDirection(
-                View.LAYOUT_DIRECTION_RTL);
-
+        messagesContainer.setPadding(dp(12), dp(12), dp(12), dp(12));
         messagesScroll.addView(messagesContainer);
 
-        root.addView(
-                messagesScroll,
+        // عند ظهور لوحة المفاتيح تبقى آخر رسالة ظاهرة.
+        messagesScroll.addOnLayoutChangeListener(
+                (v, left, top, right, bottom,
+                 oldLeft, oldTop, oldRight, oldBottom) -> {
+                    if (bottom < oldBottom) {
+                        scrollToBottom();
+                    }
+                });
+
+        root.addView(messagesScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
-        statusText = text(
-                "جارٍ تحميل الرسائل...", 13, muted, false);
+        statusText = text("", 13, muted, false);
         statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(dp(12), dp(5), dp(12), dp(5));
+        statusText.setPadding(dp(12), dp(4), dp(12), dp(4));
         root.addView(statusText);
 
-        // شريط كتابة الرسائل
-        LinearLayout composer = new LinearLayout(this);
-        composer.setOrientation(LinearLayout.HORIZONTAL);
-        composer.setGravity(Gravity.CENTER_VERTICAL);
-        composer.setPadding(
-                dp(10), dp(9), dp(10), dp(9));
-        composer.setBackgroundColor(surface);
+        composer = buildComposer();
+        root.addView(composer);
+
+        recordingBar = buildRecordingBar();
+        recordingBar.setVisibility(View.GONE);
+        root.addView(recordingBar);
+
+        setContentView(root);
+    }
+
+    private LinearLayout buildHeader() {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(8), dp(8), dp(8));
+        header.setBackgroundColor(surface);
+
+        TextView back = icon("›", "رجوع");
+        back.setTextSize(30);
+        back.setTextColor(ink);
+        back.setOnClickListener(v -> finish());
+        header.addView(back, square(40));
+
+        TextView title = text(conversationTitle, 18, ink, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setPadding(dp(8), 0, dp(8), 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView videoCall = icon("🎥", "مكالمة فيديو");
+        videoCall.setOnClickListener(v -> showCallNotice("مكالمة الفيديو"));
+        header.addView(videoCall, square(44));
+
+        TextView voiceCall = icon("📞", "مكالمة صوتية");
+        voiceCall.setOnClickListener(v -> showCallNotice("المكالمة الصوتية"));
+        header.addView(voiceCall, square(44));
+
+        TextView refresh = icon("⟳", "تحديث");
+        refresh.setTextColor(accent);
+        refresh.setOnClickListener(v -> loadMessages());
+        header.addView(refresh, square(40));
+
+        return header;
+    }
+
+    private LinearLayout buildComposer() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.BOTTOM);
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.setBackgroundColor(surface);
 
         messageInput = new EditText(this);
-        messageInput.setSingleLine(false);
-        messageInput.setMinLines(1);
         messageInput.setMaxLines(4);
+        messageInput.setMinHeight(dp(46));
         messageInput.setTextSize(15);
         messageInput.setTextColor(ink);
         messageInput.setHintTextColor(muted);
         messageInput.setHint("اكتب رسالتك...");
-        messageInput.setPadding(
-                dp(14), dp(8), dp(14), dp(8));
-        messageInput.setBackground(
-                rounded(inputColor, dp(20)));
-        messageInput.setLayoutDirection(
-                View.LAYOUT_DIRECTION_RTL);
-
-        composer.addView(
-                messageInput,
+        messageInput.setPadding(dp(14), dp(8), dp(14), dp(8));
+        messageInput.setBackground(rounded(inputColor, dp(22)));
+        bar.addView(messageInput,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        attachmentButton = new Button(this);
-        attachmentButton.setText("📎");
-        attachmentButton.setTextSize(16);
-        attachmentButton.setAllCaps(false);
-        attachmentButton.setContentDescription("إرفاق ملف");
-        attachmentButton.setTextColor(accent);
-        attachmentButton.setBackground(
-                rounded(inputColor, dp(16)));
+        attachButton = icon("📎", "إرفاق ملف");
+        attachButton.setBackground(rounded(inputColor, dp(23)));
+        attachButton.setOnClickListener(v -> chooseAttachment());
+        bar.addView(attachButton, spaced(46));
 
-        LinearLayout.LayoutParams attachmentParams =
-                new LinearLayout.LayoutParams(dp(48), dp(46));
-        attachmentParams.setMargins(dp(6), 0, 0, 0);
-
-        composer.addView(attachmentButton, attachmentParams);
-        attachmentButton.setOnClickListener(
-                v -> chooseAttachment());
-
-        sendButton = new Button(this);
-        sendButton.setText("إرسال");
-        sendButton.setTextColor(accentText);
-        sendButton.setTextSize(13);
-        sendButton.setAllCaps(false);
-        sendButton.setBackground(rounded(accent, dp(18)));
-
-        LinearLayout.LayoutParams sendParams =
-                new LinearLayout.LayoutParams(dp(76), dp(46));
-        sendParams.setMargins(dp(6), 0, 0, 0);
-
-        composer.addView(sendButton, sendParams);
-        sendButton.setOnClickListener(v -> sendMessage());
-
-        root.addView(composer);
-
-        setContentView(root);
+        actionButton = icon("🎤", "تسجيل رسالة صوتية");
+        actionButton.setTextColor(accentText);
+        actionButton.setBackground(rounded(accent, dp(23)));
+        actionButton.setOnClickListener(v -> {
+            if (hasText()) {
+                sendMessage();
+            } else {
+                requestRecording();
             }
-    
+        });
+        bar.addView(actionButton, spaced(46));
+
+        messageInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {
+                boolean typing = hasText();
+                actionButton.setText(typing ? "➤" : "🎤");
+                actionButton.setScaleX(typing ? -1f : 1f);
+                actionButton.setContentDescription(
+                        typing ? "إرسال" : "تسجيل رسالة صوتية");
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) { }
+        });
+
+        return bar;
+    }
+
+    private LinearLayout buildRecordingBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.setBackgroundColor(surface);
+
+        TextView cancel = icon("🗑", "إلغاء التسجيل");
+        cancel.setOnClickListener(v -> cancelRecording());
+        bar.addView(cancel, square(46));
+
+        recordingTime = text("", 15, ink, true);
+        recordingTime.setGravity(Gravity.CENTER);
+        bar.addView(recordingTime,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView send = icon("➤", "إرسال التسجيل");
+        send.setScaleX(-1f);
+        send.setTextColor(accentText);
+        send.setBackground(rounded(accent, dp(23)));
+        send.setOnClickListener(v -> finishRecording());
+        bar.addView(send, square(46));
+
+        return bar;
+    }
+
+    // ───────────── عرض الرسائل ─────────────
+
     private void loadMessages() {
         if (isFinishing() || messagesContainer == null) {
             return;
         }
 
-        statusText.setText("جارٍ تحميل الرسائل...");
+        if (messagesContainer.getChildCount() == 0) {
+            showStatus("جارٍ تحميل الرسائل...");
+        }
 
         container.chats.messages(
                 conversationId,
                 new ChatRepository.Callback<List<Message>>() {
-
                     @Override
                     public void success(List<Message> rows) {
-                        runOnUiThread(() -> {
-                            if (isFinishing()
-                                    || messagesContainer == null) {
-                                return;
-                            }
-
-                            boolean online = isOnline();
-
-                            messagesContainer.removeAllViews();
-
-                            if (rows == null || rows.isEmpty()) {
-                                statusText.setText(online
-                                        ? "لا توجد رسائل بعد. ابدأ المحادثة."
-                                        : "لا يوجد اتصال بالإنترنت، ولا توجد رسائل محفوظة.");
-                                return;
-                            }
-
-                            statusText.setText(online
-                                    ? "عدد الرسائل: " + rows.size()
-                                    : "وضع عدم الاتصال • رسائل محفوظة: "
-                                            + rows.size());
-
-                            for (Message message : rows) {
-                                if (message != null) {
-                                    addMessage(message);
-                                }
-                            }
-
-                            messagesScroll.post(() ->
-                                    messagesScroll.fullScroll(
-                                            View.FOCUS_DOWN));
-                        });
+                        runOnUiThread(() -> showMessages(rows));
                     }
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> {
-                            if (isFinishing()) {
-                                return;
-                            }
-
-                            if (!isOnline()) {
-                                // بدون إنترنت ولا نسخة محفوظة: شريط فقط، بلا نافذة خطأ.
-                                statusText.setText(
-                                        "لا يوجد اتصال بالإنترنت. "
-                                        + "ستظهر الرسائل عند عودة الاتصال.");
-                                return;
-                            }
-
-                            statusText.setText(
-                                    "تعذر تحميل الرسائل.");
-
-                            showError(
-                                    "تعذر تحميل الرسائل من الخادم. "
-                                    + "تحقق من الاتصال وصلاحيات قاعدة "
-                                    + "البيانات، ثم اضغط تحديث.");
-                        });
+                        runOnUiThread(() -> showStatus(isOnline()
+                                ? "تعذر تحميل الرسائل. اضغط ⟳ للمحاولة."
+                                : "لا يوجد اتصال بالإنترنت."));
                     }
                 });
+    }
+
+    private void showMessages(List<Message> rows) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        attachments.stopAudio();
+        messagesContainer.removeAllViews();
+
+        if (rows != null) {
+            for (Message message : rows) {
+                if (message != null) {
+                    addMessage(message);
+                }
+            }
+        }
+
+        if (!isOnline()) {
+            showStatus("وضع عدم الاتصال");
+        } else if (rows == null || rows.isEmpty()) {
+            showStatus("لا توجد رسائل بعد. ابدأ المحادثة.");
+        } else {
+            showStatus("");
+        }
+
+        scrollToBottom();
     }
 
     private void addMessage(Message message) {
         boolean mine = currentUserId != null
                 && currentUserId.equals(message.senderId);
 
+        int textColor = mine ? accentText : ink;
+
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.setGravity(mine ? Gravity.END : Gravity.START);
-        wrapper.setPadding(0, dp(4), 0, dp(4));
+        wrapper.setPadding(0, dp(5), 0, dp(5));
 
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
-        bubble.setPadding(
-                dp(12), dp(9), dp(12), dp(7));
-        bubble.setBackground(
-                rounded(mine ? accent : card, dp(16)));
+        bubble.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bubble.setBackground(rounded(mine ? accent : card, dp(16)));
 
-        TextView sender = text(
-                mine ? "أنت" : "الطرف الآخر",
-                11,
-                mine ? accentText : muted,
-                true);
-
-        bubble.addView(sender);
-
-        String body = message.body == null
-                ? "" : message.body.trim();
-
-        Attachment attachment = message.attachment;
-
-        if (attachment != null) {
-            String attachmentName =
-                    attachment.name == null
-                            || attachment.name.trim().isEmpty()
-                    ? "ملف مرفق" : attachment.name;
-
-            TextView attachmentView = text(
-                    "📎 " + attachmentName,
-                    14,
-                    mine ? accentText : ink,
-                    true);
-
-            attachmentView.setPadding(
-                    0, dp(6), 0, dp(3));
-
-            bubble.addView(attachmentView);
-
-            if (attachment.sizeBytes > 0) {
-                TextView size = text(
-                        formatSize(attachment.sizeBytes),
-                        11,
-                        mine ? accentText : muted,
-                        false);
-
-                bubble.addView(size);
-            }
-
-        } else if (!body.isEmpty()) {
-            TextView content = text(
-                    body,
-                    15,
-                    mine ? accentText : ink,
-                    false);
-
-            content.setPadding(0, dp(5), 0, dp(2));
-            content.setMaxWidth(
-                    (int) (getResources()
-                            .getDisplayMetrics().widthPixels * 0.72f));
-
-            bubble.addView(content);
-
+        if (message.attachment != null) {
+            attachments.bind(bubble, message.attachment, textColor);
         } else {
-            TextView empty = text(
-                    "رسالة بدون محتوى نصي",
-                    13,
-                    mine ? accentText : muted,
-                    false);
+            String body = message.body == null ? "" : message.body.trim();
 
-            bubble.addView(empty);
+            TextView content = text(
+                    body.isEmpty() ? "رسالة بدون محتوى" : body,
+                    16, textColor, false);
+            content.setMaxWidth((int) (getResources()
+                    .getDisplayMetrics().widthPixels * 0.72f));
+            bubble.addView(content);
         }
 
-        if (message.createdAt != null
-                && !message.createdAt.trim().isEmpty()) {
-            TextView time = text(
-                    message.createdAt,
-                    10,
-                    mine ? accentText : muted,
-                    false);
+        wrapper.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
 
-            time.setPadding(0, dp(5), 0, 0);
-            bubble.addView(time);
+        // التاريخ في بطاقة أفقية منفصلة أسفل الرسالة مباشرة.
+        String when = formatDate(message.createdAt);
+
+        if (!when.isEmpty()) {
+            TextView date = text(when, 10, muted, false);
+            date.setSingleLine(true);
+            date.setPadding(dp(8), dp(2), dp(8), dp(2));
+            date.setBackground(rounded(inputColor, dp(8)));
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(-2, -2);
+            params.topMargin = dp(2);
+            wrapper.addView(date, params);
         }
 
-        LinearLayout.LayoutParams bubbleParams =
-                new LinearLayout.LayoutParams(-2, -2);
-
-        bubbleParams.setMargins(0, dp(2), 0, dp(2));
-        bubble.setLayoutParams(bubbleParams);
-
-        wrapper.addView(bubble);
         messagesContainer.addView(wrapper);
+            }
+    
+    private String formatDate(String value) {
+        try {
+            ZonedDateTime time = OffsetDateTime.parse(value)
+                    .atZoneSameInstant(ZoneId.systemDefault());
+
+            Locale arabic = new Locale("ar");
+            LocalDate day = time.toLocalDate();
+            LocalDate today = LocalDate.now();
+
+            String date = day.equals(today)
+                    ? "اليوم"
+                    : day.equals(today.minusDays(1))
+                    ? "أمس"
+                    : time.format(
+                            DateTimeFormatter.ofPattern("d/M/yyyy", arabic));
+
+            return date + "  •  " + time.format(
+                    DateTimeFormatter.ofPattern("h:mm a", arabic));
+
+        } catch (Exception error) {
+            return "";
+        }
     }
 
-    private void sendMessage() {
-        String body = messageInput.getText()
-                .toString().trim();
+    // ───────────── الرسائل النصية ─────────────
 
-        if (body.isEmpty()) {
-            messageInput.setError("اكتب رسالة أولًا");
+    private void sendMessage() {
+        String body = messageInput.getText().toString().trim();
+
+        if (body.isEmpty() || sending) {
             return;
         }
 
         if (!isOnline()) {
-            // يبقى النص في الحقل ولا يضيع.
-            statusText.setText(
-                    "لا يوجد اتصال بالإنترنت. لم تُرسل الرسالة.");
+            showStatus("لا يوجد اتصال بالإنترنت. لم تُرسل الرسالة.");
             return;
         }
 
         setSending(true);
-        statusText.setText("جارٍ إرسال الرسالة...");
+        showStatus("جارٍ الإرسال...");
 
         container.chats.sendText(
                 conversationId,
                 body,
                 new ChatRepository.Callback<Message>() {
-
                     @Override
                     public void success(Message sent) {
                         runOnUiThread(() -> {
@@ -471,8 +499,14 @@ public final class ChatActivity extends Activity {
                             }
 
                             setSending(false);
-                            messageInput.setText("");
-                            hideKeyboard();
+
+                            if (body.equals(messageInput.getText()
+                                    .toString().trim())) {
+                                messageInput.setText("");
+                                hideKeyboard();
+                            }
+
+                            showStatus("");
                             loadMessages();
                         });
                     }
@@ -485,22 +519,105 @@ public final class ChatActivity extends Activity {
                             }
 
                             setSending(false);
-                            statusText.setText(
-                                    "تعذر إرسال الرسالة.");
-
-                            showError(
-                                    "لم يتم إرسال الرسالة. "
-                                    + "تحقق من الاتصال وصلاحيات "
-                                    + "قاعدة البيانات ثم حاول مجددًا.");
+                            showStatus("تعذر إرسال الرسالة.");
+                            showError("لم يتم إرسال الرسالة. تحقق من "
+                                    + "الاتصال ثم حاول مجددًا.");
                         });
                     }
                 });
     }
 
+    // ───────────── الرسائل الصوتية ─────────────
+
+    private void requestRecording() {
+        if (sending) {
+            return;
+        }
+
+        if (!isOnline()) {
+            showStatus("لا يوجد اتصال بالإنترنت. لا يمكن التسجيل الآن.");
+            return;
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[] { Manifest.permission.RECORD_AUDIO },
+                    REQUEST_MICROPHONE);
+            return;
+        }
+
+        startRecording();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int request, String[] permissions, int[] results) {
+
+        super.onRequestPermissionsResult(request, permissions, results);
+
+        if (request != REQUEST_MICROPHONE) {
+            return;
+        }
+
+        if (results.length > 0
+                && results[0] == PackageManager.PERMISSION_GRANTED) {
+            startRecording();
+        } else {
+            showError("اسمح للتطبيق باستخدام الميكروفون من إعدادات "
+                    + "الهاتف لتسجيل رسالة صوتية.");
+        }
+    }
+
+    private void startRecording() {
+        attachments.stopAudio();
+
+        try {
+            recorder.start();
+        } catch (Exception error) {
+            showError("تعذر بدء التسجيل. تأكد أن الميكروفون غير مستخدم.");
+            return;
+        }
+
+        hideKeyboard();
+        composer.setVisibility(View.GONE);
+        recordingBar.setVisibility(View.VISIBLE);
+        handler.post(recordingTicker);
+    }
+
+    private void cancelRecording() {
+        recorder.cancel();
+        closeRecordingBar();
+    }
+
+    private void finishRecording() {
+        if (!recorder.isRecording()) {
+            return;
+        }
+
+        File voice = recorder.stop();
+        closeRecordingBar();
+
+        if (voice == null) {
+            showStatus("التسجيل قصير جدًا ولم يُرسل.");
+            return;
+        }
+
+        upload(Uri.fromFile(voice), voice.getName(),
+                VoiceRecorder.MIME_TYPE, voice);
+    }
+
+    private void closeRecordingBar() {
+        handler.removeCallbacks(recordingTicker);
+        recordingBar.setVisibility(View.GONE);
+        composer.setVisibility(View.VISIBLE);
+    }
+
+    // ───────────── المرفقات ─────────────
+
     private void chooseAttachment() {
         if (!isOnline()) {
-            statusText.setText(
-                    "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
+            showStatus("لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
             return;
         }
 
@@ -509,9 +626,7 @@ public final class ChatActivity extends Activity {
         intent.setType("*/*");
 
         try {
-            startActivityForResult(
-                    intent,
-                    REQUEST_ATTACHMENT);
+            startActivityForResult(intent, REQUEST_ATTACHMENT);
         } catch (Exception error) {
             showError("تعذر فتح نافذة اختيار الملفات على جهازك.");
         }
@@ -519,9 +634,7 @@ public final class ChatActivity extends Activity {
 
     @Override
     protected void onActivityResult(
-            int requestCode,
-            int resultCode,
-            Intent data) {
+            int requestCode, int resultCode, Intent data) {
 
         super.onActivityResult(requestCode, resultCode, data);
 
@@ -533,94 +646,60 @@ public final class ChatActivity extends Activity {
         }
 
         Uri uri = data.getData();
+        String mime = getContentResolver().getType(uri);
 
-        String displayName = getDisplayName(uri);
-        String mimeType = getContentResolver().getType(uri);
-
-        if (mimeType == null || mimeType.trim().isEmpty()) {
-            mimeType = "application/octet-stream";
+        if (mime == null || mime.trim().isEmpty()) {
+            mime = "application/octet-stream";
         }
 
-        uploadAttachment(uri, displayName, mimeType);
+        upload(uri, displayName(uri), mime, null);
     }
 
-    private String getDisplayName(Uri uri) {
-        Cursor cursor = null;
-
-        try {
-            cursor = getContentResolver().query(
-                    uri,
-                    new String[] { OpenableColumns.DISPLAY_NAME },
-                    null,
-                    null,
-                    null);
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri,
+                new String[] { OpenableColumns.DISPLAY_NAME },
+                null, null, null)) {
 
             if (cursor != null && cursor.moveToFirst()) {
-                int index = cursor.getColumnIndex(
-                        OpenableColumns.DISPLAY_NAME);
+                String name = cursor.getString(0);
 
-                if (index >= 0) {
-                    String name = cursor.getString(index);
-
-                    if (name != null && !name.trim().isEmpty()) {
-                        return name.trim();
-                    }
+                if (name != null && !name.trim().isEmpty()) {
+                    return name.trim();
                 }
             }
         } catch (Exception ignored) {
-            // نستخدم اسمًا بديلًا إذا تعذر قراءة اسم الملف.
-        } finally {
-            if (cursor != null) {
-                cursor.close();
-            }
+            // نستخدم اسمًا بديلًا.
         }
 
-        String lastSegment = uri.getLastPathSegment();
-
-        if (lastSegment != null && !lastSegment.trim().isEmpty()) {
-            return lastSegment;
-        }
-
-        return "attachment";
+        String last = uri.getLastPathSegment();
+        return last == null || last.trim().isEmpty() ? "attachment" : last;
     }
 
-    private void uploadAttachment(
-            Uri uri,
-            String displayName,
-            String mimeType) {
-
-        if (uri == null) {
-            showError("لم يتم اختيار ملف صالح.");
-            return;
-        }
-
-        if (!isOnline()) {
-            statusText.setText(
-                    "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
+    /** @param temporary ملف التسجيل الصوتي، أو null للملفات المختارة. */
+    private void upload(Uri uri, String name, String mime, File temporary) {
+        if (sending) {
+            delete(temporary);
             return;
         }
 
         setSending(true);
-        statusText.setText("جارٍ رفع الملف وإرساله...");
+        showStatus("جارٍ رفع الملف وإرساله...");
 
         container.chats.sendAttachment(
-                conversationId,
-                uri,
-                displayName,
-                mimeType,
+                conversationId, uri, name, mime,
                 new ChatRepository.Callback<Message>() {
-
                     @Override
                     public void success(Message sent) {
                         runOnUiThread(() -> {
+                            delete(temporary);
+
                             if (isFinishing()) {
                                 return;
                             }
 
                             setSending(false);
-                            statusText.setText(
-                                    "تم إرسال الملف بنجاح.");
-
+                            showStatus("");
                             loadMessages();
                         });
                     }
@@ -628,141 +707,161 @@ public final class ChatActivity extends Activity {
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
-                            if (isFinishing()) {
+                            if (isFinishing() || isDestroyed()) {
+                                delete(temporary);
                                 return;
                             }
 
                             setSending(false);
-                            statusText.setText(
-                                    "تعذر إرسال الملف.");
+                            showStatus("تعذر إرسال الملف.");
 
-                            showError(describeUploadError(error));
+                            AlertDialog.Builder dialog =
+                                    new AlertDialog.Builder(ChatActivity.this)
+                                            .setMessage(
+                                                    describeUploadError(error))
+                                            .setNegativeButton(
+                                                    "إغلاق",
+                                                    (d, w) -> delete(temporary))
+                                            .setOnCancelListener(
+                                                    d -> delete(temporary));
+
+                            if (temporary != null) {
+                                dialog.setPositiveButton(
+                                        "إعادة الإرسال",
+                                        (d, w) -> upload(
+                                                uri, name, mime, temporary));
+                            }
+
+                            dialog.show();
                         });
                     }
                 });
     }
 
-    /**
-     * يحوّل خطأ الرفع إلى سبب مفهوم بالعربية مع الرمز التقني،
-     * حتى نعرف أي حلقة (Worker / Backblaze / Supabase) هي التي تفشل.
-     */
     private String describeUploadError(Exception error) {
         String code = error == null || error.getMessage() == null
-                ? "unknown_error"
-                : error.getMessage();
+                ? "unknown_error" : error.getMessage();
 
         String reason;
 
-        if (code.contains("media_upload_url_request_failed_401")) {
+        if (code.contains("request_failed_401")) {
             reason = "انتهت جلسة الدخول. سجّل الخروج ثم الدخول مجددًا.";
-        } else if (code.contains("media_upload_url_request_failed_503")) {
-            reason = "خادم الملفات غير مهيّأ بعد "
-                    + "(إعدادات Backblaze أو قاعدة D1 في Cloudflare).";
-        } else if (code.contains("media_upload_url_request_failed_404")) {
-            reason = "مسار الرفع غير موجود على الخادم. "
-                    + "قد لا يكون Cloudflare Worker محدّثًا أو منشورًا.";
-        } else if (code.contains("media_upload_url_request_failed_413")
+        } else if (code.contains("request_failed_503")) {
+            reason = "خادم الملفات غير مهيّأ بعد.";
+        } else if (code.contains("request_failed_404")) {
+            reason = "مسار الرفع غير موجود على الخادم.";
+        } else if (code.contains("request_failed_413")
                 || code.contains("invalid_media_size")) {
-            reason = "الملف فارغ أو أكبر من الحد المسموح (25 ميجابايت).";
-        } else if (code.contains("media_upload_url_request_failed_415")
-                || code.contains("media_upload_url_request_failed_400")) {
-            reason = "نوع الملف غير مدعوم. المدعوم: صور وفيديو وصوت "
-                    + "وPDF وTXT وZIP وملفات Office الحديثة.";
-        } else if (code.contains("media_upload_url_request_failed_502")) {
-            reason = "خدمة التحقق من الهوية لا تستجيب. حاول بعد قليل.";
+            reason = "الملف فارغ أو أكبر من 25 ميجابايت.";
+        } else if (code.contains("request_failed_400")) {
+            reason = "نوع الملف غير مدعوم.";
         } else if (code.contains("backblaze_upload_failed_")) {
-            reason = "رفض Backblaze استلام الملف "
-                    + "(غالبًا التوقيع أو صلاحيات المفتاح أو اسم الـ Bucket).";
+            reason = "رفض Backblaze استلام الملف.";
         } else if (code.contains("HTTP ")) {
-            reason = "تم رفع الملف لكن فشل حفظ الرسالة في قاعدة البيانات.";
-        } else if (error instanceof java.io.IOException) {
-            reason = "مشكلة في الاتصال بالإنترنت أو بالخادم.";
+            reason = "تم رفع الملف لكن فشل حفظ الرسالة.";
         } else {
-            reason = "حدث خطأ غير متوقع أثناء الرفع.";
+            reason = "مشكلة في الاتصال أو خطأ غير متوقع.";
         }
 
         return "لم يتم إرسال الملف.\n\n" + reason
                 + "\n\nالرمز التقني:\n" + code;
     }
 
-    private void setSending(boolean sending) {
-        if (sendButton != null) {
-            sendButton.setEnabled(!sending);
-        }
+    // ───────────── أدوات مساعدة ─────────────
 
-        if (attachmentButton != null) {
-            attachmentButton.setEnabled(!sending);
-        }
+    private void showCallNotice(String type) {
+        showError(type + " ستعمل بعد إضافة المرحلة الثانية.");
+    }
 
-        if (messageInput != null) {
-            messageInput.setEnabled(!sending);
+    private void setSending(boolean value) {
+        sending = value;
+        actionButton.setEnabled(!value);
+        attachButton.setEnabled(!value);
+        actionButton.setAlpha(value ? 0.5f : 1f);
+        attachButton.setAlpha(value ? 0.5f : 1f);
+    }
+
+    private void showStatus(String message) {
+        statusText.setText(message);
+        statusText.setVisibility(
+                message.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void showError(String message) {
+        if (!isFinishing() && !isDestroyed()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("زاجل")
+                    .setMessage(message)
+                    .setPositiveButton("حسنًا", null)
+                    .show();
         }
+    }
+
+    private void scrollToBottom() {
+        messagesScroll.post(() ->
+                messagesScroll.scrollTo(0, messagesContainer.getBottom()));
     }
 
     private void hideKeyboard() {
-        try {
-            if (messageInput == null) {
-                return;
-            }
+        InputMethodManager manager = (InputMethodManager)
+                getSystemService(Context.INPUT_METHOD_SERVICE);
 
-            InputMethodManager manager =
-                    (InputMethodManager) getSystemService(
-                            Context.INPUT_METHOD_SERVICE);
-
-            if (manager != null) {
-                manager.hideSoftInputFromWindow(
-                        messageInput.getWindowToken(),
-                        0);
-            }
-        } catch (Exception ignored) {
-            // لا نوقف عمل المحادثة بسبب لوحة المفاتيح.
+        if (manager != null) {
+            manager.hideSoftInputFromWindow(
+                    messageInput.getWindowToken(), 0);
         }
     }
 
-    private String formatSize(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " بايت";
-        }
+    private boolean hasText() {
+        return !messageInput.getText().toString().trim().isEmpty();
+    }
 
-        if (bytes < 1024L * 1024L) {
-            return String.format(
-                    Locale.US,
-                    "%.1f KB",
-                    bytes / 1024.0);
-        }
+    private boolean isOnline() {
+        return NetworkStatus.isOnline(this);
+    }
 
-        return String.format(
-                Locale.US,
-                "%.1f MB",
-                bytes / (1024.0 * 1024.0));
+    private void delete(File file) {
+        if (file != null) {
+            file.delete();
+        }
     }
 
     private TextView text(
-            String value,
-            float size,
-            int color,
-            boolean bold) {
+            String value, float size, int color, boolean bold) {
 
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTextDirection(
-                View.TEXT_DIRECTION_FIRST_STRONG);
+        view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
 
         if (bold) {
-            view.setTypeface(
-                    Typeface.DEFAULT,
-                    Typeface.BOLD);
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
 
         return view;
     }
 
-    private GradientDrawable rounded(
-            int color,
-            int radius) {
+    private TextView icon(String symbol, String description) {
+        TextView view = text(symbol, 20, ink, false);
+        view.setGravity(Gravity.CENTER);
+        view.setContentDescription(description);
+        view.setClickable(true);
+        view.setFocusable(true);
+        return view;
+    }
 
+    private LinearLayout.LayoutParams square(int size) {
+        return new LinearLayout.LayoutParams(dp(size), dp(size));
+    }
+
+    private LinearLayout.LayoutParams spaced(int size) {
+        LinearLayout.LayoutParams params = square(size);
+        params.setMarginStart(dp(6));
+        return params;
+    }
+
+    private GradientDrawable rounded(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
@@ -773,16 +872,4 @@ public final class ChatActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-
-    private void showError(String message) {
-        if (isFinishing()) {
-            return;
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle("زاجل")
-                .setMessage(message)
-                .setPositiveButton("حسنًا", null)
-                .show();
-    }
-                                }
+                }
