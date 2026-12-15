@@ -2,10 +2,12 @@ package com.zajel.app.data;
 
 import android.net.Uri;
 
+import com.zajel.app.domain.Attachment;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.MessageStatus;
 
+import java.io.File;
 import java.util.List;
 
 public interface ChatRepository {
@@ -40,6 +42,22 @@ public interface ChatRepository {
             String mimeType,
             Callback<Message> cb
     );
+
+    /**
+     * Returns a local copy of an attachment, downloading it first
+     * when it is not already stored on this device.
+     * The callback runs on a background thread.
+     */
+    default void downloadAttachment(
+            Attachment attachment,
+            Callback<File> cb
+    ) {
+        cb.error(
+                new UnsupportedOperationException(
+                        "Attachment download is not implemented yet."
+                )
+        );
+    }
 
     void updateStatus(
             String messageId,
