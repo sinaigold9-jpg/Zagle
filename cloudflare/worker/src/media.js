@@ -133,7 +133,7 @@ async function getSigningKey(secret, date, region) {
 
 function getAmzDate(date) {
   return date.toISOString()
-    .replace(/[:-]|\.{1}\d{3}/g, "");
+    .replace(/[:-]|\.\d{3}/g, "");
 }
 
 function canonicalObjectPath(bucket, objectKey) {
@@ -270,9 +270,9 @@ async function querySupabaseRows(
   if (
     !allowedTables.has(table) ||
     typeof env.SUPABASE_URL !== "string" ||
-    typeof env.SUPABASE_ANON_KEY !== "string" ||
+    typeof env.SUPABASE_PUBLISHABLE_KEY !== "string" ||
     !env.SUPABASE_URL.trim() ||
-    !env.SUPABASE_ANON_KEY.trim() ||
+    !env.SUPABASE_PUBLISHABLE_KEY.trim() ||
     typeof authorization !== "string" ||
     !authorization.startsWith("Bearer ")
   ) {
@@ -315,7 +315,7 @@ async function querySupabaseRows(
     const response = await fetch(url.toString(), {
       method: "GET",
       headers: {
-        apikey: env.SUPABASE_ANON_KEY,
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
         Authorization: authorization,
         Accept: "application/json",
       },
@@ -501,7 +501,6 @@ export async function createMediaDownloadUrl(
       return Errors.notFound("media_not_found");
     }
 
-    // The media ID must match a real Supabase attachment.
     const attachments = await querySupabaseRows(
       env,
       authorization,
@@ -531,7 +530,6 @@ export async function createMediaDownloadUrl(
       return Errors.notFound("media_not_found");
     }
 
-    // Resolve the conversation containing the message.
     const messages = await querySupabaseRows(
       env,
       authorization,
@@ -561,8 +559,6 @@ export async function createMediaDownloadUrl(
       return Errors.notFound("media_not_found");
     }
 
-    // Only a current member of this conversation may
-    // receive a signed download URL.
     const memberships = await querySupabaseRows(
       env,
       authorization,
@@ -592,10 +588,6 @@ export async function createMediaDownloadUrl(
       return Errors.notFound("media_not_found");
     }
 
-    // Issue the signed URL only after all authorization
-    // checks succeed. Do not restrict access to the
-    // uploader alone: authorized conversation members
-    // may also need to download the attachment.
     const downloadUrl = await createPresignedUrl(
       cfg,
       "GET",
@@ -615,4 +607,4 @@ export async function createMediaDownloadUrl(
       "media_download_url_failed"
     );
   }
-}
+                       }
