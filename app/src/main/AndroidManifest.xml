@@ -64,6 +64,11 @@
             android:name=".ProfileActivity"
             android:exported="false" />
 
+        <!-- تم التعديل: شاشة إعدادات الملف الشخصي -->
+        <activity
+            android:name=".ProfileSettingsActivity"
+            android:exported="false" />
+
         <activity
             android:name=".ExploreActivity"
             android:exported="false" />
