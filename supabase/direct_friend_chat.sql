@@ -1,6 +1,8 @@
 -- Zajel: securely create or reuse a direct conversation between friends.
 -- File: supabase/direct_friend_chat.sql
--- Run this script in the Supabase SQL Editor.
+--
+-- The returned title is always the OTHER person's current name,
+-- so each side sees their friend's name.
 
 begin;
 
@@ -60,6 +62,21 @@ begin
         raise exception 'This conversation is not allowed';
     end if;
 
+    -- The friend's name, as seen by the caller.
+    select coalesce(
+        nullif(pg_catalog.btrim(p.display_name), ''),
+        nullif(pg_catalog.btrim(
+            pg_catalog.concat_ws(' ', p.first_name, p.last_name)
+        ), ''),
+        nullif(pg_catalog.btrim(p.username), ''),
+        'مستخدم زاجل'
+    )
+    into v_title
+    from public.profiles p
+    where p.id = p_friend_id;
+
+    v_title := coalesce(v_title, 'مستخدم زاجل');
+
     -- Serialize requests for this pair to prevent duplicate chats.
     perform pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended(
@@ -72,8 +89,8 @@ begin
 
     -- Reuse an existing direct conversation containing
     -- exactly these two users.
-    select c.id, c.title
-      into v_conversation_id, v_title
+    select c.id
+      into v_conversation_id
     from public.conversations c
     where c.is_direct = true
       and exists (
@@ -96,43 +113,20 @@ begin
     order by c.created_at desc
     limit 1;
 
-    if v_conversation_id is not null then
-        return query
-        select v_conversation_id, coalesce(v_title, '');
-        return;
+    if v_conversation_id is null then
+        insert into public.conversations (title, is_direct)
+        values (v_title, true)
+        returning id into v_conversation_id;
+
+        insert into public.conversation_members (
+            conversation_id,
+            user_id,
+            role
+        )
+        values
+            (v_conversation_id, v_user_id, 'member'),
+            (v_conversation_id, p_friend_id, 'member');
     end if;
-
-    -- Use the friend's public display name as the chat title.
-    select coalesce(
-        nullif(pg_catalog.btrim(p.display_name), ''),
-        nullif(pg_catalog.btrim(p.username), ''),
-        'مستخدم زاجل'
-    )
-    into v_title
-    from public.profiles p
-    where p.id = p_friend_id;
-
-    v_title := coalesce(v_title, 'مستخدم زاجل');
-
-    insert into public.conversations (
-        title,
-        is_direct
-    )
-    values (
-        v_title,
-        true
-    )
-    returning id into v_conversation_id;
-
-    -- Add both participants using this trusted database function.
-    insert into public.conversation_members (
-        conversation_id,
-        user_id,
-        role
-    )
-    values
-        (v_conversation_id, v_user_id, 'member'),
-        (v_conversation_id, p_friend_id, 'member');
 
     return query
     select v_conversation_id, v_title;
