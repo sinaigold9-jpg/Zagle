@@ -55,11 +55,9 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         JSONObject groupObj =
                                 row.optJSONObject("groups");
 
-                        if (groupObj == null) {
-                            continue;
+                        if (groupObj != null) {
+                            result.add(toGroup(groupObj));
                         }
-
-                        result.add(toGroup(groupObj));
                     }
                 }
 
@@ -103,8 +101,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         payload
                 );
 
-                JSONArray rows =
-                        rpcResponse.optJSONArray("rows");
+                JSONArray rows = rpcResponse.optJSONArray("rows");
 
                 if (rows == null || rows.length() == 0) {
                     throw new IllegalStateException(
@@ -120,8 +117,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 String groupId = created.optString("group_id", "");
 
-                if (groupId.isEmpty()
-                        || "null".equals(groupId)) {
+                if (groupId.isEmpty() || "null".equals(groupId)) {
                     throw new IllegalStateException(
                             "لم يتم استلام معرّف المجموعة.");
                 }
@@ -133,11 +129,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
                                 + "avatar_url,is_private,owner_id";
 
                 JSONObject groupResponse = api.request(
-                        "GET",
-                        path,
-                        user.accessToken,
-                        null
-                );
+                        "GET", path, user.accessToken, null);
 
                 JSONArray groupRows =
                         groupResponse.optJSONArray("rows");
@@ -170,6 +162,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
 
                 String path =
                         "/rest/v1/group_members?group_id=eq."
@@ -223,6 +216,104 @@ public final class SupabaseGroupRepository implements GroupRepository {
         });
     }
 
+    @Override
+    public void joinRequests(
+            String groupId,
+            Callback<List<JoinRequest>> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                String path =
+                        "/rest/v1/group_join_requests"
+                                + "?group_id=eq." + groupId
+                                + "&status=eq.pending"
+                                + "&select=id,user_id,created_at"
+                                + "&order=created_at.desc";
+
+                JSONObject response = api.request(
+                        "GET", path, user.accessToken, null);
+
+                JSONArray rows = response.optJSONArray("rows");
+                List<JoinRequest> result = new ArrayList<>();
+
+                if (rows != null) {
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject row = rows.optJSONObject(i);
+
+                        if (row == null) {
+                            continue;
+                        }
+
+                        result.add(new JoinRequest(
+                                row.optString("id", ""),
+                                row.optString("user_id", ""),
+                                row.optString("created_at", "")
+                        ));
+                    }
+                }
+
+                cb.success(result);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void reviewJoinRequest(
+            String requestId,
+            boolean approve,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(requestId, "معرّف طلب الانضمام");
+
+                JSONObject payload = new JSONObject()
+                        .put("p_request_id", requestId)
+                        .put("p_approve", approve);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/review_private_group_join",
+                        user.accessToken,
+                        payload
+                );
+
+                String groupId = response.optString("value", "");
+
+                if (groupId.isEmpty()
+                        || "null".equalsIgnoreCase(groupId)) {
+                    JSONArray rows = response.optJSONArray("rows");
+
+                    if (rows != null && rows.length() > 0) {
+                        JSONObject row = rows.optJSONObject(0);
+
+                        if (row != null) {
+                            groupId = row.optString("review_private_group_join", "");
+                        }
+                    }
+                }
+
+                if (groupId.isEmpty()
+                        || "null".equalsIgnoreCase(groupId)) {
+                    throw new IllegalStateException(
+                            "لم تُرجع خدمة مراجعة الطلب نتيجة صالحة.");
+                }
+
+                cb.success(groupId);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
     private UserSession required() {
         UserSession current = sessions.read();
 
@@ -232,6 +323,14 @@ public final class SupabaseGroupRepository implements GroupRepository {
         }
 
         return current;
+    }
+
+    private void requireId(String value, String label) {
+        if (value == null || value.trim().isEmpty()
+                || "null".equalsIgnoreCase(value.trim())) {
+            throw new IllegalArgumentException(
+                    label + " مطلوب.");
+        }
     }
 
     private Group toGroup(JSONObject row) {
@@ -244,5 +343,5 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-    }
-                             
+                                                    }
+                         
