@@ -9,13 +9,13 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.GroupRepository;
 import com.zajel.app.domain.GroupMember;
 
 import java.util.List;
+import java.util.Locale;
 
 public final class GroupManagementActivity extends BaseActivity {
 
@@ -28,6 +28,7 @@ public final class GroupManagementActivity extends BaseActivity {
     private AppContainer container;
     private LinearLayout membersList;
     private TextView status;
+    private TextView refreshButton;
 
     private String groupId;
     private String groupTitle;
@@ -52,17 +53,20 @@ public final class GroupManagementActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         divider = getColor(R.color.zajel_divider);
 
-        container = ((ZajelApplication) getApplication()).container();
+        container =
+                ((ZajelApplication) getApplication()).container();
 
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
         groupTitle = getIntent().getStringExtra(EXTRA_GROUP_TITLE);
 
         if (groupId == null || groupId.trim().isEmpty()) {
             showMessage(
-                    "تعذّر فتح إدارة المجموعة.",
-                    "ارجع إلى قائمة مجموعاتك وحاول مرة أخرى.");
+                    "تعذّر فتح إدارة المجموعة",
+                    "معرّف المجموعة غير صالح. ارجع إلى قائمة مجموعاتك وحاول مرة أخرى.");
             return;
         }
+
+        groupId = groupId.trim();
 
         if (groupTitle == null || groupTitle.trim().isEmpty()) {
             groupTitle = "المجموعة";
@@ -149,13 +153,14 @@ public final class GroupManagementActivity extends BaseActivity {
         membersList.setOrientation(LinearLayout.VERTICAL);
         content.addView(membersList);
 
-        TextView refresh = text(
+        refreshButton = text(
                 "تحديث قائمة الأعضاء",
                 14, accent, true);
-        refresh.setGravity(Gravity.CENTER);
-        refresh.setPadding(dp(12), dp(16), dp(12), dp(16));
-        refresh.setOnClickListener(v -> loadMembers());
-        content.addView(refresh);
+        refreshButton.setGravity(Gravity.CENTER);
+        refreshButton.setPadding(
+                dp(12), dp(16), dp(12), dp(16));
+        refreshButton.setOnClickListener(v -> loadMembers());
+        content.addView(refreshButton);
 
         root.addView(
                 scroll,
@@ -185,14 +190,24 @@ public final class GroupManagementActivity extends BaseActivity {
     }
 
     private void loadMembers() {
-        if (loading || status == null || membersList == null) {
+        if (loading
+                || status == null
+                || membersList == null
+                || isFinishing()
+                || isDestroyed()) {
             return;
         }
 
         loading = true;
+
         status.setText("جارٍ تحميل الأعضاء...");
         status.setVisibility(View.VISIBLE);
         membersList.removeAllViews();
+
+        if (refreshButton != null) {
+            refreshButton.setEnabled(false);
+            refreshButton.setAlpha(0.5f);
+        }
 
         container.groups.members(
                 groupId,
@@ -206,6 +221,11 @@ public final class GroupManagementActivity extends BaseActivity {
                                 return;
                             }
 
+                            if (refreshButton != null) {
+                                refreshButton.setEnabled(true);
+                                refreshButton.setAlpha(1f);
+                            }
+
                             membersList.removeAllViews();
 
                             if (values == null || values.isEmpty()) {
@@ -215,13 +235,22 @@ public final class GroupManagementActivity extends BaseActivity {
                                 return;
                             }
 
-                            status.setVisibility(View.GONE);
+                            int renderedCount = 0;
 
                             for (GroupMember member : values) {
                                 if (member != null) {
                                     membersList.addView(
                                             memberCard(member));
+                                    renderedCount++;
                                 }
+                            }
+
+                            if (renderedCount == 0) {
+                                status.setText(
+                                        "لا توجد بيانات أعضاء صالحة للعرض.");
+                                status.setVisibility(View.VISIBLE);
+                            } else {
+                                status.setVisibility(View.GONE);
                             }
                         });
                     }
@@ -235,10 +264,26 @@ public final class GroupManagementActivity extends BaseActivity {
                                 return;
                             }
 
+                            if (refreshButton != null) {
+                                refreshButton.setEnabled(true);
+                                refreshButton.setAlpha(1f);
+                            }
+
                             membersList.removeAllViews();
+
+                            String message = error == null
+                                    ? null
+                                    : error.getMessage();
+
+                            if (message == null
+                                    || message.trim().isEmpty()) {
+                                message = "تعذّر الاتصال بالخدمة.";
+                            }
+
                             status.setText(
-                                    "تعذّر تحميل الأعضاء الآن. "
-                                            + "حاول مرة أخرى.");
+                                    "تعذّر تحميل الأعضاء. "
+                                            + message
+                                            + "\nاضغط على تحديث قائمة الأعضاء للمحاولة مجددًا.");
                             status.setVisibility(View.VISIBLE);
                         });
                     }
@@ -257,8 +302,8 @@ public final class GroupManagementActivity extends BaseActivity {
 
         String userId = member.userId == null
                 || member.userId.trim().isEmpty()
-                ? "عضو"
-                : "معرّف العضو: " + member.userId;
+                ? "معرّف العضو غير متاح"
+                : "معرّف العضو: " + member.userId.trim();
 
         details.addView(text(userId, 13, ink, true));
 
@@ -276,9 +321,11 @@ public final class GroupManagementActivity extends BaseActivity {
         manage.setPadding(dp(12), dp(10), dp(12), dp(10));
         card.addView(manage);
 
-        card.setOnClickListener(v -> showManagementNotice());
+        View.OnClickListener managementClick =
+                v -> showManagementNotice(member);
 
-        manage.setOnClickListener(v -> showManagementNotice());
+        card.setOnClickListener(managementClick);
+        manage.setOnClickListener(managementClick);
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -288,13 +335,20 @@ public final class GroupManagementActivity extends BaseActivity {
         return card;
     }
 
-    private void showManagementNotice() {
+    private void showManagementNotice(GroupMember member) {
+        String role = roleLabel(member.role);
+
         new AlertDialog.Builder(this)
-                .setTitle("إدارة صلاحيات العضو")
+                .setTitle("بيانات العضو")
                 .setMessage(
-                        "سيتم تفعيل تغيير الدور وإزالة العضو "
-                                + "ونقل الملكية بعد استكمال إعدادات "
-                                + "إدارة المجموعة.")
+                        "معرّف العضو:\n"
+                                + (member.userId == null
+                                ? "غير متاح"
+                                : member.userId)
+                                + "\n\nالدور الحالي: "
+                                + role
+                                + "\n\nتغيير الأدوار وإزالة الأعضاء "
+                                + "غير مفعّلين من هذه الشاشة حاليًا.")
                 .setPositiveButton("حسنًا", null)
                 .show();
     }
@@ -304,13 +358,14 @@ public final class GroupManagementActivity extends BaseActivity {
             return "عضو";
         }
 
-        switch (role.trim().toLowerCase()) {
+        switch (role.trim().toLowerCase(Locale.ROOT)) {
             case "owner":
                 return "مالك المجموعة";
             case "admin":
                 return "مسؤول";
             case "moderator":
                 return "مشرف";
+            case "member":
             default:
                 return "عضو";
         }
@@ -320,7 +375,10 @@ public final class GroupManagementActivity extends BaseActivity {
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(message)
-                .setPositiveButton("رجوع", (dialog, which) -> finish())
+                .setPositiveButton(
+                        "رجوع",
+                        (dialog, which) -> finish())
+                .setOnCancelListener(dialog -> finish())
                 .show();
     }
 
@@ -334,6 +392,7 @@ public final class GroupManagementActivity extends BaseActivity {
 
     private TextView text(
             String value, float size, int color, boolean bold) {
+
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -354,7 +413,8 @@ public final class GroupManagementActivity extends BaseActivity {
     }
 
     private int dp(float value) {
-        return (int) (value
-                * getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (
+                value * getResources().getDisplayMetrics().density + 0.5f);
     }
-                         }
+    }
+                       
