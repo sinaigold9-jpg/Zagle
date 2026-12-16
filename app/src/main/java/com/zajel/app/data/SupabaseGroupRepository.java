@@ -117,8 +117,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 String groupId = created.optString("group_id", "");
 
-                if (groupId.isEmpty()
-                        || "null".equalsIgnoreCase(groupId)) {
+                if (isInvalidRpcValue(groupId)) {
                     throw new IllegalStateException(
                             "لم يتم استلام معرّف المجموعة.");
                 }
@@ -368,43 +367,12 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         payload
                 );
 
-                String groupId = response.optString("value", "");
+                String result = rpcResult(
+                        response,
+                        "review_private_group_join"
+                );
 
-                if (isInvalidRpcValue(groupId)) {
-                    groupId = response.optString(
-                            "review_private_group_join", "");
-                }
-
-                if (isInvalidRpcValue(groupId)) {
-                    JSONArray rows = response.optJSONArray("rows");
-
-                    if (rows != null && rows.length() > 0) {
-                        JSONObject row = rows.optJSONObject(0);
-
-                        if (row != null) {
-                            groupId = row.optString(
-                                    "review_private_group_join", "");
-
-                            if (isInvalidRpcValue(groupId)
-                                    && row.length() == 1) {
-                                java.util.Iterator<String> keys =
-                                        row.keys();
-
-                                if (keys.hasNext()) {
-                                    groupId = row.optString(
-                                            keys.next(), "");
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (isInvalidRpcValue(groupId)) {
-                    throw new IllegalStateException(
-                            "لم تُرجع خدمة مراجعة الطلب نتيجة صالحة.");
-                }
-
-                cb.success(groupId);
+                cb.success(result);
 
             } catch (Exception e) {
                 cb.error(e);
@@ -462,15 +430,31 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 cb.error(e);
             }
         });
-                    }
+                        }
         private String rpcUuid(
+            JSONObject response,
+            String functionName
+    ) throws Exception {
+        String value = rpcResult(response, functionName);
+
+        if (isInvalidRpcValue(value)) {
+            throw new IllegalStateException(
+                    "لم تُرجع خدمة "
+                            + functionName
+                            + " معرّفًا صالحًا.");
+        }
+
+        return value;
+    }
+
+    private String rpcResult(
             JSONObject response,
             String functionName
     ) throws Exception {
 
         if (response == null) {
             throw new IllegalStateException(
-                    "لم تصل استجابة من خدمة إدارة المجموعة.");
+                    "لم تصل استجابة من خدمة المجموعة.");
         }
 
         String value = response.optString("value", "");
@@ -502,13 +486,6 @@ public final class SupabaseGroupRepository implements GroupRepository {
             }
         }
 
-        if (isInvalidRpcValue(value)) {
-            throw new IllegalStateException(
-                    "لم تُرجع خدمة "
-                            + functionName
-                            + " معرّفًا صالحًا.");
-        }
-
         return value;
     }
 
@@ -530,7 +507,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
     }
 
     private void requireId(String value, String label) {
-        if (value == null || value.trim().isEmpty()
+        if (value == null
+                || value.trim().isEmpty()
                 || "null".equalsIgnoreCase(value.trim())) {
             throw new IllegalArgumentException(
                     label + " مطلوب.");
@@ -547,4 +525,4 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-                                }
+    }
