@@ -80,7 +80,8 @@ public final class GroupManagementActivity extends BaseActivity {
         }
 
         try {
-            UserSession session = new SecureSessionStore(this).read();
+            UserSession session =
+                    new SecureSessionStore(this).read();
 
             if (session != null && session.userId != null) {
                 currentUserId = session.userId.trim();
@@ -163,7 +164,7 @@ public final class GroupManagementActivity extends BaseActivity {
 
         content.addView(roleCard(
                 "مسؤول",
-                "يساعد في إدارة الأعضاء العاديين وفق صلاحيات المجموعة."
+                "يمكنه إدارة الأعضاء العاديين، وفق صلاحيات الخادم."
         ));
 
         content.addView(roleCard(
@@ -225,7 +226,8 @@ public final class GroupManagementActivity extends BaseActivity {
 
         return card;
     }
-        private void loadMembers() {
+
+    private void loadMembers() {
         if (loading
                 || operationInProgress
                 || status == null
@@ -236,14 +238,12 @@ public final class GroupManagementActivity extends BaseActivity {
         }
 
         loading = true;
+        currentUserRole = "";
+
         status.setText("جارٍ تحميل الأعضاء...");
         status.setVisibility(View.VISIBLE);
         membersList.removeAllViews();
-
-        if (refreshButton != null) {
-            refreshButton.setEnabled(false);
-            refreshButton.setAlpha(0.5f);
-        }
+        setRefreshEnabled(false);
 
         container.groups.members(
                 groupId,
@@ -257,32 +257,41 @@ public final class GroupManagementActivity extends BaseActivity {
                                 return;
                             }
 
-                            setRefreshEnabled(true);
                             membersList.removeAllViews();
-
                             currentUserRole = "";
+
+                            if (values != null) {
+                                for (GroupMember member : values) {
+                                    if (member == null
+                                            || member.userId == null) {
+                                        continue;
+                                    }
+
+                                    if (currentUserId.equals(
+                                            member.userId.trim())) {
+                                        currentUserRole =
+                                                normalizeRole(member.role);
+                                        break;
+                                    }
+                                }
+                            }
 
                             if (values == null || values.isEmpty()) {
                                 status.setText(
                                         "لا يوجد أعضاء لعرضهم حاليًا."
                                 );
                                 status.setVisibility(View.VISIBLE);
+                                setRefreshEnabled(true);
                                 return;
                             }
 
                             int renderedCount = 0;
 
                             for (GroupMember member : values) {
-                                if (member == null) {
+                                if (member == null
+                                        || member.userId == null
+                                        || member.userId.trim().isEmpty()) {
                                     continue;
-                                }
-
-                                if (member.userId != null
-                                        && currentUserId.equals(
-                                                member.userId.trim())) {
-                                    currentUserRole = normalizeRole(
-                                            member.role
-                                    );
                                 }
 
                                 membersList.addView(memberCard(member));
@@ -297,6 +306,8 @@ public final class GroupManagementActivity extends BaseActivity {
                             } else {
                                 status.setVisibility(View.GONE);
                             }
+
+                            setRefreshEnabled(true);
 
                             if (!isManager()) {
                                 Toast.makeText(
@@ -317,17 +328,9 @@ public final class GroupManagementActivity extends BaseActivity {
                                 return;
                             }
 
-                            setRefreshEnabled(true);
                             membersList.removeAllViews();
 
-                            String message = error == null
-                                    ? null
-                                    : error.getMessage();
-
-                            if (message == null
-                                    || message.trim().isEmpty()) {
-                                message = "تعذّر الاتصال بالخدمة.";
-                            }
+                            String message = errorMessage(error);
 
                             status.setText(
                                     "تعذّر تحميل الأعضاء. "
@@ -335,6 +338,7 @@ public final class GroupManagementActivity extends BaseActivity {
                                             + "\nاضغط على تحديث قائمة الأعضاء للمحاولة مجددًا."
                             );
                             status.setVisibility(View.VISIBLE);
+                            setRefreshEnabled(true);
                         });
                     }
                 }
@@ -358,10 +362,7 @@ public final class GroupManagementActivity extends BaseActivity {
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
 
-        String userId = member.userId == null
-                || member.userId.trim().isEmpty()
-                ? "معرّف العضو غير متاح"
-                : "معرّف العضو: " + member.userId.trim();
+        String userId = "معرّف العضو: " + member.userId.trim();
 
         details.addView(text(userId, 13, ink, true));
 
@@ -376,18 +377,14 @@ public final class GroupManagementActivity extends BaseActivity {
                 new LinearLayout.LayoutParams(0, -2, 1f)
         );
 
-        boolean canManage = canManageMember(member);
-
-        if (canManage) {
+        if (canManageMember(member)) {
             TextView manage = text("إدارة", 13, accent, true);
             manage.setGravity(Gravity.CENTER);
             manage.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-            View.OnClickListener listener =
-                    v -> showManagementMenu(member);
+            manage.setOnClickListener(
+                    v -> showManagementMenu(member));
 
-            manage.setOnClickListener(listener);
-            card.setOnClickListener(listener);
             card.addView(manage);
         }
 
@@ -400,7 +397,7 @@ public final class GroupManagementActivity extends BaseActivity {
     }
 
     private boolean isManager() {
-        return "owner".equals(currentUserRole)
+        return isOwner()
                 || "admin".equals(currentUserRole);
     }
 
@@ -418,21 +415,26 @@ public final class GroupManagementActivity extends BaseActivity {
 
         String targetId = member.userId.trim();
 
-        // لا تسمح للمستخدم بإدارة نفسه من هذه الشاشة.
         if (currentUserId.equals(targetId)) {
             return false;
         }
 
         String targetRole = normalizeRole(member.role);
 
-        // لا تسمح بإدارة مالك المجموعة.
         if ("owner".equals(targetRole)) {
             return false;
         }
 
-        // المسؤول يستطيع إزالة العضو العادي فقط.
-        // المالك يستطيع إدارة المسؤول والعضو العادي.
-        return isOwner() || "member".equals(targetRole);
+        // المالك يدير الأعضاء والمسؤولين.
+        if (isOwner()) {
+            return "member".equals(targetRole)
+                    || "admin".equals(targetRole)
+                    || "moderator".equals(targetRole);
+        }
+
+        // المسؤول يدير الأعضاء العاديين فقط.
+        return "admin".equals(currentUserRole)
+                && "member".equals(targetRole);
     }
 
     private void showManagementMenu(GroupMember member) {
@@ -449,6 +451,7 @@ public final class GroupManagementActivity extends BaseActivity {
 
         if (isOwner()) {
             String roleAction = "admin".equals(targetRole)
+                    || "moderator".equals(targetRole)
                     ? "إعادة العضو إلى عضو عادي"
                     : "ترقية العضو إلى مسؤول";
 
@@ -463,6 +466,7 @@ public final class GroupManagementActivity extends BaseActivity {
                         if (which == 0) {
                             String newRole =
                                     "admin".equals(targetRole)
+                                            || "moderator".equals(targetRole)
                                             ? "member"
                                             : "admin";
 
@@ -484,7 +488,8 @@ public final class GroupManagementActivity extends BaseActivity {
                 )
                 .setPositiveButton(
                         "إزالة العضو",
-                        (dialog, which) -> confirmRemoveMember(member)
+                        (dialog, which) ->
+                                confirmRemoveMember(member)
                 )
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -522,7 +527,9 @@ public final class GroupManagementActivity extends BaseActivity {
             GroupMember member,
             String newRole
     ) {
-        if (operationInProgress || !isOwner()
+        if (operationInProgress
+                || loading
+                || !isOwner()
                 || !canManageMember(member)) {
             return;
         }
@@ -572,8 +579,9 @@ public final class GroupManagementActivity extends BaseActivity {
                     }
                 }
         );
-                        }
-        private void confirmRemoveMember(GroupMember member) {
+    }
+
+    private void confirmRemoveMember(GroupMember member) {
         if (!canManageMember(member)) {
             showMessage(
                     "العملية غير مسموحة",
@@ -595,12 +603,14 @@ public final class GroupManagementActivity extends BaseActivity {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
-
+    
     private void removeMember(GroupMember member) {
-        if (operationInProgress || !canManageMember(member)) {
+        if (operationInProgress
+                || loading
+                || !canManageMember(member)) {
             return;
         }
-
+        
         operationInProgress = true;
         setRefreshEnabled(false);
 
@@ -626,7 +636,7 @@ public final class GroupManagementActivity extends BaseActivity {
                             loadMembers();
                         });
                     }
-
+                    
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
@@ -646,20 +656,12 @@ public final class GroupManagementActivity extends BaseActivity {
                 }
         );
     }
-
+    
     private void showOperationError(
             String title,
             Exception error
     ) {
-        String message = error == null
-                ? null
-                : error.getMessage();
-
-        if (message == null || message.trim().isEmpty()) {
-            message = "حدث خطأ غير معروف. حاول مرة أخرى.";
-        }
-
-        showMessage(title, message);
+        showMessage(title, errorMessage(error));
     }
 
     private String normalizeRole(String role) {
@@ -681,7 +683,17 @@ public final class GroupManagementActivity extends BaseActivity {
                 return "عضو";
         }
     }
+    
+    private String errorMessage(Exception error) {
+        if (error == null
+                || error.getMessage() == null
+                || error.getMessage().trim().isEmpty()) {
+            return "حدث خطأ أثناء الاتصال بالخدمة.";
+        }
 
+        return error.getMessage();
+    }
+    
     private void showMessage(String title, String message) {
         new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -702,7 +714,7 @@ public final class GroupManagementActivity extends BaseActivity {
         );
         return line;
     }
-
+    
     private TextView text(
             String value,
             float size,
@@ -720,7 +732,6 @@ public final class GroupManagementActivity extends BaseActivity {
 
         return view;
     }
-
     private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
@@ -734,4 +745,4 @@ public final class GroupManagementActivity extends BaseActivity {
                         + 0.5f
         );
     }
-        }
+}
