@@ -15,7 +15,7 @@ import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.ThemeManager;
 
 /**
- * إعدادات الملف الشخصي: المظهر، الخصوصية والأمان، تسجيل الخروج.
+ * إعدادات الملف الشخصي: المظهر، الحساب، الخصوصية والأمان، تسجيل الخروج.
  */
 public final class ProfileSettingsActivity extends BaseActivity {
 
@@ -105,43 +105,28 @@ public final class ProfileSettingsActivity extends BaseActivity {
 
         content.addView(themeCard, new LinearLayout.LayoutParams(-1, -2));
 
+        // قسم الحساب (جديد)
+        content.addView(sectionTitle("الحساب"));
+
+        content.addView(
+                navigationRow(
+                        "الحساب",
+                        "الاسم واسم المستخدم والبريد ورقم الهاتف",
+                        AccountActivity.class),
+                new LinearLayout.LayoutParams(-1, -2));
+
         // قسم الخصوصية والأمان
         content.addView(sectionTitle("الخصوصية والأمان"));
 
-        LinearLayout privacyRow = new LinearLayout(this);
-        privacyRow.setOrientation(LinearLayout.HORIZONTAL);
-        privacyRow.setGravity(Gravity.CENTER_VERTICAL);
-        privacyRow.setPadding(dp(16), dp(14), dp(16), dp(14));
-        privacyRow.setBackground(round(card, dp(16), true));
-        privacyRow.setClickable(true);
-        privacyRow.setFocusable(true);
+        content.addView(
+                navigationRow(
+                        "الخصوصية والأمان",
+                        "تحكم في من يراك وكيف يتواصل معك الآخرون",
+                        PrivacySecurityActivity.class),
+                new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout privacyTexts = new LinearLayout(this);
-        privacyTexts.setOrientation(LinearLayout.VERTICAL);
-
-        privacyTexts.addView(text(
-                "الخصوصية والأمان", 16, ink, true));
-
-        TextView privacyHint = text(
-                "تحكم في من يراك وكيف يتواصل معك الآخرون",
-                13, muted, false);
-        privacyHint.setPadding(0, dp(4), 0, 0);
-        privacyTexts.addView(privacyHint);
-
-        privacyRow.addView(
-                privacyTexts,
-                new LinearLayout.LayoutParams(0, -2, 1f));
-
-        privacyRow.addView(text("‹", 26, muted, false));
-
-        privacyRow.setOnClickListener(v ->
-                startActivity(new Intent(
-                        this, PrivacySecurityActivity.class)));
-
-        content.addView(privacyRow, new LinearLayout.LayoutParams(-1, -2));
-
-        // قسم الحساب
-        content.addView(sectionTitle("الحساب"));
+        // تسجيل الخروج
+        content.addView(sectionTitle("الجلسة"));
 
         TextView logout = text("تسجيل الخروج", 17, accentText, true);
         logout.setGravity(Gravity.CENTER);
@@ -154,6 +139,38 @@ public final class ProfileSettingsActivity extends BaseActivity {
         content.addView(logout, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
+    }
+
+    /** صف يفتح شاشة أخرى: عنوان ووصف وسهم. */
+    private View navigationRow(
+            String title,
+            String hint,
+            Class<? extends android.app.Activity> destination) {
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setBackground(round(card, dp(16), true));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        texts.addView(text(title, 16, ink, true));
+
+        TextView hintView = text(hint, 13, muted, false);
+        hintView.setPadding(0, dp(4), 0, 0);
+        texts.addView(hintView);
+
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(text("‹", 26, muted, false));
+
+        row.setOnClickListener(v ->
+                startActivity(new Intent(this, destination)));
+
+        return row;
     }
 
     /** اختيار المظهر: حسب النظام / فاتح / داكن. */
