@@ -1,11 +1,8 @@
 -- Zagle: Secure Group Member Administration
--- File: supabase/group_messaging_admin.sql
+-- File: supabase/group_member_admin_functions.sql
 --
 -- Requires the existing group messaging schema and membership tables.
--- Execute this migration in Supabase SQL Editor after the group schema.
---
--- All membership changes update group_members and conversation_members
--- atomically through SECURITY DEFINER functions.
+-- Updates group_members and conversation_members atomically.
 
 begin;
 
@@ -63,7 +60,8 @@ begin
               and gm.user_id = v_user_id
               and gm.role = 'admin'
        ) then
-        raise exception 'Only the owner or an administrator can manage members';
+        raise exception
+            'Only the owner or an administrator can manage members';
     end if;
 
     select gm.role
@@ -82,13 +80,14 @@ begin
         raise exception 'The group owner role cannot be changed here';
     end if;
 
-    -- An administrator can manage regular members only.
+    -- Administrators can manage regular members only.
     if v_owner_id is distinct from v_user_id
        and (
            v_current_role = 'admin'
            or p_new_role = 'admin'
        ) then
-        raise exception 'Only the group owner can change administrator roles';
+        raise exception
+            'Only the group owner can change administrator roles';
     end if;
 
     update public.group_members
@@ -109,13 +108,17 @@ $role$;
 
 
 -- 2. Remove a member from the group and its conversation.
+-- IMPORTANT: Keep p_target_user_id as the second parameter name.
+-- The existing database function uses this name, and PostgreSQL
+-- does not allow renaming its input parameter with CREATE OR REPLACE.
+--
 -- Administrators can remove regular members.
 -- Only the owner can remove an administrator.
--- The owner and the acting user cannot be removed by this function.
+-- The owner and the acting user cannot be removed here.
 
 create or replace function public.remove_group_member(
     p_group_id uuid,
-    p_member_user_id uuid
+    p_target_user_id uuid
 )
 returns uuid
 language plpgsql
@@ -134,12 +137,13 @@ begin
         raise exception 'Authentication required';
     end if;
 
-    if p_group_id is null or p_member_user_id is null then
+    if p_group_id is null or p_target_user_id is null then
         raise exception 'Group and member are required';
     end if;
 
-    if p_member_user_id = v_user_id then
-        raise exception 'Use the leave-group action to remove yourself';
+    if p_target_user_id = v_user_id then
+        raise exception
+            'Use the leave-group action to remove yourself';
     end if;
 
     select g.owner_id, g.conversation_id
@@ -160,38 +164,40 @@ begin
               and gm.user_id = v_user_id
               and gm.role = 'admin'
        ) then
-        raise exception 'Only the owner or an administrator can remove members';
+        raise exception
+            'Only the owner or an administrator can remove members';
     end if;
 
     select gm.role
       into v_target_role
     from public.group_members gm
     where gm.group_id = p_group_id
-      and gm.user_id = p_member_user_id
+      and gm.user_id = p_target_user_id
     for update;
 
     if not found then
         raise exception 'Group member not found';
     end if;
 
-    if p_member_user_id = v_owner_id
+    if p_target_user_id = v_owner_id
        or v_target_role = 'owner' then
         raise exception 'The group owner cannot be removed';
     end if;
 
     if v_owner_id is distinct from v_user_id
        and v_target_role = 'admin' then
-        raise exception 'Only the group owner can remove an administrator';
+        raise exception
+            'Only the group owner can remove an administrator';
     end if;
 
     delete from public.group_members
     where group_id = p_group_id
-      and user_id = p_member_user_id;
+      and user_id = p_target_user_id;
 
     if v_conversation_id is not null then
         delete from public.conversation_members
         where conversation_id = v_conversation_id
-          and user_id = p_member_user_id;
+          and user_id = p_target_user_id;
     end if;
 
     return p_group_id;
@@ -199,19 +205,22 @@ end;
 $remove$;
 
 
--- 3. Allow authenticated clients to call these functions,
--- but never allow anonymous or public invocation.
+-- 3. Restrict execution to authenticated users.
 
-revoke all on function public.manage_group_member_role(uuid, uuid, text)
+revoke all on function
+    public.manage_group_member_role(uuid, uuid, text)
     from public, anon;
 
-revoke all on function public.remove_group_member(uuid, uuid)
+revoke all on function
+    public.remove_group_member(uuid, uuid)
     from public, anon;
 
-grant execute on function public.manage_group_member_role(uuid, uuid, text)
+grant execute on function
+    public.manage_group_member_role(uuid, uuid, text)
     to authenticated;
 
-grant execute on function public.remove_group_member(uuid, uuid)
+grant execute on function
+    public.remove_group_member(uuid, uuid)
     to authenticated;
 
 commit;
