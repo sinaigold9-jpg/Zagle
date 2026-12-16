@@ -42,6 +42,11 @@ public final class SupabaseProfileRepository
     private static final int AVATAR_MAX_SIDE = 1024;
     private static final int AVATAR_JPEG_QUALITY = 85;
 
+    private static final String PROFILE_COLUMNS =
+            "id,username,display_name,avatar_url,"
+                    + "display_name_changed_at,username_changed_at,"
+                    + "backup_email,backup_phone";
+
     private final Context appContext;
     private final SupabaseClient api;
     private final SecureSessionStore store;
@@ -150,6 +155,78 @@ public final class SupabaseProfileRepository
         });
     }
 
+    /**
+     * Sends only the fields that are not null. The database trigger
+     * (supabase/account_profile.sql) enforces the 45-day and 14-day
+     * limits and validates every value, so the errors it raises
+     * (for example display_name_locked_until:...) reach the caller
+     * inside the exception message.
+     */
+    @Override
+    public void updateIdentity(
+            String displayName,
+            String username,
+            String backupEmail,
+            String backupPhone,
+            Callback<Profile> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+
+                if (!NetworkStatus.isOnline(appContext)) {
+                    throw new IOException(
+                            "لا يوجد اتصال بالإنترنت. "
+                                    + "لا يمكن حفظ التغييرات الآن."
+                    );
+                }
+
+                JSONObject body = new JSONObject();
+
+                if (displayName != null) {
+                    body.put("display_name", nullIfBlank(displayName));
+                }
+
+                if (username != null) {
+                    String normalized = normalizeUsername(username);
+
+                    body.put(
+                            "username",
+                            normalized.isEmpty()
+                                    ? JSONObject.NULL
+                                    : normalized
+                    );
+                }
+
+                if (backupEmail != null) {
+                    body.put("backup_email", nullIfBlank(backupEmail));
+                }
+
+                if (backupPhone != null) {
+                    body.put("backup_phone", nullIfBlank(backupPhone));
+                }
+
+                if (body.length() > 0) {
+                    api.request(
+                            "PATCH",
+                            profilePath(session),
+                            session.accessToken,
+                            body
+                    );
+                }
+
+                // PATCH may return an empty response, so read it back.
+                Profile saved = fetch(session);
+
+                cache.save(session.userId, saved);
+                callback.success(saved);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
     @Override
     public Profile cached() {
         try {
@@ -163,8 +240,8 @@ public final class SupabaseProfileRepository
         } catch (Exception error) {
             return null;
         }
-    }
-
+            }
+                
     // ───────────── avatar ─────────────
 
     @Override
@@ -460,8 +537,8 @@ public final class SupabaseProfileRepository
                 decoded.recycle();
             }
         }
-    }
-
+                    }
+                
     private int readRotation(ContentResolver resolver, Uri source) {
         try (InputStream in = resolver.openInputStream(source)) {
             if (in == null) {
@@ -520,7 +597,7 @@ public final class SupabaseProfileRepository
         JSONObject response = api.request(
                 "GET",
                 profilePath(session)
-                        + "&select=id,username,display_name,avatar_url"
+                        + "&select=" + PROFILE_COLUMNS
                         + "&limit=1",
                 session.accessToken,
                 null
@@ -543,7 +620,11 @@ public final class SupabaseProfileRepository
                 session.userId,
                 nullableString(row, "username"),
                 nullableString(row, "display_name"),
-                nullableString(row, "avatar_url")
+                nullableString(row, "avatar_url"),
+                nullableString(row, "display_name_changed_at"),
+                nullableString(row, "username_changed_at"),
+                nullableString(row, "backup_email"),
+                nullableString(row, "backup_phone")
         );
     }
 
