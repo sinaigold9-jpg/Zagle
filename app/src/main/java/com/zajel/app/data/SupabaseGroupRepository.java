@@ -219,6 +219,109 @@ public final class SupabaseGroupRepository implements GroupRepository {
     }
 
     @Override
+    public void getGroupSettings(
+            String groupId,
+            Callback<JSONObject> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/get_group_settings",
+                        user.accessToken,
+                        payload
+                );
+
+                if (response == null) {
+                    throw new IllegalStateException(
+                            "لم تصل استجابة إعدادات المجموعة."
+                    );
+                }
+
+                JSONArray rows = response.optJSONArray("rows");
+                JSONObject settings = null;
+
+                if (rows != null && rows.length() > 0) {
+                    settings = rows.optJSONObject(0);
+                } else if (response.has("group_id")
+                        || response.has("is_private")
+                        || response.has("admin_only_messages")) {
+                    settings = response;
+                }
+
+                if (settings == null) {
+                    throw new IllegalStateException(
+                            "لم تُرجع قاعدة البيانات إعدادات المجموعة. "
+                                    + "تحقق من دالة get_group_settings."
+                    );
+                }
+
+                cb.success(settings);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void updateGroupSettings(
+            String groupId,
+            boolean isPrivate,
+            boolean adminsOnlyMessages,
+            boolean membersCanInvite,
+            boolean membersCanEditInfo,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId)
+                        .put("p_is_private", isPrivate)
+                        .put(
+                                "p_admin_only_messages",
+                                adminsOnlyMessages
+                        )
+                        .put(
+                                "p_members_can_invite",
+                                membersCanInvite
+                        )
+                        .put(
+                                "p_members_can_edit_info",
+                                membersCanEditInfo
+                        );
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/update_group_settings",
+                        user.accessToken,
+                        payload
+                );
+
+                if (response == null) {
+                    throw new IllegalStateException(
+                            "لم تصل استجابة تأكيد حفظ الإعدادات."
+                    );
+                }
+
+                cb.success("تم إرسال إعدادات المجموعة وحفظها.");
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
     public void addMember(
             String groupId,
             String userId,
@@ -227,16 +330,65 @@ public final class SupabaseGroupRepository implements GroupRepository {
     ) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
-                required();
+                UserSession user = required();
+
                 requireId(groupId, "معرّف المجموعة");
                 requireId(userId, "معرّف العضو");
 
-                throw new UnsupportedOperationException(
-                        "إضافة الأعضاء غير مفعّلة حاليًا. "
-                                + "يجب توفير دالة آمنة في قاعدة البيانات "
-                                + "تضيف العضو إلى المجموعة والمحادثة "
-                                + "المرتبطة بهما في عملية واحدة."
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId)
+                        .put("p_member_user_id", userId);
+
+                JSONObject rpcResponse = api.request(
+                        "POST",
+                        "/rest/v1/rpc/add_group_member",
+                        user.accessToken,
+                        payload
                 );
+
+                if (rpcResponse == null) {
+                    throw new IllegalStateException(
+                            "لم تصل استجابة من خدمة إضافة العضو."
+                    );
+                }
+
+                String path =
+                        "/rest/v1/group_members"
+                                + "?group_id=eq." + groupId
+                                + "&user_id=eq." + userId
+                                + "&select=id,group_id,user_id,role";
+
+                JSONObject memberResponse = api.request(
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
+
+                JSONArray rows =
+                        memberResponse.optJSONArray("rows");
+
+                if (rows == null || rows.length() == 0) {
+                    throw new IllegalStateException(
+                            "استجابت خدمة الإضافة، لكن تعذّر تحميل "
+                                    + "بيانات العضو من المجموعة."
+                    );
+                }
+
+                JSONObject row = rows.optJSONObject(0);
+
+                if (row == null) {
+                    throw new IllegalStateException(
+                            "بيانات العضو المسترجعة غير صالحة."
+                    );
+                }
+
+                cb.success(new GroupMember(
+                        row.optString("id", ""),
+                        row.optString("group_id", ""),
+                        row.optString("user_id", ""),
+                        row.optString("role", "member")
+                ));
 
             } catch (Exception e) {
                 cb.error(e);
@@ -485,7 +637,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
         return value;
     }
-
+    
     private String rpcResult(
             JSONObject response,
             String functionName
@@ -502,7 +654,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
         if (isInvalidRpcValue(value)) {
             value = response.optString(functionName, "");
         }
-
+        
         if (isInvalidRpcValue(value)) {
             JSONArray rows = response.optJSONArray("rows");
 
@@ -527,7 +679,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 }
             }
         }
-
+        
         return value;
     }
 
@@ -536,7 +688,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 || value.trim().isEmpty()
                 || "null".equalsIgnoreCase(value.trim());
     }
-
+    
     private UserSession required() {
         UserSession current = sessions.read();
 
@@ -552,7 +704,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
         return current;
     }
-
+    
     private void requireId(String value, String label) {
         if (value == null
                 || value.trim().isEmpty()
@@ -562,7 +714,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
             );
         }
     }
-
+    
     private Group toGroup(JSONObject row) {
         return new Group(
                 row.optString("id"),
@@ -573,4 +725,4 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-                    }
+}
