@@ -9,11 +9,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -22,6 +20,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
@@ -30,6 +29,11 @@ import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * الملف الشخصي: الصورة والاسم واسم المستخدم (عرض فقط)
+ * والبريد ورقم الهاتف. تعديل الاسم واسم المستخدم والبريد والهاتف
+ * يتم من صفحة "الحساب" (AccountActivity).
+ */
 public final class ProfileActivity extends BaseActivity {
 
     private static final int REQUEST_PICK_AVATAR = 7411;
@@ -43,13 +47,18 @@ public final class ProfileActivity extends BaseActivity {
     private TextView profileName;
     private TextView username;
     private TextView profileStatus;
-    private TextView editUsernameButton;
+    private LinearLayout contactBox;
     private FrameLayout avatarFrame;
 
     private Profile currentProfile;
     private boolean profileLoaded;
     private boolean avatarShown;
     private boolean busy;
+    private boolean resumedBefore;
+
+    private String emailText = "";
+    private String phoneText = "";
+    private boolean contactsKnown;
 
     private final ExecutorService decoder =
             Executors.newSingleThreadExecutor();
@@ -60,7 +69,6 @@ public final class ProfileActivity extends BaseActivity {
     private int background;
     private int surface;
     private int input;
-    private int accentText;
     private int divider;
 
     private int dp(float value) {
@@ -78,7 +86,6 @@ public final class ProfileActivity extends BaseActivity {
         background = getColor(R.color.zajel_background);
         surface = getColor(R.color.zajel_surface);
         input = getColor(R.color.zajel_input);
-        accentText = getColor(R.color.zajel_accent_text);
         divider = getColor(R.color.zajel_divider);
 
         container = ((ZajelApplication) getApplication()).container();
@@ -89,9 +96,24 @@ public final class ProfileActivity extends BaseActivity {
             return;
         }
 
-        buildScreen(session);
+        buildScreen();
+        seedContactsFromSession(session);
         showSavedProfile();
         loadProfile();
+        loadContacts();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        // عند العودة من صفحة الحساب نحدّث الاسم والبريد والهاتف.
+        if (resumedBefore && profileLoaded) {
+            loadProfile();
+            loadContacts();
+        }
+
+        resumedBefore = true;
     }
 
     @Override
@@ -102,7 +124,7 @@ public final class ProfileActivity extends BaseActivity {
 
     // ───────────── الواجهة ─────────────
 
-    private void buildScreen(UserSession session) {
+    private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(background);
@@ -165,7 +187,7 @@ public final class ProfileActivity extends BaseActivity {
         avatarFrame.setOnClickListener(v -> showAvatarMenu());
         avatarAction.setOnClickListener(v -> showAvatarMenu());
 
-        // الاسم واسم المستخدم
+        // الاسم واسم المستخدم (عرض فقط)
         profileName = text("مستخدم زاجل", 24, ink, true);
         profileName.setGravity(Gravity.CENTER);
         profileName.setPadding(0, dp(8), 0, dp(2));
@@ -177,36 +199,20 @@ public final class ProfileActivity extends BaseActivity {
         username.setVisibility(View.GONE);
         content.addView(username);
 
-        editUsernameButton =
-                text("تعيين اسم مستخدم", 15, accent, true);
-        editUsernameButton.setGravity(Gravity.CENTER);
-        editUsernameButton.setPadding(
-                dp(16), dp(11), dp(16), dp(11));
-        editUsernameButton.setBackground(round(input, dp(14)));
-        editUsernameButton.setEnabled(false);
-        editUsernameButton.setAlpha(0.5f);
-        content.addView(editUsernameButton);
-        editUsernameButton.setOnClickListener(
-                v -> showUsernameEditor());
-
-        // البريد الإلكتروني أو رقم الهاتف
+        // الفاصل
         View separator = new View(this);
         separator.setBackgroundColor(divider);
         LinearLayout.LayoutParams separatorParams =
                 new LinearLayout.LayoutParams(-1, dp(1));
-        separatorParams.topMargin = dp(24);
+        separatorParams.topMargin = dp(20);
         content.addView(separator, separatorParams);
 
-        TextView label = text(
-                "البريد الإلكتروني أو رقم الهاتف", 13, muted, false);
-        label.setPadding(0, dp(16), 0, dp(5));
-        label.setGravity(Gravity.START);
-        content.addView(label, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView email = text(
-                displayValue(session.email), 15, ink, false);
-        email.setGravity(Gravity.START);
-        content.addView(email, new LinearLayout.LayoutParams(-1, -2));
+        // البريد الإلكتروني ورقم الهاتف (تُبنى ديناميكيًا)
+        contactBox = new LinearLayout(this);
+        contactBox.setOrientation(LinearLayout.VERTICAL);
+        contactBox.setPadding(0, dp(8), 0, 0);
+        content.addView(contactBox,
+                new LinearLayout.LayoutParams(-1, -2));
 
         // حالة التقدم والأخطاء فقط (تظهر عند الحاجة)
         profileStatus = text("", 13, muted, false);
@@ -257,8 +263,103 @@ public final class ProfileActivity extends BaseActivity {
 
         return header;
     }
+    
+    // ───────────── البريد ورقم الهاتف ─────────────
 
-    // ───────────── البيانات ─────────────
+    /**
+     * عرض فوري من الجلسة المحفوظة قبل وصول الرد من الخادم.
+     * الجلسة تحفظ قيمة واحدة فقط، فنميّزها بوجود @.
+     */
+    private void seedContactsFromSession(UserSession session) {
+        String value = session.email == null
+                ? "" : session.email.trim();
+
+        if (value.contains("@")) {
+            emailText = value;
+        } else if (!value.isEmpty()) {
+            phoneText = value;
+        }
+
+        renderContacts();
+    }
+
+    private void loadContacts() {
+        container.accounts.load(
+                new AccountRepository.Callback<
+                        AccountRepository.AccountInfo>() {
+                    @Override
+                    public void success(
+                            AccountRepository.AccountInfo info) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            emailText = info.email;
+                            phoneText = info.phone;
+                            contactsKnown = true;
+                            renderContacts();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // بدون إنترنت: نُبقي المعروض من الجلسة.
+                    }
+                });
+    }
+
+    /**
+     * بريد فقط: "البريد الإلكتروني". هاتف فقط: "رقم الهاتف".
+     * الاثنان: صفّان منفصلان تحت بعضهما.
+     */
+    private void renderContacts() {
+        contactBox.removeAllViews();
+
+        boolean hasEmail = !emailText.isEmpty();
+        boolean hasPhone = !phoneText.isEmpty();
+
+        if (!hasEmail && !hasPhone) {
+            if (contactsKnown) {
+                contactBox.addView(contactRow("البريد الإلكتروني",
+                        "غير متاح", false));
+            }
+            return;
+        }
+
+        if (hasEmail) {
+            contactBox.addView(contactRow(
+                    "البريد الإلكتروني", emailText, false));
+        }
+
+        if (hasPhone) {
+            contactBox.addView(contactRow(
+                    "رقم الهاتف", phoneText, hasEmail));
+        }
+    }
+
+    private View contactRow(
+            String label, String value, boolean spaceAbove) {
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, spaceAbove ? dp(16) : dp(8), 0, 0);
+
+        TextView labelView = text(label, 13, muted, false);
+        labelView.setGravity(Gravity.START);
+        labelView.setPadding(0, 0, 0, dp(5));
+        row.addView(labelView, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView valueView = text(value, 15, ink, false);
+        valueView.setGravity(Gravity.START);
+        valueView.setTextDirection(View.TEXT_DIRECTION_LTR);
+        valueView.setTextIsSelectable(true);
+        row.addView(valueView, new LinearLayout.LayoutParams(-1, -2));
+
+        return row;
+    }
+
+    // ───────────── بيانات الملف الشخصي ─────────────
 
     /** يعرض النسخة المحفوظة فورًا، حتى بدون إنترنت. */
     private void showSavedProfile() {
@@ -317,9 +418,6 @@ public final class ProfileActivity extends BaseActivity {
 
         renderUsername();
         updateInitial();
-
-        editUsernameButton.setEnabled(!busy);
-        editUsernameButton.setAlpha(busy ? 0.5f : 1f);
     }
 
     private void renderUsername() {
@@ -328,12 +426,10 @@ public final class ProfileActivity extends BaseActivity {
 
         if (value == null || value.trim().isEmpty()) {
             username.setVisibility(View.GONE);
-            editUsernameButton.setText("تعيين اسم مستخدم");
         } else {
             username.setText(
                     "@" + value.trim().replaceFirst("^@", ""));
             username.setVisibility(View.VISIBLE);
-            editUsernameButton.setText("تعديل اسم المستخدم");
         }
     }
 
@@ -585,7 +681,8 @@ public final class ProfileActivity extends BaseActivity {
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
-                                                        setBusy(false);
+
+                            setBusy(false);
                             setStatus("تعذرت إزالة الصورة: "
                                     + errorMessage(error));
                         });
@@ -593,135 +690,14 @@ public final class ProfileActivity extends BaseActivity {
                 });
     }
 
-    // ───────────── اسم المستخدم ─────────────
-
-    private void showUsernameEditor() {
-        if (!profileLoaded || currentProfile == null || busy) {
-            return;
-        }
-
-        EditText field = new EditText(this);
-        field.setSingleLine(true);
-        field.setInputType(
-                InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setHint("مثال: mohamed_123");
-
-        String oldValue = currentProfile.username == null
-                ? ""
-                : currentProfile.username.replaceFirst("^@", "");
-
-        field.setText(oldValue);
-        field.setSelection(field.getText().length());
-
-        LinearLayout wrapper = new LinearLayout(this);
-        wrapper.setPadding(dp(20), dp(8), dp(20), 0);
-        wrapper.addView(field,
-                new LinearLayout.LayoutParams(-1, -2));
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("اسم المستخدم")
-                .setMessage(
-                        "من 3 إلى 24 حرفًا: حروف إنجليزية وأرقام "
-                                + "وشرطة سفلية فقط.")
-                .setView(wrapper)
-                .setNegativeButton("إلغاء", null)
-                .setNeutralButton("إزالة الاسم", null)
-                .setPositiveButton("حفظ", null)
-                .create();
-
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-                    .setOnClickListener(v -> {
-                        dialog.dismiss();
-                        saveUsername("");
-                    });
-
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    .setOnClickListener(v -> {
-                        String value = field.getText()
-                                .toString().trim()
-                                .replaceFirst("^@", "");
-
-                        if (!value.isEmpty()
-                                && !value.matches(
-                                        "[A-Za-z0-9_]{3,24}")) {
-                            field.setError(
-                                    "استخدم 3–24 حرفًا إنجليزيًا "
-                                            + "أو رقمًا أو _");
-                            return;
-                           }
-                        
-                        dialog.dismiss();
-                        saveUsername(value);
-                    });
-        });
-
-        dialog.show();
-    }
-
-    private void saveUsername(String value) {
-        if (currentProfile == null) {
-            return;
-        }
-
-        setBusy(true);
-        setStatus("جارٍ حفظ اسم المستخدم...");
-
-        container.profiles.update(
-                value,
-                currentProfile.displayName,
-                currentProfile.avatarUrl,
-                new ProfileRepository.Callback<Profile>() {
-                    @Override
-                    public void success(Profile profile) {
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-
-                            setBusy(false);
-                            setStatus("");
-
-                            if (profile != null) {
-                                applyProfile(profile);
-                            }
-
-                            Toast.makeText(
-                                    ProfileActivity.this,
-                                    "تم حفظ اسم المستخدم",
-                                    Toast.LENGTH_SHORT).show();
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-
-                            setBusy(false);
-                            setStatus(
-                                    "تعذر حفظ اسم المستخدم. "
-                                            + "قد يكون الاسم مستخدمًا "
-                                            + "أو أن هناك مشكلة في الاتصال.");
-                        });
-                    }
-                });
-    }
-
     // ───────────── أدوات مساعدة ─────────────
+
     private void setBusy(boolean value) {
         busy = value;
 
         avatarFrame.setEnabled(!value);
         avatarAction.setEnabled(!value);
         avatarAction.setAlpha(value ? 0.5f : 1f);
-
-        boolean canEdit = profileLoaded && !value;
-        editUsernameButton.setEnabled(canEdit);
-        editUsernameButton.setAlpha(canEdit ? 1f : 0.5f);
     }
 
     private void setStatus(String message) {
@@ -748,11 +724,6 @@ public final class ProfileActivity extends BaseActivity {
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
-    }
-
-    private String displayValue(String value) {
-        return value == null || value.trim().isEmpty()
-                ? "غير متاح" : value.trim();
     }
 
     private String nonEmpty(String value, String fallback) {
