@@ -1,6 +1,7 @@
 package com.zajel.app;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -9,6 +10,17 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.GroupRepository;
+import com.zajel.app.data.SecureSessionStore;
+import com.zajel.app.domain.Group;
+import com.zajel.app.domain.GroupMember;
+import com.zajel.app.domain.UserSession;
+
+import java.util.List;
+import java.util.Locale;
 
 public final class GroupSettingsActivity extends BaseActivity {
 
@@ -24,17 +36,28 @@ public final class GroupSettingsActivity extends BaseActivity {
     public static final String EXTRA_GROUP_PRIVATE =
             "com.zajel.app.GROUP_PRIVATE";
 
+    private AppContainer container;
+    private LinearLayout content;
+    private TextView statusView;
+    private TextView refreshView;
+
+    private String groupId;
+    private String groupTitle;
+    private String groupDescription;
+    private String currentUserId = "";
+    private String currentUserRole = "";
+
+    private boolean groupPrivate;
+    private boolean loading;
+    private boolean isManager;
+    private boolean isOwner;
+
     private int ink;
     private int muted;
     private int accent;
     private int background;
     private int surface;
     private int divider;
-
-    private String groupId;
-    private String groupTitle;
-    private String groupDescription;
-    private boolean groupPrivate;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -47,10 +70,14 @@ public final class GroupSettingsActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         divider = getColor(R.color.zajel_divider);
 
+        container =
+                ((ZajelApplication) getApplication()).container();
+
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
         groupTitle = getIntent().getStringExtra(EXTRA_GROUP_TITLE);
         groupDescription =
                 getIntent().getStringExtra(EXTRA_GROUP_DESCRIPTION);
+
         groupPrivate = getIntent().getBooleanExtra(
                 EXTRA_GROUP_PRIVATE, false);
 
@@ -59,11 +86,36 @@ public final class GroupSettingsActivity extends BaseActivity {
             return;
         }
 
+        groupId = groupId.trim();
+
         if (groupTitle == null || groupTitle.trim().isEmpty()) {
             groupTitle = "المجموعة";
         }
 
+        try {
+            UserSession session = new SecureSessionStore(this).read();
+
+            if (session != null && session.userId != null) {
+                currentUserId = session.userId.trim();
+            }
+        } catch (Exception e) {
+            showMessage(
+                    "تعذّر التحقق من الحساب",
+                    "أعد تسجيل الدخول ثم حاول فتح إعدادات المجموعة."
+            );
+            return;
+        }
+
+        if (currentUserId.isEmpty()) {
+            showMessage(
+                    "يلزم تسجيل الدخول",
+                    "سجّل الدخول أولًا لعرض إعدادات المجموعة."
+            );
+            return;
+        }
+
         buildScreen();
+        loadGroupDetails();
     }
 
     private void buildScreen() {
@@ -84,13 +136,18 @@ public final class GroupSettingsActivity extends BaseActivity {
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-
         titles.addView(text("إعدادات المجموعة", 18, ink, true));
         titles.addView(text(groupTitle, 12, muted, false));
 
         header.addView(
                 titles,
-                new LinearLayout.LayoutParams(0, -2, 1f));
+                new LinearLayout.LayoutParams(0, -2, 1f)
+        );
+
+        refreshView = text("تحديث", 14, accent, true);
+        refreshView.setPadding(dp(8), dp(10), dp(4), dp(10));
+        refreshView.setOnClickListener(v -> loadGroupDetails());
+        header.addView(refreshView);
 
         root.addView(header);
         root.addView(separator());
@@ -99,88 +156,271 @@ public final class GroupSettingsActivity extends BaseActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
 
-        LinearLayout content = new LinearLayout(this);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(18), dp(16), dp(28));
 
         scroll.addView(content);
 
+        statusView = text(
+                "جارٍ تحميل بيانات المجموعة...",
+                14, muted, false
+        );
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(dp(12), dp(24), dp(12), dp(24));
+        content.addView(statusView);
+
+        root.addView(
+                scroll,
+                new LinearLayout.LayoutParams(-1, 0, 1f)
+        );
+
+        setContentView(root);
+    }
+
+    private void loadGroupDetails() {
+        if (loading || isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        loading = true;
+        setRefreshEnabled(false);
+
+        content.removeAllViews();
+        statusView = text(
+                "جارٍ تحميل بيانات المجموعة...",
+                14, muted, false
+        );
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(dp(12), dp(24), dp(12), dp(24));
+        content.addView(statusView);
+
+        container.groups.myGroups(
+                new GroupRepository.Callback<List<Group>>() {
+                    @Override
+                    public void success(List<Group> groups) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            Group found = null;
+
+                            if (groups != null) {
+                                for (Group group : groups) {
+                                    if (group != null
+                                            && group.id != null
+                                            && groupId.equals(
+                                                    group.id.trim())) {
+                                        found = group;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (found == null) {
+                                loading = false;
+                                setRefreshEnabled(true);
+                                showLoadError(
+                                        "لم يتم العثور على المجموعة "
+                                                + "ضمن مجموعات حسابك."
+                                );
+                                return;
+                            }
+
+                            groupTitle = safe(
+                                    found.title, "المجموعة");
+                            groupDescription = found.description;
+                            groupPrivate = found.isPrivate;
+
+                            loadMemberRole(found);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            loading = false;
+                            setRefreshEnabled(true);
+                            showLoadError(errorMessage(error));
+                        });
+                    }
+                }
+        );
+    }
+
+    private void loadMemberRole(Group group) {
+        container.groups.members(
+                groupId,
+                new GroupRepository.Callback<List<GroupMember>>() {
+                    @Override
+                    public void success(List<GroupMember> members) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            currentUserRole = "";
+                            isOwner = group.ownerId != null
+                                    && currentUserId.equals(
+                                            group.ownerId.trim());
+
+                            if (members != null) {
+                                for (GroupMember member : members) {
+                                    if (member != null
+                                            && member.userId != null
+                                            && currentUserId.equals(
+                                                    member.userId.trim())) {
+                                        currentUserRole =
+                                                normalizeRole(member.role);
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (isOwner) {
+                                currentUserRole = "owner";
+                            }
+
+                            isManager = isOwner
+                                    || "admin".equals(currentUserRole);
+
+                            loading = false;
+                            setRefreshEnabled(true);
+                            renderSettings();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            loading = false;
+                            setRefreshEnabled(true);
+                            showLoadError(
+                                    "تعذّر التحقق من عضويتك وصلاحياتك. "
+                                            + errorMessage(error)
+                            );
+                        });
+                    }
+                }
+        );
+    }
+
+    private void renderSettings() {
+        content.removeAllViews();
+
         content.addView(text(
                 "معلومات المجموعة",
-                18, ink, true));
+                18, ink, true
+        ));
 
         content.addView(settingCard(
                 "اسم المجموعة",
                 groupTitle,
-                "عرض الاسم الحالي للمجموعة.",
-                null));
+                "الاسم الحالي للمجموعة.",
+                null
+        ));
 
-        String description = groupDescription;
-
-        if (description == null || description.trim().isEmpty()) {
-            description = "لا يوجد وصف للمجموعة.";
-        }
+        String description =
+                groupDescription == null
+                        || groupDescription.trim().isEmpty()
+                        ? "لا يوجد وصف للمجموعة."
+                        : groupDescription.trim();
 
         content.addView(settingCard(
                 "وصف المجموعة",
                 description,
-                "الوصف الحالي للمجموعة.",
-                null));
+                "الوصف الحالي المسجل للمجموعة.",
+                null
+        ));
 
         content.addView(settingCard(
                 "خصوصية المجموعة",
                 groupPrivate ? "مجموعة خاصة" : "مجموعة عامة",
                 groupPrivate
-                        ? "تحتاج المجموعة الخاصة إلى آلية انضمام معتمدة."
-                        : "المجموعة مصنفة حاليًا على أنها عامة.",
-                null));
-
-        TextView managementHeading = text(
-                "إدارة المجموعة",
-                18, ink, true);
-        managementHeading.setPadding(0, dp(24), 0, dp(10));
-        content.addView(managementHeading);
+                        ? "المجموعة مصنفة كخاصة."
+                        : "المجموعة مصنفة كعامة.",
+                null
+        ));
 
         content.addView(settingCard(
-                "صلاحيات الأعضاء",
-                "إدارة الأدوار والمسؤولين",
-                "مراجعة أدوار الأعضاء وصلاحياتهم.",
-                () -> openManagement()));
+                "صلاحيتك الحالية",
+                roleLabel(currentUserRole),
+                isManager
+                        ? "يمكنك الوصول إلى أدوات الإدارة المتاحة."
+                        : "يمكنك عرض المعلومات، ولا تظهر لك أدوات الإدارة.",
+                null
+        ));
 
-        content.addView(settingCard(
-                "إضافة أعضاء",
-                "دعوة الأصدقاء إلى المجموعة",
-                "اختيار الأصدقاء المراد إضافتهم.",
-                () -> openInvites()));
+        TextView heading = text(
+                isManager ? "إدارة المجموعة" : "خيارات المجموعة",
+                18, ink, true
+        );
+        heading.setPadding(0, dp(24), 0, dp(10));
+        content.addView(heading);
 
-        content.addView(settingCard(
-                "طلبات الانضمام",
-                "إدارة طلبات الانضمام للمجموعة",
-                "تفعيل مراجعة الطلبات يتطلب ربط الخدمة الخلفية.",
-                () -> showPendingNotice()));
+        if (isManager) {
+            content.addView(settingCard(
+                    "إدارة الأعضاء",
+                    "عرض الأعضاء وتغيير الأدوار وفق صلاحياتك",
+                    "العمليات الحساسة تتحقق منها الخدمة الخلفية.",
+                    () -> openActivity(GroupManagementActivity.class)
+            ));
 
-        content.addView(settingCard(
-                "صلاحيات إرسال الرسائل",
-                "التحكم في من يمكنه إرسال الرسائل",
-                "يتطلب تطبيق هذا الإعداد ربطه بصلاحيات قاعدة البيانات.",
-                () -> showPendingNotice()));
+            content.addView(settingCard(
+                    "طلبات الانضمام",
+                    "مراجعة الطلبات المعلقة",
+                    "فتح شاشة طلبات الانضمام.",
+                    () -> openActivity(GroupJoinRequestsActivity.class)
+            ));
+
+            content.addView(settingCard(
+                    "دعوة أعضاء",
+                    "إضافة الأصدقاء إلى المجموعة",
+                    "فتح شاشة دعوة الأعضاء.",
+                    () -> openActivity(GroupInviteActivity.class)
+            ));
+
+            content.addView(settingCard(
+                    "صلاحيات المجموعة",
+                    "إعدادات إرسال الرسائل والدعوات",
+                    "تنبيه: شاشة الصلاحيات الحالية لا تحفظ "
+                            + "التغييرات في قاعدة البيانات.",
+                    () -> openActivity(GroupPermissionsActivity.class)
+            ));
+        } else {
+            content.addView(settingCard(
+                    "إدارة الأعضاء",
+                    "هذه الميزة متاحة للمسؤولين فقط",
+                    "لا تملك صلاحية إدارة أعضاء هذه المجموعة.",
+                    null
+            ));
+
+            content.addView(settingCard(
+                    "إعدادات الإدارة",
+                    "هذه الخيارات متاحة للمالك والمسؤولين",
+                    "يمكنك الرجوع إلى المحادثة واستخدام خيارات العضو.",
+                    null
+            ));
+        }
 
         TextView notice = text(
-                "ملاحظة: هذه الشاشة تعرض الإعدادات المتاحة "
-                        + "للمراجعة. لم يتم حفظ تغييرات أو تعديل "
-                        + "صلاحيات المجموعة من هذه الواجهة.",
-                13, muted, false);
-
-        notice.setPadding(
-                dp(4), dp(20), dp(4), dp(8));
-
+                "تنبيه: عرض الخيارات لا يعني أن كل إعداد قابل "
+                        + "للتغيير أو الحفظ. لا تُحفظ تغييرات "
+                        + "صلاحيات المجموعة إلا بعد ربطها بخدمة "
+                        + "خلفية تدعم ذلك.",
+                13, muted, false
+        );
+        notice.setPadding(dp(4), dp(20), dp(4), dp(8));
         content.addView(notice);
-
-        root.addView(
-                scroll,
-                new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        setContentView(root);
     }
 
     private View settingCard(
@@ -201,13 +441,13 @@ public final class GroupSettingsActivity extends BaseActivity {
         card.addView(valueView);
 
         TextView descriptionView = text(
-                description, 12, muted, false);
+                description, 12, muted, false
+        );
         descriptionView.setPadding(0, dp(5), 0, 0);
         card.addView(descriptionView);
 
         if (action != null) {
-            TextView actionView = text(
-                    "فتح", 13, accent, true);
+            TextView actionView = text("فتح", 13, accent, true);
             actionView.setGravity(Gravity.END);
             actionView.setPadding(0, dp(12), 0, 0);
             card.addView(actionView);
@@ -225,60 +465,128 @@ public final class GroupSettingsActivity extends BaseActivity {
         return card;
     }
 
-    private void openManagement() {
-        android.content.Intent intent =
-                new android.content.Intent(
-                        this, GroupManagementActivity.class);
+    private void openActivity(Class<?> activityClass) {
+        if (!isManager) {
+            Toast.makeText(
+                    this,
+                    "لا تملك صلاحية فتح أدوات الإدارة.",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
 
-        intent.putExtra(
-                GroupManagementActivity.EXTRA_GROUP_ID, groupId);
-        intent.putExtra(
-                GroupManagementActivity.EXTRA_GROUP_TITLE, groupTitle);
-
-        startActivity(intent);
-    }
-
-    private void openInvites() {
-        android.content.Intent intent =
-                new android.content.Intent(
-                        this, GroupInviteActivity.class);
-
-        intent.putExtra(
-                GroupInviteActivity.EXTRA_GROUP_ID, groupId);
-        intent.putExtra(
-                GroupInviteActivity.EXTRA_GROUP_TITLE, groupTitle);
+        Intent intent = new Intent(this, activityClass);
+        intent.putExtra(EXTRA_GROUP_ID, groupId);
+        intent.putExtra(EXTRA_GROUP_TITLE, groupTitle);
+        intent.putExtra(EXTRA_GROUP_DESCRIPTION, groupDescription);
+        intent.putExtra(EXTRA_GROUP_PRIVATE, groupPrivate);
 
         startActivity(intent);
     }
 
-    private void showPendingNotice() {
-        new AlertDialog.Builder(this)
-                .setTitle("الإعداد غير مفعّل بعد")
-                .setMessage(
-                        "سيتم تفعيل هذه الوظيفة بعد ربط الواجهة "
-                                + "بالخدمات الخلفية والتحقق من "
-                                + "صلاحيات المستخدم.")
-                .setPositiveButton("حسنًا", null)
-                .show();
+    private void showLoadError(String message) {
+        content.removeAllViews();
+
+        TextView title = text(
+                "تعذّر تحميل إعدادات المجموعة",
+                17, ink, true
+        );
+        title.setGravity(Gravity.CENTER);
+        content.addView(title);
+
+        TextView details = text(message, 13, muted, false);
+        details.setGravity(Gravity.CENTER);
+        details.setPadding(0, dp(12), 0, dp(18));
+        content.addView(details);
+
+        TextView retry = text("إعادة المحاولة", 14, accent, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setPadding(dp(12), dp(14), dp(12), dp(14));
+        retry.setOnClickListener(v -> loadGroupDetails());
+        content.addView(retry);
     }
 
     private void showInvalidGroup() {
         new AlertDialog.Builder(this)
                 .setTitle("تعذّر فتح الإعدادات")
                 .setMessage(
-                        "ارجع إلى قائمة مجموعاتك وافتح المجموعة "
-                                + "مرة أخرى.")
+                        "معرّف المجموعة غير صالح. ارجع إلى قائمة "
+                                + "مجموعاتك وافتح المجموعة مرة أخرى."
+                )
                 .setPositiveButton(
                         "رجوع", (dialog, which) -> finish())
                 .setOnCancelListener(dialog -> finish())
                 .show();
     }
 
+    private void setRefreshEnabled(boolean enabled) {
+        if (refreshView != null) {
+            refreshView.setEnabled(enabled);
+            refreshView.setAlpha(enabled ? 1f : 0.5f);
+        }
+    }
+
+    private String normalizeRole(String role) {
+        if (role == null) {
+            return "";
+        }
+
+        String value = role.trim().toLowerCase(Locale.ROOT);
+
+        if ("مالك".equals(value)) {
+            return "owner";
+        }
+
+        if ("مسؤول".equals(value)
+                || "مدير".equals(value)
+                || "administrator".equals(value)) {
+            return "admin";
+        }
+
+        if ("عضو".equals(value)) {
+            return "member";
+        }
+
+        return value;
+    }
+
+    private String roleLabel(String role) {
+        switch (normalizeRole(role)) {
+            case "owner":
+                return "مالك المجموعة";
+            case "admin":
+                return "مسؤول";
+            case "member":
+                return "عضو";
+            default:
+                return "الدور غير محدد";
+        }
+    }
+
+    private String safe(String value, String fallback) {
+        if (value == null || value.trim().isEmpty()
+                || "null".equalsIgnoreCase(value.trim())) {
+            return fallback;
+        }
+
+        return value.trim();
+    }
+
+    private String errorMessage(Exception error) {
+        if (error == null || error.getMessage() == null
+                || error.getMessage().trim().isEmpty()) {
+            return "حدث خطأ أثناء الاتصال بالخدمة. حاول مرة أخرى.";
+        }
+
+        return error.getMessage();
+    }
+
     private View separator() {
         View line = new View(this);
         line.setBackgroundColor(divider);
         line.setLayoutParams(
-                new LinearLayout.LayoutParams(-1, dp(1)));
+                new LinearLayout.LayoutParams(-1, dp(1))
+        );
         return line;
     }
 
@@ -291,13 +599,12 @@ public final class GroupSettingsActivity extends BaseActivity {
         view.setTextColor(color);
 
         if (bold) {
-            view.setTypeface(
-                    Typeface.DEFAULT, Typeface.BOLD);
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
 
         return view;
     }
-
+    
     private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
@@ -308,7 +615,7 @@ public final class GroupSettingsActivity extends BaseActivity {
     private int dp(float value) {
         return (int) (
                 value * getResources()
-                        .getDisplayMetrics().density + 0.5f);
+                        .getDisplayMetrics().density + 0.5f
+        );
     }
-                       }
-                          
+}
