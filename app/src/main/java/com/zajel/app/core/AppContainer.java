@@ -2,6 +2,7 @@ package com.zajel.app.core;
 
 import android.content.Context;
 
+import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.AndroidContactsRepository;
 import com.zajel.app.data.AuthRepository;
 import com.zajel.app.data.B2MediaStorageRepository;
@@ -17,6 +18,7 @@ import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.data.RoomRepository;
 import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.data.SecurityRepository;
+import com.zajel.app.data.SupabaseAccountRepository;
 import com.zajel.app.data.SupabaseAuthRepository;
 import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
@@ -36,6 +38,7 @@ public final class AppContainer {
 
     public final AuthRepository auth;
     public final ProfileRepository profiles;
+    public final AccountRepository accounts;
     public final ChatRepository chats;
     public final GroupRepository groups;
     public final RoomRepository rooms;
@@ -47,7 +50,7 @@ public final class AppContainer {
     public final SecurityRepository security;
 
     public final SupabaseFriendRequestRepository friendRequests;
-
+    
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
 
@@ -64,7 +67,10 @@ public final class AppContainer {
         auth = new SupabaseAuthRepository(api, sessionStore);
 
         profiles =
-                new SupabaseProfileRepository(app, api, sessionStore); // تم التعديل
+                new SupabaseProfileRepository(app, api, sessionStore);
+
+        accounts =
+                new SupabaseAccountRepository(api, sessionStore);
 
         chats = new SupabaseChatRepository(
                 app,
@@ -99,4 +105,4 @@ public final class AppContainer {
         friendRequests =
                 new SupabaseFriendRequestRepository(api, sessionStore);
     }
-            }
+}
