@@ -44,7 +44,13 @@ public final class LocalProfileCache {
             JSONObject value = new JSONObject()
                     .put("username", nz(profile.username))
                     .put("display_name", nz(profile.displayName))
-                    .put("avatar_url", nz(profile.avatarUrl));
+                    .put("avatar_url", nz(profile.avatarUrl))
+                    .put("display_name_changed_at",
+                            nz(profile.displayNameChangedAt))
+                    .put("username_changed_at",
+                            nz(profile.usernameChangedAt))
+                    .put("backup_email", nz(profile.backupEmail))
+                    .put("backup_phone", nz(profile.backupPhone));
 
             prefs.edit()
                     .putString(profileKey(userId), value.toString())
@@ -73,7 +79,11 @@ public final class LocalProfileCache {
                     userId,
                     value.optString("username", ""),
                     value.optString("display_name", ""),
-                    value.optString("avatar_url", "")
+                    value.optString("avatar_url", ""),
+                    value.optString("display_name_changed_at", ""),
+                    value.optString("username_changed_at", ""),
+                    value.optString("backup_email", ""),
+                    value.optString("backup_phone", "")
             );
         } catch (Exception error) {
             return null;
@@ -127,4 +137,4 @@ public final class LocalProfileCache {
     private static String nz(String value) {
         return value == null ? "" : value;
     }
-                                        }
+}
