@@ -69,6 +69,12 @@
             android:name=".ProfileSettingsActivity"
             android:exported="false" />
 
+        <!-- جديد: صفحة الحساب (الاسم، اسم المستخدم، البريد، الهاتف) -->
+        <activity
+            android:name=".AccountActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".ExploreActivity"
             android:exported="false" />
