@@ -17,11 +17,11 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.widget.PopupMenu;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -70,6 +70,7 @@ public final class ChatActivity extends BaseActivity {
     private String currentUserId;
     private String groupId;
     private String currentGroupRole = "member";
+
     private TextView groupMenuButton;
     private TextView groupManageButton;
 
@@ -105,8 +106,10 @@ public final class ChatActivity extends BaseActivity {
             long seconds = recorder.elapsedMillis() / 1000;
 
             recordingTime.setText(String.format(
-                    Locale.US, "●  جارٍ التسجيل  %d:%02d",
-                    seconds / 60, seconds % 60));
+                    Locale.US,
+                    "●  جارٍ التسجيل  %d:%02d",
+                    seconds / 60,
+                    seconds % 60));
 
             handler.postDelayed(this, 500);
         }
@@ -128,13 +131,16 @@ public final class ChatActivity extends BaseActivity {
         }
 
         currentUserId = session.userId;
-        conversationId = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
+        conversationId =
+                getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         conversationTitle =
                 getIntent().getStringExtra(EXTRA_CONVERSATION_TITLE);
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
 
         if (conversationId == null || conversationId.trim().isEmpty()) {
-            Toast.makeText(this, "معرّف المحادثة غير صالح.",
+            Toast.makeText(
+                    this,
+                    "معرّف المحادثة غير صالح.",
                     Toast.LENGTH_LONG).show();
             finish();
             return;
@@ -146,7 +152,7 @@ public final class ChatActivity extends BaseActivity {
         }
 
         attachments = new AttachmentBinder(this, container.chats);
-        recorder = new VoiceRecorder(this, () -> finishRecording());
+        recorder = new VoiceRecorder(this, this::finishRecording);
 
         buildScreen();
         loadMessages();
@@ -192,8 +198,6 @@ public final class ChatActivity extends BaseActivity {
         accentText = getColor(R.color.zajel_accent_text);
     }
 
-    // ───────────── الواجهة ─────────────
-
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -211,7 +215,8 @@ public final class ChatActivity extends BaseActivity {
 
         messagesContainer = new LinearLayout(this);
         messagesContainer.setOrientation(LinearLayout.VERTICAL);
-        messagesContainer.setPadding(dp(12), dp(12), dp(12), dp(12));
+        messagesContainer.setPadding(
+                dp(12), dp(12), dp(12), dp(12));
         messagesScroll.addView(messagesContainer);
 
         messagesScroll.addOnLayoutChangeListener(
@@ -222,7 +227,8 @@ public final class ChatActivity extends BaseActivity {
                     }
                 });
 
-        root.addView(messagesScroll,
+        root.addView(
+                messagesScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         statusText = text("", 13, muted, false);
@@ -256,14 +262,18 @@ public final class ChatActivity extends BaseActivity {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(8), 0, dp(8), 0);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(
+                title,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView videoCall = icon("🎥", "مكالمة فيديو");
-        videoCall.setOnClickListener(v -> showCallNotice("مكالمة الفيديو"));
+        videoCall.setOnClickListener(
+                v -> showCallNotice("مكالمة الفيديو"));
         header.addView(videoCall, square(44));
 
         TextView voiceCall = icon("📞", "مكالمة صوتية");
-        voiceCall.setOnClickListener(v -> showCallNotice("المكالمة الصوتية"));
+        voiceCall.setOnClickListener(
+                v -> showCallNotice("المكالمة الصوتية"));
         header.addView(voiceCall, square(44));
 
         if (isGroupChat()) {
@@ -294,17 +304,17 @@ public final class ChatActivity extends BaseActivity {
 
     private boolean isGroupManager() {
         String role = currentGroupRole == null
-                ? "" : currentGroupRole.trim().toLowerCase(Locale.ROOT);
+                ? ""
+                : currentGroupRole.trim().toLowerCase(Locale.ROOT);
 
         return "owner".equals(role)
                 || "مالك".equals(role)
                 || "admin".equals(role)
                 || "administrator".equals(role)
-                || "moderator".equals(role)
-                || "مشرف".equals(role);
+                || "مسؤول".equals(role)
+                || "مدير".equals(role);
     }
-
-    private void loadCurrentGroupRole() {
+        private void loadCurrentGroupRole() {
         container.groups.members(
                 groupId,
                 new GroupRepository.Callback<List<GroupMember>>() {
@@ -355,7 +365,7 @@ public final class ChatActivity extends BaseActivity {
     }
 
     private void showGroupMemberMenu() {
-        if (!isGroupChat()) {
+        if (!isGroupChat() || groupMenuButton == null) {
             return;
         }
 
@@ -368,7 +378,8 @@ public final class ChatActivity extends BaseActivity {
                 .setOnMenuItemClickListener(item -> {
                     getPreferences(Context.MODE_PRIVATE).edit()
                             .putBoolean(
-                                    "group_muted_" + groupId, !mutedNow)
+                                    "group_muted_" + groupId,
+                                    !mutedNow)
                             .apply();
 
                     Toast.makeText(
@@ -391,22 +402,64 @@ public final class ChatActivity extends BaseActivity {
     }
 
     private void showGroupManagementMenu() {
-        if (!isGroupManager()) {
-            Toast.makeText(this, "ليس لديك صلاحية إدارة المجموعة",
-                    Toast.LENGTH_SHORT).show();
+        if (!isGroupChat() || !isGroupManager()) {
+            return;
+        }
+
+        if (groupManageButton == null) {
             return;
         }
 
         PopupMenu menu = new PopupMenu(this, groupManageButton);
 
-        menu.getMenu().add("أعضاء المجموعة")
+        menu.getMenu().add("إدارة الأعضاء")
                 .setOnMenuItemClickListener(item -> {
-                    showGroupMembers();
+                    Intent intent = new Intent(
+                            ChatActivity.this,
+                            GroupManagementActivity.class);
+
+                    intent.putExtra(
+                            GroupManagementActivity.EXTRA_GROUP_ID,
+                            groupId);
+                    intent.putExtra(
+                            GroupManagementActivity.EXTRA_GROUP_TITLE,
+                            conversationTitle);
+
+                    startActivity(intent);
                     return true;
                 });
-                menu.getMenu().add("طلبات الانضمام")
+
+        menu.getMenu().add("طلبات الانضمام")
                 .setOnMenuItemClickListener(item -> {
-                    showJoinRequests();
+                    Intent intent = new Intent(
+                            ChatActivity.this,
+                            GroupJoinRequestsActivity.class);
+
+                    intent.putExtra(
+                            GroupJoinRequestsActivity.EXTRA_GROUP_ID,
+                            groupId);
+                    intent.putExtra(
+                            GroupJoinRequestsActivity.EXTRA_GROUP_TITLE,
+                            conversationTitle);
+
+                    startActivity(intent);
+                    return true;
+                });
+
+        menu.getMenu().add("إعدادات المجموعة")
+                .setOnMenuItemClickListener(item -> {
+                    Intent intent = new Intent(
+                            ChatActivity.this,
+                            GroupSettingsActivity.class);
+
+                    intent.putExtra(
+                            GroupSettingsActivity.EXTRA_GROUP_ID,
+                            groupId);
+                    intent.putExtra(
+                            GroupSettingsActivity.EXTRA_GROUP_TITLE,
+                            conversationTitle);
+
+                    startActivity(intent);
                     return true;
                 });
 
@@ -428,23 +481,26 @@ public final class ChatActivity extends BaseActivity {
 
                             if (members != null) {
                                 for (GroupMember member : members) {
-                                    if (member != null) {
-                                        details.append(
-                                                member.userId == null
-                                                        ? "عضو"
-                                                        : member.userId);
-                                        details.append(" — ");
-                                        details.append(
-                                                member.role == null
-                                                        ? "member"
-                                                        : member.role);
-                                        details.append("\n");
+                                    if (member == null) {
+                                        continue;
                                     }
+
+                                    details.append(
+                                            member.userId == null
+                                                    ? "عضو"
+                                                    : member.userId);
+                                    details.append(" — ");
+                                    details.append(
+                                            member.role == null
+                                                    ? "member"
+                                                    : member.role);
+                                    details.append("\n");
                                 }
                             }
 
                             if (details.length() == 0) {
-                                details.append("لا يوجد أعضاء لعرضهم.");
+                                details.append(
+                                        "لا يوجد أعضاء لعرضهم.");
                             }
 
                             new AlertDialog.Builder(ChatActivity.this)
@@ -459,109 +515,6 @@ public final class ChatActivity extends BaseActivity {
                     public void error(Exception error) {
                         runOnUiThread(() -> showError(
                                 "تعذر تحميل أعضاء المجموعة."));
-                    }
-                });
-    }
-
-    private void showJoinRequests() {
-        if (!isGroupManager()) {
-            return;
-        }
-
-        container.groups.joinRequests(
-                groupId,
-                new GroupRepository.Callback<
-                        List<GroupRepository.JoinRequest>>() {
-                    @Override
-                    public void success(
-                            List<GroupRepository.JoinRequest> requests) {
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-
-                            if (requests == null || requests.isEmpty()) {
-                                new AlertDialog.Builder(ChatActivity.this)
-                                        .setTitle("طلبات الانضمام")
-                                        .setMessage(
-                                                "لا توجد طلبات انضمام معلّقة.")
-                                        .setPositiveButton("حسنًا", null)
-                                        .show();
-                                return;
-                            }
-
-                            String[] labels = new String[requests.size()];
-
-                            for (int i = 0; i < requests.size(); i++) {
-                                GroupRepository.JoinRequest request =
-                                        requests.get(i);
-
-                                labels[i] = request == null
-                                        || request.userId == null
-                                        ? "طلب انضمام"
-                                        : request.userId;
-                            }
-
-                            new AlertDialog.Builder(ChatActivity.this)
-                                    .setTitle("طلبات الانضمام")
-                                    .setItems(labels, (dialog, which) ->
-                                            reviewJoinRequest(
-                                                    requests.get(which)))
-                                    .setNegativeButton("إغلاق", null)
-                                    .show();
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> showError(
-                                "تعذر تحميل طلبات الانضمام."));
-                    }
-                });
-    }
-
-    private void reviewJoinRequest(
-            GroupRepository.JoinRequest request) {
-        if (request == null || request.id == null
-                || !isGroupManager()) {
-            return;
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle("مراجعة طلب الانضمام")
-                .setMessage("هل تريد قبول هذا الطلب؟")
-                .setPositiveButton("قبول", (dialog, which) ->
-                        sendJoinRequestDecision(request.id, true))
-                .setNegativeButton("رفض", (dialog, which) ->
-                        sendJoinRequestDecision(request.id, false))
-                .setNeutralButton("إلغاء", null)
-                .show();
-    }
-
-    private void sendJoinRequestDecision(
-            String requestId, boolean approve) {
-        container.groups.reviewJoinRequest(
-                requestId,
-                approve,
-                new GroupRepository.Callback<String>() {
-                    @Override
-                    public void success(String value) {
-                        runOnUiThread(() -> {
-                            if (!isFinishing() && !isDestroyed()) {
-                                Toast.makeText(
-                                        ChatActivity.this,
-                                        approve
-                                                ? "تم قبول الطلب"
-                                                : "تم رفض الطلب",
-                                        Toast.LENGTH_SHORT).show();
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> showError(
-                                "تعذر تنفيذ القرار. تحقق من صلاحياتك واتصالك."));
                     }
                 });
     }
@@ -581,7 +534,9 @@ public final class ChatActivity extends BaseActivity {
         messageInput.setHint("اكتب رسالتك...");
         messageInput.setPadding(dp(14), dp(8), dp(14), dp(8));
         messageInput.setBackground(rounded(inputColor, dp(22)));
-        bar.addView(messageInput,
+
+        bar.addView(
+                messageInput,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         attachButton = icon("📎", "إرفاق ملف");
@@ -604,12 +559,20 @@ public final class ChatActivity extends BaseActivity {
         messageInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(
-                    CharSequence s, int start, int count, int after) { }
+                    CharSequence s,
+                    int start,
+                    int count,
+                    int after) {
+            }
 
             @Override
             public void onTextChanged(
-                    CharSequence s, int start, int before, int count) {
+                    CharSequence s,
+                    int start,
+                    int before,
+                    int count) {
                 boolean typing = hasText();
+
                 actionButton.setText(typing ? "➤" : "🎤");
                 actionButton.setScaleX(typing ? -1f : 1f);
                 actionButton.setContentDescription(
@@ -617,7 +580,8 @@ public final class ChatActivity extends BaseActivity {
             }
 
             @Override
-            public void afterTextChanged(Editable s) { }
+            public void afterTextChanged(Editable s) {
+            }
         });
 
         return bar;
@@ -635,7 +599,8 @@ public final class ChatActivity extends BaseActivity {
 
         recordingTime = text("", 15, ink, true);
         recordingTime.setGravity(Gravity.CENTER);
-        bar.addView(recordingTime,
+        bar.addView(
+                recordingTime,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView send = icon("➤", "إرسال التسجيل");
@@ -646,11 +611,8 @@ public final class ChatActivity extends BaseActivity {
         bar.addView(send, square(46));
 
         return bar;
-    }
-
-    // ───────────── عرض الرسائل ─────────────
-
-    private void loadMessages() {
+                            }
+        private void loadMessages() {
         if (isFinishing() || messagesContainer == null) {
             return;
         }
@@ -669,9 +631,10 @@ public final class ChatActivity extends BaseActivity {
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showStatus(isOnline()
-                                ? "تعذر تحميل الرسائل. اضغط ⟳ للمحاولة."
-                                : "لا يوجد اتصال بالإنترنت."));
+                        runOnUiThread(() -> showStatus(
+                                isOnline()
+                                        ? "تعذر تحميل الرسائل. اضغط ⟳ للمحاولة."
+                                        : "لا يوجد اتصال بالإنترنت."));
                     }
                 });
     }
@@ -722,17 +685,25 @@ public final class ChatActivity extends BaseActivity {
         if (message.attachment != null) {
             attachments.bind(bubble, message.attachment, textColor);
         } else {
-            String body = message.body == null ? "" : message.body.trim();
+            String body = message.body == null
+                    ? ""
+                    : message.body.trim();
 
             TextView content = text(
                     body.isEmpty() ? "رسالة بدون محتوى" : body,
-                    16, textColor, false);
+                    16,
+                    textColor,
+                    false);
+
             content.setMaxWidth((int) (getResources()
                     .getDisplayMetrics().widthPixels * 0.72f));
+
             bubble.addView(content);
         }
 
-        wrapper.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
+        wrapper.addView(
+                bubble,
+                new LinearLayout.LayoutParams(-2, -2));
 
         String when = formatDate(message.createdAt);
 
@@ -745,6 +716,7 @@ public final class ChatActivity extends BaseActivity {
             LinearLayout.LayoutParams params =
                     new LinearLayout.LayoutParams(-2, -2);
             params.topMargin = dp(2);
+
             wrapper.addView(date, params);
         }
 
@@ -765,7 +737,9 @@ public final class ChatActivity extends BaseActivity {
                     : day.equals(today.minusDays(1))
                     ? "أمس"
                     : time.format(
-                            DateTimeFormatter.ofPattern("d/M/yyyy", arabic));
+                            DateTimeFormatter.ofPattern(
+                                    "d/M/yyyy",
+                                    arabic));
 
             return date + "  •  " + time.format(
                     DateTimeFormatter.ofPattern("h:mm a", arabic));
@@ -773,8 +747,7 @@ public final class ChatActivity extends BaseActivity {
         } catch (Exception error) {
             return "";
         }
-                                     }
-        // ───────────── الرسائل النصية ─────────────
+    }
 
     private void sendMessage() {
         String body = messageInput.getText().toString().trim();
@@ -784,7 +757,8 @@ public final class ChatActivity extends BaseActivity {
         }
 
         if (!isOnline()) {
-            showStatus("لا يوجد اتصال بالإنترنت. لم تُرسل الرسالة.");
+            showStatus(
+                    "لا يوجد اتصال بالإنترنت. لم تُرسل الرسالة.");
             return;
         }
 
@@ -824,14 +798,13 @@ public final class ChatActivity extends BaseActivity {
 
                             setSending(false);
                             showStatus("تعذر إرسال الرسالة.");
-                            showError("لم يتم إرسال الرسالة. تحقق من "
-                                    + "الاتصال ثم حاول مجددًا.");
+                            showError(
+                                    "لم يتم إرسال الرسالة. تحقق من "
+                                            + "الاتصال ثم حاول مجددًا.");
                         });
                     }
                 });
     }
-
-    // ───────────── الرسائل الصوتية ─────────────
 
     private void requestRecording() {
         if (sending) {
@@ -839,14 +812,15 @@ public final class ChatActivity extends BaseActivity {
         }
 
         if (!isOnline()) {
-            showStatus("لا يوجد اتصال بالإنترنت. لا يمكن التسجيل الآن.");
+            showStatus(
+                    "لا يوجد اتصال بالإنترنت. لا يمكن التسجيل الآن.");
             return;
         }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(
-                    new String[] { Manifest.permission.RECORD_AUDIO },
+                    new String[] {Manifest.permission.RECORD_AUDIO},
                     REQUEST_MICROPHONE);
             return;
         }
@@ -856,9 +830,12 @@ public final class ChatActivity extends BaseActivity {
 
     @Override
     public void onRequestPermissionsResult(
-            int request, String[] permissions, int[] results) {
+            int request,
+            String[] permissions,
+            int[] results) {
 
-        super.onRequestPermissionsResult(request, permissions, results);
+        super.onRequestPermissionsResult(
+                request, permissions, results);
 
         if (request != REQUEST_MICROPHONE) {
             return;
@@ -868,8 +845,9 @@ public final class ChatActivity extends BaseActivity {
                 && results[0] == PackageManager.PERMISSION_GRANTED) {
             startRecording();
         } else {
-            showError("اسمح للتطبيق باستخدام الميكروفون من إعدادات "
-                    + "الهاتف لتسجيل رسالة صوتية.");
+            showError(
+                    "اسمح للتطبيق باستخدام الميكروفون من إعدادات "
+                            + "الهاتف لتسجيل رسالة صوتية.");
         }
     }
 
@@ -879,7 +857,8 @@ public final class ChatActivity extends BaseActivity {
         try {
             recorder.start();
         } catch (Exception error) {
-            showError("تعذر بدء التسجيل. تأكد أن الميكروفون غير مستخدم.");
+            showError(
+                    "تعذر بدء التسجيل. تأكد أن الميكروفون غير مستخدم.");
             return;
         }
 
@@ -907,8 +886,11 @@ public final class ChatActivity extends BaseActivity {
             return;
         }
 
-        upload(Uri.fromFile(voice), voice.getName(),
-                VoiceRecorder.MIME_TYPE, voice);
+        upload(
+                Uri.fromFile(voice),
+                voice.getName(),
+                VoiceRecorder.MIME_TYPE,
+                voice);
     }
 
     private void closeRecordingBar() {
@@ -916,12 +898,10 @@ public final class ChatActivity extends BaseActivity {
         recordingBar.setVisibility(View.GONE);
         composer.setVisibility(View.VISIBLE);
     }
-
-    // ───────────── المرفقات ─────────────
-
-    private void chooseAttachment() {
+        private void chooseAttachment() {
         if (!isOnline()) {
-            showStatus("لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
+            showStatus(
+                    "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
             return;
         }
 
@@ -932,13 +912,16 @@ public final class ChatActivity extends BaseActivity {
         try {
             startActivityForResult(intent, REQUEST_ATTACHMENT);
         } catch (Exception error) {
-            showError("تعذر فتح نافذة اختيار الملفات على جهازك.");
+            showError(
+                    "تعذر فتح نافذة اختيار الملفات على جهازك.");
         }
     }
 
     @Override
     protected void onActivityResult(
-            int requestCode, int resultCode, Intent data) {
+            int requestCode,
+            int resultCode,
+            Intent data) {
 
         super.onActivityResult(requestCode, resultCode, data);
 
@@ -962,8 +945,10 @@ public final class ChatActivity extends BaseActivity {
     private String displayName(Uri uri) {
         try (Cursor cursor = getContentResolver().query(
                 uri,
-                new String[] { OpenableColumns.DISPLAY_NAME },
-                null, null, null)) {
+                new String[] {OpenableColumns.DISPLAY_NAME},
+                null,
+                null,
+                null)) {
 
             if (cursor != null && cursor.moveToFirst()) {
                 String name = cursor.getString(0);
@@ -973,15 +958,21 @@ public final class ChatActivity extends BaseActivity {
                 }
             }
         } catch (Exception ignored) {
-            // نستخدم اسمًا بديلًا.
         }
 
         String last = uri.getLastPathSegment();
-        return last == null || last.trim().isEmpty() ? "attachment" : last;
+
+        return last == null || last.trim().isEmpty()
+                ? "attachment"
+                : last;
     }
 
-    /** @param temporary ملف التسجيل الصوتي، أو null للملفات المختارة. */
-    private void upload(Uri uri, String name, String mime, File temporary) {
+    private void upload(
+            Uri uri,
+            String name,
+            String mime,
+            File temporary) {
+
         if (sending) {
             delete(temporary);
             return;
@@ -991,7 +982,10 @@ public final class ChatActivity extends BaseActivity {
         showStatus("جارٍ رفع الملف وإرساله...");
 
         container.chats.sendAttachment(
-                conversationId, uri, name, mime,
+                conversationId,
+                uri,
+                name,
+                mime,
                 new ChatRepository.Callback<Message>() {
                     @Override
                     public void success(Message sent) {
@@ -1020,12 +1014,14 @@ public final class ChatActivity extends BaseActivity {
                             showStatus("تعذر إرسال الملف.");
 
                             AlertDialog.Builder dialog =
-                                    new AlertDialog.Builder(ChatActivity.this)
+                                    new AlertDialog.Builder(
+                                            ChatActivity.this)
                                             .setMessage(
                                                     describeUploadError(error))
                                             .setNegativeButton(
                                                     "إغلاق",
-                                                    (d, w) -> delete(temporary))
+                                                    (d, w) ->
+                                                            delete(temporary))
                                             .setOnCancelListener(
                                                     d -> delete(temporary));
 
@@ -1033,7 +1029,10 @@ public final class ChatActivity extends BaseActivity {
                                 dialog.setPositiveButton(
                                         "إعادة الإرسال",
                                         (d, w) -> upload(
-                                                uri, name, mime, temporary));
+                                                uri,
+                                                name,
+                                                mime,
+                                                temporary));
                             }
 
                             dialog.show();
@@ -1044,34 +1043,40 @@ public final class ChatActivity extends BaseActivity {
 
     private String describeUploadError(Exception error) {
         String code = error == null || error.getMessage() == null
-                ? "unknown_error" : error.getMessage();
-
-        String reason;
+                ? "unknown_error"
+                : error.getMessage();
 
         if (code.contains("request_failed_401")) {
-            reason = "انتهت جلسة الدخول. سجّل الخروج ثم الدخول مجددًا.";
-        } else if (code.contains("request_failed_503")) {
-            reason = "خادم الملفات غير مهيّأ بعد.";
-        } else if (code.contains("request_failed_404")) {
-            reason = "مسار الرفع غير موجود على الخادم.";
-        } else if (code.contains("request_failed_413")
-                || code.contains("invalid_media_size")) {
-            reason = "الملف فارغ أو أكبر من 25 ميجابايت.";
-        } else if (code.contains("request_failed_400")) {
-            reason = "نوع الملف غير مدعوم.";
-        } else if (code.contains("backblaze_upload_failed_")) {
-            reason = "رفض Backblaze استلام الملف.";
-        } else if (code.contains("HTTP ")) {
-            reason = "تم رفع الملف لكن فشل حفظ الرسالة.";
-        } else {
-            reason = "مشكلة في الاتصال أو خطأ غير متوقع.";
+            return "انتهت جلسة الدخول. سجّل الخروج ثم الدخول مجددًا.";
         }
 
-        return "لم يتم إرسال الملف.\n\n" + reason
-                + "\n\nالرمز التقني:\n" + code;
-    }
+        if (code.contains("request_failed_503")) {
+            return "خادم الملفات غير مهيّأ بعد.";
+        }
 
-    // ───────────── أدوات مساعدة ─────────────
+        if (code.contains("request_failed_404")) {
+            return "مسار الرفع غير موجود على الخادم.";
+        }
+
+        if (code.contains("request_failed_413")
+                || code.contains("invalid_media_size")) {
+            return "الملف فارغ أو أكبر من 25 ميجابايت.";
+        }
+
+        if (code.contains("request_failed_400")) {
+            return "نوع الملف غير مدعوم.";
+        }
+
+        if (code.contains("backblaze_upload_failed_")) {
+            return "رفض خادم الملفات استلام الملف.";
+        }
+
+        if (code.contains("HTTP ")) {
+            return "تم رفع الملف لكن فشل حفظ الرسالة.";
+        }
+
+        return "مشكلة في الاتصال أو خطأ غير متوقع.";
+    }
 
     private void showCallNotice(String type) {
         showError(type + " ستعمل بعد إضافة المرحلة الثانية.");
@@ -1103,7 +1108,9 @@ public final class ChatActivity extends BaseActivity {
 
     private void scrollToBottom() {
         messagesScroll.post(() ->
-                messagesScroll.scrollTo(0, messagesContainer.getBottom()));
+                messagesScroll.scrollTo(
+                        0,
+                        messagesContainer.getBottom()));
     }
 
     private void hideKeyboard() {
@@ -1112,12 +1119,16 @@ public final class ChatActivity extends BaseActivity {
 
         if (manager != null) {
             manager.hideSoftInputFromWindow(
-                    messageInput.getWindowToken(), 0);
+                    messageInput.getWindowToken(),
+                    0);
         }
     }
 
     private boolean hasText() {
-        return !messageInput.getText().toString().trim().isEmpty();
+        return !messageInput.getText()
+                .toString()
+                .trim()
+                .isEmpty();
     }
 
     private boolean isOnline() {
@@ -1131,7 +1142,10 @@ public final class ChatActivity extends BaseActivity {
     }
 
     private TextView text(
-            String value, float size, int color, boolean bold) {
+            String value,
+            float size,
+            int color,
+            boolean bold) {
 
         TextView view = new TextView(this);
         view.setText(value);
@@ -1146,17 +1160,23 @@ public final class ChatActivity extends BaseActivity {
         return view;
     }
 
-    private TextView icon(String symbol, String description) {
+    private TextView icon(
+            String symbol,
+            String description) {
+
         TextView view = text(symbol, 20, ink, false);
         view.setGravity(Gravity.CENTER);
         view.setContentDescription(description);
         view.setClickable(true);
         view.setFocusable(true);
+
         return view;
     }
 
     private LinearLayout.LayoutParams square(int size) {
-        return new LinearLayout.LayoutParams(dp(size), dp(size));
+        return new LinearLayout.LayoutParams(
+                dp(size),
+                dp(size));
     }
 
     private LinearLayout.LayoutParams spaced(int size) {
@@ -1165,10 +1185,14 @@ public final class ChatActivity extends BaseActivity {
         return params;
     }
 
-    private GradientDrawable rounded(int color, int radius) {
+    private GradientDrawable rounded(
+            int color,
+            int radius) {
+
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
+
         return drawable;
     }
 
@@ -1176,4 +1200,4 @@ public final class ChatActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                                         }
+            }
