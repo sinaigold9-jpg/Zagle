@@ -5,12 +5,12 @@ import com.zajel.app.domain.Group;
 import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.UserSession;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 public final class SupabaseGroupRepository implements GroupRepository {
 
@@ -39,7 +39,11 @@ public final class SupabaseGroupRepository implements GroupRepository {
                                 + "avatar_url,is_private,owner_id)";
 
                 JSONObject response = api.request(
-                        "GET", path, user.accessToken, null);
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
 
                 JSONArray rows = response.optJSONArray("rows");
                 List<Group> result = new ArrayList<>();
@@ -83,7 +87,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 if (title == null || title.trim().isEmpty()) {
                     throw new IllegalArgumentException(
-                            "اسم المجموعة مطلوب.");
+                            "اسم المجموعة مطلوب."
+                    );
                 }
 
                 JSONObject payload = new JSONObject()
@@ -105,21 +110,24 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 if (rows == null || rows.length() == 0) {
                     throw new IllegalStateException(
-                            "لم تُرجع خدمة إنشاء المجموعة معرّف المجموعة.");
+                            "لم تُرجع خدمة إنشاء المجموعة معرّف المجموعة."
+                    );
                 }
 
                 JSONObject created = rows.optJSONObject(0);
 
                 if (created == null) {
                     throw new IllegalStateException(
-                            "استجابة إنشاء المجموعة غير صالحة.");
+                            "استجابة إنشاء المجموعة غير صالحة."
+                    );
                 }
 
                 String groupId = created.optString("group_id", "");
 
                 if (isInvalidRpcValue(groupId)) {
                     throw new IllegalStateException(
-                            "لم يتم استلام معرّف المجموعة.");
+                            "لم يتم استلام معرّف المجموعة."
+                    );
                 }
 
                 String path =
@@ -129,21 +137,27 @@ public final class SupabaseGroupRepository implements GroupRepository {
                                 + "avatar_url,is_private,owner_id";
 
                 JSONObject groupResponse = api.request(
-                        "GET", path, user.accessToken, null);
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
 
                 JSONArray groupRows =
                         groupResponse.optJSONArray("rows");
 
                 if (groupRows == null || groupRows.length() == 0) {
                     throw new IllegalStateException(
-                            "تم إنشاء المجموعة لكن تعذّر تحميل بياناتها.");
+                            "تم إنشاء المجموعة لكن تعذّر تحميل بياناتها."
+                    );
                 }
 
                 JSONObject groupObj = groupRows.optJSONObject(0);
 
                 if (groupObj == null) {
                     throw new IllegalStateException(
-                            "بيانات المجموعة المسترجعة غير صالحة.");
+                            "بيانات المجموعة المسترجعة غير صالحة."
+                    );
                 }
 
                 cb.success(toGroup(groupObj));
@@ -170,7 +184,11 @@ public final class SupabaseGroupRepository implements GroupRepository {
                                 + "&select=id,group_id,user_id,role";
 
                 JSONObject response = api.request(
-                        "GET", path, user.accessToken, null);
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
 
                 JSONArray rows = response.optJSONArray("rows");
                 List<GroupMember> result = new ArrayList<>();
@@ -208,14 +226,25 @@ public final class SupabaseGroupRepository implements GroupRepository {
             Callback<GroupMember> cb
     ) {
         Executors.newSingleThreadExecutor().execute(() -> {
-            cb.error(new UnsupportedOperationException(
-                    "إضافة الأعضاء المباشرة غير مفعّلة بأمان بعد. "
-                            + "يجب ربطها بخدمة تضيف العضو إلى المجموعة "
-                            + "والمحادثة المرتبطة معًا."
-            ));
+            try {
+                required();
+                requireId(groupId, "معرّف المجموعة");
+                requireId(userId, "معرّف العضو");
+
+                throw new UnsupportedOperationException(
+                        "إضافة الأعضاء غير مفعّلة حاليًا. "
+                                + "يجب توفير دالة آمنة في قاعدة البيانات "
+                                + "تضيف العضو إلى المجموعة والمحادثة "
+                                + "المرتبطة بهما في عملية واحدة."
+                );
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
         });
-                    }
-        @Override
+    }
+
+    @Override
     public void changeMemberRole(
             String groupId,
             String memberUserId,
@@ -233,7 +262,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         || (!"member".equals(newRole)
                         && !"admin".equals(newRole))) {
                     throw new IllegalArgumentException(
-                            "الدور الجديد يجب أن يكون عضوًا أو مسؤولًا.");
+                            "الدور الجديد يجب أن يكون عضوًا أو مسؤولًا."
+                    );
                 }
 
                 JSONObject payload = new JSONObject()
@@ -316,7 +346,11 @@ public final class SupabaseGroupRepository implements GroupRepository {
                                 + "&order=created_at.desc";
 
                 JSONObject response = api.request(
-                        "GET", path, user.accessToken, null);
+                        "GET",
+                        path,
+                        user.accessToken,
+                        null
+                );
 
                 JSONArray rows = response.optJSONArray("rows");
                 List<JoinRequest> result = new ArrayList<>();
@@ -406,14 +440,16 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 if (rows == null || rows.length() == 0) {
                     throw new IllegalStateException(
-                            "لم يتم العثور على المجموعة.");
+                            "لم يتم العثور على المجموعة."
+                    );
                 }
 
                 JSONObject row = rows.optJSONObject(0);
 
                 if (row == null) {
                     throw new IllegalStateException(
-                            "تعذّر قراءة بيانات المجموعة.");
+                            "تعذّر قراءة بيانات المجموعة."
+                    );
                 }
 
                 String conversationId =
@@ -421,7 +457,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 if (isInvalidRpcValue(conversationId)) {
                     throw new IllegalStateException(
-                            "لا توجد محادثة مرتبطة بهذه المجموعة.");
+                            "لا توجد محادثة مرتبطة بهذه المجموعة."
+                    );
                 }
 
                 cb.success(conversationId);
@@ -430,8 +467,9 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 cb.error(e);
             }
         });
-                        }
-        private String rpcUuid(
+    }
+
+    private String rpcUuid(
             JSONObject response,
             String functionName
     ) throws Exception {
@@ -441,7 +479,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
             throw new IllegalStateException(
                     "لم تُرجع خدمة "
                             + functionName
-                            + " معرّفًا صالحًا.");
+                            + " معرّفًا صالحًا."
+            );
         }
 
         return value;
@@ -454,7 +493,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
         if (response == null) {
             throw new IllegalStateException(
-                    "لم تصل استجابة من خدمة المجموعة.");
+                    "لم تصل استجابة من خدمة المجموعة."
+            );
         }
 
         String value = response.optString("value", "");
@@ -479,7 +519,9 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                         if (keys.hasNext()) {
                             value = row.optString(
-                                    keys.next(), "");
+                                    keys.next(),
+                                    ""
+                            );
                         }
                     }
                 }
@@ -498,9 +540,14 @@ public final class SupabaseGroupRepository implements GroupRepository {
     private UserSession required() {
         UserSession current = sessions.read();
 
-        if (current == null) {
+        if (current == null
+                || current.userId == null
+                || current.userId.trim().isEmpty()
+                || current.accessToken == null
+                || current.accessToken.trim().isEmpty()) {
             throw new IllegalStateException(
-                    "يجب تسجيل الدخول أولًا.");
+                    "يجب تسجيل الدخول أولًا."
+            );
         }
 
         return current;
@@ -511,7 +558,8 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 || value.trim().isEmpty()
                 || "null".equalsIgnoreCase(value.trim())) {
             throw new IllegalArgumentException(
-                    label + " مطلوب.");
+                    label + " مطلوب."
+            );
         }
     }
 
@@ -525,4 +573,4 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-    }
+                    }
