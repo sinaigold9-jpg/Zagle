@@ -319,8 +319,8 @@ public final class MainActivity extends BaseActivity {
         }
 
         filterFriends("");
-                     }
-    
+    }
+
     private final class HeaderIconView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -419,9 +419,8 @@ public final class MainActivity extends BaseActivity {
 
             paint.setStyle(Paint.Style.FILL);
         }
-    }
-
-    // تم التعديل: حُذف عنصر "الخصوصية والأمان" لأنه انتقل إلى
+            }
+        // تم التعديل: حُذف عنصر "الخصوصية والأمان" لأنه انتقل إلى
     // إعدادات الملف الشخصي (ProfileSettingsActivity).
     private void showNavigationMenu(View anchor) {
         showAppMenu("القائمة الرئيسية", new String[] {
@@ -443,6 +442,13 @@ public final class MainActivity extends BaseActivity {
         });
     }
 
+    // فتح شاشة المجموعات على تبويب إنشاء مجموعة مباشرة.
+    private void openGroupCreation() {
+        Intent intent = new Intent(this, GroupsActivity.class);
+        intent.putExtra(GroupsActivity.EXTRA_OPEN_CREATE, true);
+        startActivity(intent);
+    }
+
     private void showCreateMenu() {
         String[] choices = {
                 "إنشاء مجموعة",
@@ -451,7 +457,7 @@ public final class MainActivity extends BaseActivity {
         };
 
         showAppMenu("إنشاء جديد", choices, new Runnable[] {
-                () -> open(GroupsActivity.class),
+                () -> openGroupCreation(),
                 () -> showNotice(
                         "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
                 () -> open(ChannelsActivity.class)
@@ -527,7 +533,7 @@ public final class MainActivity extends BaseActivity {
                             .widthPixels * 0.88f),
                     -2);
         }
-                                }
+    }
 
     private void loadFriends() {
         if (loadingFriends) {
@@ -659,9 +665,8 @@ public final class MainActivity extends BaseActivity {
         friendRows.add(wrapper);
 
         row.setOnClickListener(v -> openFriendChat(friend, row));
-    }
-
-    private void openFriendChat(Friend friend, View row) {
+            }
+        private void openFriendChat(Friend friend, View row) {
         if (openingChat) {
             return;
         }
@@ -791,4 +796,4 @@ public final class MainActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-             }
+                                }
