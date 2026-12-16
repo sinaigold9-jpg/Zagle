@@ -3,6 +3,8 @@ package com.zajel.app.data;
 import com.zajel.app.domain.Group;
 import com.zajel.app.domain.GroupMember;
 
+import org.json.JSONObject;
+
 import java.util.List;
 
 public interface GroupRepository {
@@ -27,6 +29,33 @@ public interface GroupRepository {
             String userId,
             String role,
             Callback<GroupMember> cb
+    );
+
+    /**
+     * Load the actual group settings from Supabase.
+     *
+     * Expected JSON fields:
+     * is_private
+     * admin_only_messages
+     * members_can_invite
+     * members_can_edit_info
+     */
+    void getGroupSettings(
+            String groupId,
+            Callback<JSONObject> cb
+    );
+
+    /**
+     * Save group settings through a backend RPC.
+     * The backend must verify that the caller is authorized.
+     */
+    void updateGroupSettings(
+            String groupId,
+            boolean isPrivate,
+            boolean adminsOnlyMessages,
+            boolean membersCanInvite,
+            boolean membersCanEditInfo,
+            Callback<String> cb
     );
 
     /**
