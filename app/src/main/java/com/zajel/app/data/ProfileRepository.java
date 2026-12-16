@@ -21,6 +21,20 @@ public interface ProfileRepository {
             Callback<Profile> cb
     );
 
+    /**
+     * Updates only the fields that are not null.
+     * Pass null to keep a field unchanged, "" to clear it.
+     * The database enforces the 45-day (name) and 14-day
+     * (username) limits and rejects invalid values.
+     */
+    void updateIdentity(
+            String displayName,
+            String username,
+            String backupEmail,
+            String backupPhone,
+            Callback<Profile> cb
+    );
+
     /** The profile saved on this device, or null. Safe on the UI thread. */
     Profile cached();
 
