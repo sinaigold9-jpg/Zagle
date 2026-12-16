@@ -17,6 +17,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.widget.PopupMenu;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -28,6 +29,8 @@ import android.widget.Toast;
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
+import com.zajel.app.data.GroupRepository;
+import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.AttachmentBinder;
@@ -50,6 +53,9 @@ public final class ChatActivity extends BaseActivity {
     public static final String EXTRA_CONVERSATION_TITLE =
             "com.zajel.app.CONVERSATION_TITLE";
 
+    private static final String EXTRA_GROUP_ID =
+            "com.zajel.app.extra.GROUP_ID";
+
     private static final int REQUEST_ATTACHMENT = 7401;
     private static final int REQUEST_MICROPHONE = 7403;
 
@@ -62,6 +68,10 @@ public final class ChatActivity extends BaseActivity {
     private String conversationId;
     private String conversationTitle;
     private String currentUserId;
+    private String groupId;
+    private String currentGroupRole = "member";
+    private TextView groupMenuButton;
+    private TextView groupManageButton;
 
     private LinearLayout messagesContainer;
     private ScrollView messagesScroll;
@@ -121,6 +131,7 @@ public final class ChatActivity extends BaseActivity {
         conversationId = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         conversationTitle =
                 getIntent().getStringExtra(EXTRA_CONVERSATION_TITLE);
+        groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
 
         if (conversationId == null || conversationId.trim().isEmpty()) {
             Toast.makeText(this, "معرّف المحادثة غير صالح.",
@@ -139,6 +150,10 @@ public final class ChatActivity extends BaseActivity {
 
         buildScreen();
         loadMessages();
+
+        if (isGroupChat()) {
+            loadCurrentGroupRole();
+        }
     }
 
     @Override
@@ -199,7 +214,6 @@ public final class ChatActivity extends BaseActivity {
         messagesContainer.setPadding(dp(12), dp(12), dp(12), dp(12));
         messagesScroll.addView(messagesContainer);
 
-        // عند ظهور لوحة المفاتيح تبقى آخر رسالة ظاهرة.
         messagesScroll.addOnLayoutChangeListener(
                 (v, left, top, right, bottom,
                  oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -252,12 +266,304 @@ public final class ChatActivity extends BaseActivity {
         voiceCall.setOnClickListener(v -> showCallNotice("المكالمة الصوتية"));
         header.addView(voiceCall, square(44));
 
+        if (isGroupChat()) {
+            groupManageButton = text("إدارة", 13, accent, true);
+            groupManageButton.setGravity(Gravity.CENTER);
+            groupManageButton.setVisibility(View.GONE);
+            groupManageButton.setOnClickListener(
+                    v -> showGroupManagementMenu());
+            header.addView(groupManageButton, square(48));
+
+            groupMenuButton = icon("⋮", "خيارات المجموعة");
+            groupMenuButton.setOnClickListener(
+                    v -> showGroupMemberMenu());
+            header.addView(groupMenuButton, square(36));
+        }
+
         TextView refresh = icon("⟳", "تحديث");
         refresh.setTextColor(accent);
         refresh.setOnClickListener(v -> loadMessages());
         header.addView(refresh, square(40));
 
         return header;
+    }
+
+    private boolean isGroupChat() {
+        return groupId != null && !groupId.trim().isEmpty();
+    }
+
+    private boolean isGroupManager() {
+        String role = currentGroupRole == null
+                ? "" : currentGroupRole.trim().toLowerCase(Locale.ROOT);
+
+        return "owner".equals(role)
+                || "مالك".equals(role)
+                || "admin".equals(role)
+                || "administrator".equals(role)
+                || "moderator".equals(role)
+                || "مشرف".equals(role);
+    }
+
+    private void loadCurrentGroupRole() {
+        container.groups.members(
+                groupId,
+                new GroupRepository.Callback<List<GroupMember>>() {
+                    @Override
+                    public void success(List<GroupMember> members) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            currentGroupRole = "member";
+
+                            if (members != null) {
+                                for (GroupMember member : members) {
+                                    if (member != null
+                                            && currentUserId != null
+                                            && currentUserId.equals(
+                                                    member.userId)) {
+                                        currentGroupRole =
+                                                member.role == null
+                                                        ? "member"
+                                                        : member.role;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (groupManageButton != null) {
+                                groupManageButton.setVisibility(
+                                        isGroupManager()
+                                                ? View.VISIBLE
+                                                : View.GONE);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            currentGroupRole = "member";
+
+                            if (groupManageButton != null) {
+                                groupManageButton.setVisibility(View.GONE);
+                            }
+                        });
+                    }
+                });
+    }
+
+    private void showGroupMemberMenu() {
+        if (!isGroupChat()) {
+            return;
+        }
+
+        PopupMenu menu = new PopupMenu(this, groupMenuButton);
+
+        boolean mutedNow = getPreferences(Context.MODE_PRIVATE)
+                .getBoolean("group_muted_" + groupId, false);
+
+        menu.getMenu().add(mutedNow ? "إلغاء الكتم" : "كتم")
+                .setOnMenuItemClickListener(item -> {
+                    getPreferences(Context.MODE_PRIVATE).edit()
+                            .putBoolean(
+                                    "group_muted_" + groupId, !mutedNow)
+                            .apply();
+
+                    Toast.makeText(
+                            this,
+                            !mutedNow
+                                    ? "تم كتم المجموعة على هذا الجهاز"
+                                    : "تم إلغاء كتم المجموعة على هذا الجهاز",
+                            Toast.LENGTH_SHORT).show();
+
+                    return true;
+                });
+
+        menu.getMenu().add("أعضاء المجموعة")
+                .setOnMenuItemClickListener(item -> {
+                    showGroupMembers();
+                    return true;
+                });
+
+        menu.show();
+    }
+
+    private void showGroupManagementMenu() {
+        if (!isGroupManager()) {
+            Toast.makeText(this, "ليس لديك صلاحية إدارة المجموعة",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        PopupMenu menu = new PopupMenu(this, groupManageButton);
+
+        menu.getMenu().add("أعضاء المجموعة")
+                .setOnMenuItemClickListener(item -> {
+                    showGroupMembers();
+                    return true;
+                });
+                menu.getMenu().add("طلبات الانضمام")
+                .setOnMenuItemClickListener(item -> {
+                    showJoinRequests();
+                    return true;
+                });
+
+        menu.show();
+    }
+
+    private void showGroupMembers() {
+        container.groups.members(
+                groupId,
+                new GroupRepository.Callback<List<GroupMember>>() {
+                    @Override
+                    public void success(List<GroupMember> members) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            StringBuilder details = new StringBuilder();
+
+                            if (members != null) {
+                                for (GroupMember member : members) {
+                                    if (member != null) {
+                                        details.append(
+                                                member.userId == null
+                                                        ? "عضو"
+                                                        : member.userId);
+                                        details.append(" — ");
+                                        details.append(
+                                                member.role == null
+                                                        ? "member"
+                                                        : member.role);
+                                        details.append("\n");
+                                    }
+                                }
+                            }
+
+                            if (details.length() == 0) {
+                                details.append("لا يوجد أعضاء لعرضهم.");
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                    .setTitle("أعضاء المجموعة")
+                                    .setMessage(details.toString().trim())
+                                    .setPositiveButton("إغلاق", null)
+                                    .show();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> showError(
+                                "تعذر تحميل أعضاء المجموعة."));
+                    }
+                });
+    }
+
+    private void showJoinRequests() {
+        if (!isGroupManager()) {
+            return;
+        }
+
+        container.groups.joinRequests(
+                groupId,
+                new GroupRepository.Callback<
+                        List<GroupRepository.JoinRequest>>() {
+                    @Override
+                    public void success(
+                            List<GroupRepository.JoinRequest> requests) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (requests == null || requests.isEmpty()) {
+                                new AlertDialog.Builder(ChatActivity.this)
+                                        .setTitle("طلبات الانضمام")
+                                        .setMessage(
+                                                "لا توجد طلبات انضمام معلّقة.")
+                                        .setPositiveButton("حسنًا", null)
+                                        .show();
+                                return;
+                            }
+
+                            String[] labels = new String[requests.size()];
+
+                            for (int i = 0; i < requests.size(); i++) {
+                                GroupRepository.JoinRequest request =
+                                        requests.get(i);
+
+                                labels[i] = request == null
+                                        || request.userId == null
+                                        ? "طلب انضمام"
+                                        : request.userId;
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                    .setTitle("طلبات الانضمام")
+                                    .setItems(labels, (dialog, which) ->
+                                            reviewJoinRequest(
+                                                    requests.get(which)))
+                                    .setNegativeButton("إغلاق", null)
+                                    .show();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> showError(
+                                "تعذر تحميل طلبات الانضمام."));
+                    }
+                });
+    }
+
+    private void reviewJoinRequest(
+            GroupRepository.JoinRequest request) {
+        if (request == null || request.id == null
+                || !isGroupManager()) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("مراجعة طلب الانضمام")
+                .setMessage("هل تريد قبول هذا الطلب؟")
+                .setPositiveButton("قبول", (dialog, which) ->
+                        sendJoinRequestDecision(request.id, true))
+                .setNegativeButton("رفض", (dialog, which) ->
+                        sendJoinRequestDecision(request.id, false))
+                .setNeutralButton("إلغاء", null)
+                .show();
+    }
+
+    private void sendJoinRequestDecision(
+            String requestId, boolean approve) {
+        container.groups.reviewJoinRequest(
+                requestId,
+                approve,
+                new GroupRepository.Callback<String>() {
+                    @Override
+                    public void success(String value) {
+                        runOnUiThread(() -> {
+                            if (!isFinishing() && !isDestroyed()) {
+                                Toast.makeText(
+                                        ChatActivity.this,
+                                        approve
+                                                ? "تم قبول الطلب"
+                                                : "تم رفض الطلب",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> showError(
+                                "تعذر تنفيذ القرار. تحقق من صلاحياتك واتصالك."));
+                    }
+                });
     }
 
     private LinearLayout buildComposer() {
@@ -428,7 +734,6 @@ public final class ChatActivity extends BaseActivity {
 
         wrapper.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
 
-        // التاريخ في بطاقة أفقية منفصلة أسفل الرسالة مباشرة.
         String when = formatDate(message.createdAt);
 
         if (!when.isEmpty()) {
@@ -444,8 +749,8 @@ public final class ChatActivity extends BaseActivity {
         }
 
         messagesContainer.addView(wrapper);
-            }
-    
+    }
+
     private String formatDate(String value) {
         try {
             ZonedDateTime time = OffsetDateTime.parse(value)
@@ -468,9 +773,8 @@ public final class ChatActivity extends BaseActivity {
         } catch (Exception error) {
             return "";
         }
-    }
-
-    // ───────────── الرسائل النصية ─────────────
+                                     }
+        // ───────────── الرسائل النصية ─────────────
 
     private void sendMessage() {
         String body = messageInput.getText().toString().trim();
@@ -872,4 +1176,4 @@ public final class ChatActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                }
+                                         }
