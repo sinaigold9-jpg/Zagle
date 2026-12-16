@@ -99,18 +99,32 @@ public final class GroupSettingsActivity extends BaseActivity {
                 currentUserId = session.userId.trim();
             }
         } catch (Exception e) {
-            showMessage(
-                    "تعذّر التحقق من الحساب",
-                    "أعد تسجيل الدخول ثم حاول فتح إعدادات المجموعة."
-            );
+            new AlertDialog.Builder(this)
+                    .setTitle("تعذّر التحقق من الحساب")
+                    .setMessage(
+                            "أعد تسجيل الدخول ثم حاول فتح إعدادات المجموعة."
+                    )
+                    .setPositiveButton(
+                            "حسنًا",
+                            (dialog, which) -> finish()
+                    )
+                    .setCancelable(false)
+                    .show();
             return;
         }
 
         if (currentUserId.isEmpty()) {
-            showMessage(
-                    "يلزم تسجيل الدخول",
-                    "سجّل الدخول أولًا لعرض إعدادات المجموعة."
-            );
+            new AlertDialog.Builder(this)
+                    .setTitle("يلزم تسجيل الدخول")
+                    .setMessage(
+                            "سجّل الدخول أولًا لعرض إعدادات المجموعة."
+                    )
+                    .setPositiveButton(
+                            "حسنًا",
+                            (dialog, which) -> finish()
+                    )
+                    .setCancelable(false)
+                    .show();
             return;
         }
 
@@ -580,7 +594,7 @@ public final class GroupSettingsActivity extends BaseActivity {
 
         return error.getMessage();
     }
-
+    
     private View separator() {
         View line = new View(this);
         line.setBackgroundColor(divider);
@@ -601,10 +615,10 @@ public final class GroupSettingsActivity extends BaseActivity {
         if (bold) {
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
-
+        
         return view;
     }
-    
+
     private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
