@@ -29,6 +29,27 @@ public interface GroupRepository {
             Callback<GroupMember> cb
     );
 
+    /**
+     * Change a group's member role.
+     * The backend enforces owner/admin permissions.
+     */
+    void changeMemberRole(
+            String groupId,
+            String memberUserId,
+            String newRole,
+            Callback<String> cb
+    );
+
+    /**
+     * Remove a member from the group and its linked conversation.
+     * The backend enforces owner/admin permissions.
+     */
+    void removeMember(
+            String groupId,
+            String memberUserId,
+            Callback<String> cb
+    );
+
     void joinRequests(
             String groupId,
             Callback<List<JoinRequest>> cb
