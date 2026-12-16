@@ -215,6 +215,88 @@ public final class SupabaseGroupRepository implements GroupRepository {
                             + "والمحادثة المرتبطة معًا."
             ));
         });
+                    }
+        @Override
+    public void changeMemberRole(
+            String groupId,
+            String memberUserId,
+            String newRole,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+
+                requireId(groupId, "معرّف المجموعة");
+                requireId(memberUserId, "معرّف العضو");
+
+                if (newRole == null
+                        || (!"member".equals(newRole)
+                        && !"admin".equals(newRole))) {
+                    throw new IllegalArgumentException(
+                            "الدور الجديد يجب أن يكون عضوًا أو مسؤولًا.");
+                }
+
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId)
+                        .put("p_member_user_id", memberUserId)
+                        .put("p_new_role", newRole);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/manage_group_member_role",
+                        user.accessToken,
+                        payload
+                );
+
+                String result = rpcUuid(
+                        response,
+                        "manage_group_member_role"
+                );
+
+                cb.success(result);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void removeMember(
+            String groupId,
+            String memberUserId,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+
+                requireId(groupId, "معرّف المجموعة");
+                requireId(memberUserId, "معرّف العضو");
+
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId)
+                        .put("p_target_user_id", memberUserId);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/remove_group_member",
+                        user.accessToken,
+                        payload
+                );
+
+                String result = rpcUuid(
+                        response,
+                        "remove_group_member"
+                );
+
+                cb.success(result);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
     }
 
     @Override
@@ -288,8 +370,12 @@ public final class SupabaseGroupRepository implements GroupRepository {
 
                 String groupId = response.optString("value", "");
 
-                if (groupId.isEmpty()
-                        || "null".equalsIgnoreCase(groupId)) {
+                if (isInvalidRpcValue(groupId)) {
+                    groupId = response.optString(
+                            "review_private_group_join", "");
+                }
+
+                if (isInvalidRpcValue(groupId)) {
                     JSONArray rows = response.optJSONArray("rows");
 
                     if (rows != null && rows.length() > 0) {
@@ -298,12 +384,22 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         if (row != null) {
                             groupId = row.optString(
                                     "review_private_group_join", "");
+
+                            if (isInvalidRpcValue(groupId)
+                                    && row.length() == 1) {
+                                java.util.Iterator<String> keys =
+                                        row.keys();
+
+                                if (keys.hasNext()) {
+                                    groupId = row.optString(
+                                            keys.next(), "");
+                                }
+                            }
                         }
                     }
                 }
 
-                if (groupId.isEmpty()
-                        || "null".equalsIgnoreCase(groupId)) {
+                if (isInvalidRpcValue(groupId)) {
                     throw new IllegalStateException(
                             "لم تُرجع خدمة مراجعة الطلب نتيجة صالحة.");
                 }
@@ -355,9 +451,7 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 String conversationId =
                         row.optString("conversation_id", "");
 
-                if (conversationId.trim().isEmpty()
-                        || "null".equalsIgnoreCase(
-                                conversationId.trim())) {
+                if (isInvalidRpcValue(conversationId)) {
                     throw new IllegalStateException(
                             "لا توجد محادثة مرتبطة بهذه المجموعة.");
                 }
@@ -368,6 +462,60 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 cb.error(e);
             }
         });
+                    }
+        private String rpcUuid(
+            JSONObject response,
+            String functionName
+    ) throws Exception {
+
+        if (response == null) {
+            throw new IllegalStateException(
+                    "لم تصل استجابة من خدمة إدارة المجموعة.");
+        }
+
+        String value = response.optString("value", "");
+
+        if (isInvalidRpcValue(value)) {
+            value = response.optString(functionName, "");
+        }
+
+        if (isInvalidRpcValue(value)) {
+            JSONArray rows = response.optJSONArray("rows");
+
+            if (rows != null && rows.length() > 0) {
+                JSONObject row = rows.optJSONObject(0);
+
+                if (row != null) {
+                    value = row.optString(functionName, "");
+
+                    if (isInvalidRpcValue(value)
+                            && row.length() == 1) {
+                        java.util.Iterator<String> keys =
+                                row.keys();
+
+                        if (keys.hasNext()) {
+                            value = row.optString(
+                                    keys.next(), "");
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isInvalidRpcValue(value)) {
+            throw new IllegalStateException(
+                    "لم تُرجع خدمة "
+                            + functionName
+                            + " معرّفًا صالحًا.");
+        }
+
+        return value;
+    }
+
+    private boolean isInvalidRpcValue(String value) {
+        return value == null
+                || value.trim().isEmpty()
+                || "null".equalsIgnoreCase(value.trim());
     }
 
     private UserSession required() {
@@ -399,5 +547,4 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 row.optBoolean("is_private")
         );
     }
-            }
-                            
+                                }
