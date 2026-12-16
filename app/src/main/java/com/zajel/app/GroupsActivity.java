@@ -22,11 +22,15 @@ import java.util.List;
 
 public final class GroupsActivity extends BaseActivity {
 
+    public static final String EXTRA_OPEN_CREATE =
+            "com.zajel.app.extra.OPEN_CREATE";
+
     private AppContainer container;
     private LinearLayout content;
     private TextView listTab;
     private TextView createTab;
     private TextView status;
+    private Button retryButton;
     private boolean showingCreatePage;
     private boolean loading;
 
@@ -51,7 +55,16 @@ public final class GroupsActivity extends BaseActivity {
         container = ((ZajelApplication) getApplication()).container();
 
         buildScreen();
-        showMyGroups();
+
+        boolean openCreate = getIntent() != null
+                && getIntent().getBooleanExtra(
+                        EXTRA_OPEN_CREATE, false);
+
+        if (openCreate) {
+            showCreateGroup();
+        } else {
+            showMyGroups();
+        }
     }
 
     private void buildScreen() {
@@ -72,13 +85,15 @@ public final class GroupsActivity extends BaseActivity {
 
         TextView title = text("المجموعات", 21, ink, true);
         title.setGravity(Gravity.CENTER);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(
+                title, new LinearLayout.LayoutParams(0, -2, 1f));
 
         root.addView(header);
 
         View line = new View(this);
         line.setBackgroundColor(divider);
-        root.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+        root.addView(
+                line, new LinearLayout.LayoutParams(-1, dp(1)));
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -88,12 +103,14 @@ public final class GroupsActivity extends BaseActivity {
         listTab = text("مجموعاتي", 15, accent, true);
         listTab.setGravity(Gravity.CENTER);
         listTab.setPadding(dp(8), dp(12), dp(8), dp(12));
-        tabs.addView(listTab, new LinearLayout.LayoutParams(0, -2, 1f));
+        tabs.addView(
+                listTab, new LinearLayout.LayoutParams(0, -2, 1f));
 
         createTab = text("إنشاء مجموعة", 15, muted, true);
         createTab.setGravity(Gravity.CENTER);
         createTab.setPadding(dp(8), dp(12), dp(8), dp(12));
-        tabs.addView(createTab, new LinearLayout.LayoutParams(0, -2, 1f));
+        tabs.addView(
+                createTab, new LinearLayout.LayoutParams(0, -2, 1f));
 
         listTab.setOnClickListener(v -> showMyGroups());
         createTab.setOnClickListener(v -> showCreateGroup());
@@ -102,7 +119,8 @@ public final class GroupsActivity extends BaseActivity {
 
         View tabLine = new View(this);
         tabLine.setBackgroundColor(divider);
-        root.addView(tabLine, new LinearLayout.LayoutParams(-1, dp(1)));
+        root.addView(
+                tabLine, new LinearLayout.LayoutParams(-1, dp(1)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -113,7 +131,8 @@ public final class GroupsActivity extends BaseActivity {
         content.setPadding(dp(16), dp(18), dp(16), dp(28));
 
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(
+                scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         setContentView(root);
     }
@@ -131,6 +150,8 @@ public final class GroupsActivity extends BaseActivity {
 
         selectTab(false);
         content.removeAllViews();
+        status = null;
+        retryButton = null;
 
         TextView heading = text("مجموعاتي", 20, ink, true);
         content.addView(heading);
@@ -155,6 +176,17 @@ public final class GroupsActivity extends BaseActivity {
         }
 
         loading = true;
+
+        if (retryButton != null) {
+            content.removeView(retryButton);
+            retryButton = null;
+        }
+
+        if (status != null) {
+            status.setText("جارٍ تحميل مجموعاتك...");
+            status.setVisibility(View.VISIBLE);
+        }
+
         container.groups.myGroups(
                 new GroupRepository.Callback<List<Group>>() {
             @Override
@@ -167,7 +199,14 @@ public final class GroupsActivity extends BaseActivity {
                         return;
                     }
 
-                    content.removeView(status);
+                    if (status != null) {
+                        content.removeView(status);
+                    }
+
+                    if (retryButton != null) {
+                        content.removeView(retryButton);
+                        retryButton = null;
+                    }
 
                     if (groups == null || groups.isEmpty()) {
                         content.addView(messageCard(
@@ -198,14 +237,26 @@ public final class GroupsActivity extends BaseActivity {
                             "مش قادرين نعرض مجموعاتك دلوقتي. "
                                     + "حاول مرة تانية.");
 
-                    Button retry = button("إعادة المحاولة");
-                    retry.setOnClickListener(v -> loadGroups());
-                    content.addView(retry);
+                    if (retryButton == null) {
+                        retryButton = button("إعادة المحاولة");
+
+                        retryButton.setOnClickListener(v -> {
+                            if (loading) {
+                                return;
+                            }
+
+                            retryButton.setEnabled(false);
+                            loadGroups();
+                        });
+
+                        content.addView(retryButton, fieldParams());
+                    } else {
+                        retryButton.setEnabled(true);
+                    }
                 });
             }
         });
-    }
-
+    }                      
     private void showCreateGroup() {
         selectTab(true);
         content.removeAllViews();
@@ -441,8 +492,7 @@ public final class GroupsActivity extends BaseActivity {
             }
         });
     }
-
-    private void restoreGroupCard(View card) {
+        private void restoreGroupCard(View card) {
         if (card != null && !isFinishing() && !isDestroyed()) {
             card.setEnabled(true);
             card.setAlpha(1f);
@@ -556,4 +606,3 @@ public final class GroupsActivity extends BaseActivity {
                 * getResources().getDisplayMetrics().density + 0.5f);
     }
     }
-                             
