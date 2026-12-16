@@ -25,6 +25,9 @@ public final class GroupsActivity extends BaseActivity {
     public static final String EXTRA_OPEN_CREATE =
             "com.zajel.app.extra.OPEN_CREATE";
 
+    public static final String EXTRA_GROUP_ID =
+            "com.zajel.app.extra.GROUP_ID";
+
     private AppContainer container;
     private LinearLayout content;
     private TextView listTab;
@@ -256,8 +259,8 @@ public final class GroupsActivity extends BaseActivity {
                 });
             }
         });
-    }                      
-    private void showCreateGroup() {
+                                }
+        private void showCreateGroup() {
         selectTab(true);
         content.removeAllViews();
 
@@ -416,9 +419,8 @@ public final class GroupsActivity extends BaseActivity {
         card.setOnClickListener(v -> openGroupChat(card, group));
 
         return card;
-    }
-
-    private void openGroupChat(View card, Group group) {
+        }
+        private void openGroupChat(View card, Group group) {
         if (card == null || group == null
                 || isFinishing() || isDestroyed()) {
             return;
@@ -465,6 +467,8 @@ public final class GroupsActivity extends BaseActivity {
                             ChatActivity.EXTRA_CONVERSATION_TITLE,
                             safe(group.title, "محادثة المجموعة"));
 
+                    intent.putExtra(EXTRA_GROUP_ID, group.id);
+
                     try {
                         startActivity(intent);
                     } catch (Exception e) {
@@ -492,7 +496,8 @@ public final class GroupsActivity extends BaseActivity {
             }
         });
     }
-        private void restoreGroupCard(View card) {
+
+    private void restoreGroupCard(View card) {
         if (card != null && !isFinishing() && !isDestroyed()) {
             card.setEnabled(true);
             card.setAlpha(1f);
@@ -530,9 +535,8 @@ public final class GroupsActivity extends BaseActivity {
             return "";
         }
         return container.auth.current().userId;
-    }
-
-    private View messageCard(String title, String body) {
+            }
+        private View messageCard(String title, String body) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(18), dp(16), dp(18));
@@ -605,4 +609,4 @@ public final class GroupsActivity extends BaseActivity {
         return (int) (value
                 * getResources().getDisplayMetrics().density + 0.5f);
     }
-    }
+}
