@@ -4,4 +4,39 @@
     <string name="content_description_loading">جارٍ التحميل</string>
     <string name="content_description_back">رجوع</string>
     <string name="network_offline">لا يوجد اتصال بالإنترنت</string>
+
+    <!-- أزرار الشات -->
+    <string name="chat_message_hint">اكتب رسالة…</string>
+    <string name="chat_attach">إرفاق ملف</string>
+    <string name="chat_record">تسجيل رسالة صوتية</string>
+    <string name="chat_send">إرسال</string>
+    <string name="chat_cancel_recording">إلغاء التسجيل</string>
+    <string name="chat_send_recording">إرسال التسجيل</string>
+    <string name="chat_more_options">خيارات إضافية</string>
+
+    <!-- المكالمات -->
+    <string name="call_voice">مكالمة صوتية</string>
+    <string name="call_video">مكالمة فيديو</string>
+    <string name="call_incoming_voice">مكالمة صوتية واردة</string>
+    <string name="call_incoming_video">مكالمة فيديو واردة</string>
+    <string name="call_ringing">جارٍ الاتصال…</string>
+    <string name="call_connecting">جارٍ الاتصال بالطرف الآخر…</string>
+    <string name="call_connected">متصل</string>
+    <string name="call_ended">انتهت المكالمة</string>
+    <string name="call_rejected">تم رفض المكالمة</string>
+    <string name="call_missed">لم يتم الرد</string>
+    <string name="call_cancelled">أُلغيت المكالمة</string>
+    <string name="call_answer">ردّ</string>
+    <string name="call_decline">رفض</string>
+    <string name="call_end">إنهاء المكالمة</string>
+    <string name="call_mute">كتم الميكروفون</string>
+    <string name="call_unmute">إلغاء كتم الميكروفون</string>
+    <string name="call_camera_off">إيقاف الكاميرا</string>
+    <string name="call_camera_on">تشغيل الكاميرا</string>
+    <string name="call_flip_camera">تبديل الكاميرا</string>
+    <string name="call_speaker">مكبّر الصوت</string>
+    <string name="call_permission_audio">صلاحية الميكروفون مطلوبة للمكالمات.</string>
+    <string name="call_permission_camera">صلاحية الكاميرا مطلوبة لمكالمات الفيديو.</string>
+    <string name="call_group_unsupported">المكالمات الجماعية غير متاحة بعد.</string>
+    <string name="call_failed">تعذر بدء المكالمة.</string>
 </resources>
