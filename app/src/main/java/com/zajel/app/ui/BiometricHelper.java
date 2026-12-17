@@ -8,10 +8,6 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.CancellationSignal;
 
-/**
- * قفل التطبيق بالبصمة. التفعيل يُحفظ على الجهاز فقط،
- * لأن البصمة نفسها لا تغادر الجهاز أبدًا.
- */
 public final class BiometricHelper {
 
     public interface Callback {
@@ -23,7 +19,8 @@ public final class BiometricHelper {
     private static final String PREFS_NAME = "zajel_security";
     private static final String KEY_ENABLED = "biometric_lock";
 
-    private BiometricHelper() { }
+    private BiometricHelper() {
+    }
 
     @SuppressWarnings("deprecation")
     public static boolean isSupported(Context context) {
@@ -38,10 +35,14 @@ public final class BiometricHelper {
             return false;
         }
 
-        int result = Build.VERSION.SDK_INT >= 30
-                ? manager.canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                : manager.canAuthenticate();
+        int result;
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            result = manager.canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        } else {
+            result = manager.canAuthenticate();
+        }
 
         return result == BiometricManager.BIOMETRIC_SUCCESS;
     }
@@ -51,13 +52,19 @@ public final class BiometricHelper {
     }
 
     public static void setEnabled(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
+        prefs(context).edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .apply();
     }
 
     public static void authenticate(
             Activity activity,
             String title,
             Callback callback) {
+
+        if (callback == null) {
+            return;
+        }
 
         if (Build.VERSION.SDK_INT < 29 || !isSupported(activity)) {
             callback.onFailure();
@@ -90,7 +97,8 @@ public final class BiometricHelper {
 
                         @Override
                         public void onAuthenticationError(
-                                int errorCode, CharSequence errString) {
+                                int errorCode,
+                                CharSequence errString) {
                             callback.onFailure();
                         }
                     });
@@ -101,7 +109,9 @@ public final class BiometricHelper {
     }
 
     private static SharedPreferences prefs(Context context) {
-        return context.getApplicationContext().getSharedPreferences(
-                PREFS_NAME, Context.MODE_PRIVATE);
+        return context.getApplicationContext()
+                .getSharedPreferences(
+                        PREFS_NAME,
+                        Context.MODE_PRIVATE);
     }
-    }
+}
