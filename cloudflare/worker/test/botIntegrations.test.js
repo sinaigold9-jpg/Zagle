@@ -22,11 +22,19 @@ function makeRequest({
   });
 }
 
-test("linkBotConversation rejects malformed encoded conversation IDs", async () => {
-  const request = makeRequest();
+function makeUnauthenticatedEnv() {
+  return {
+    DB: {
+      prepare() {
+        throw new Error("Database must not be queried without credentials");
+      },
+    },
+  };
+}
 
+test("linkBotConversation rejects malformed encoded conversation IDs", async () => {
   const response = await linkBotConversation(
-    request,
+    makeRequest(),
     {},
     "test-bot",
     "%"
@@ -36,10 +44,8 @@ test("linkBotConversation rejects malformed encoded conversation IDs", async () 
 });
 
 test("linkBotConversation rejects empty conversation IDs", async () => {
-  const request = makeRequest();
-
   const response = await linkBotConversation(
-    request,
+    makeRequest(),
     {},
     "test-bot",
     ""
@@ -91,13 +97,8 @@ test("receiveBotIntegrationReply rejects requests without integration credential
         idempotency_key: "test-key-001",
       }),
     }),
-    {},
+    makeUnauthenticatedEnv()
   );
 
-  assert.ok(
-    response.status === 400 ||
-    response.status === 401 ||
-    response.status === 403
-  );
+  assert.equal(response.status, 401);
 });
-    
