@@ -63,5 +63,8 @@ dependencies {
     // Google Identity: authorization for the user's Google Drive
     implementation 'com.google.android.gms:play-services-auth:21.3.0'
 
+    // رسم باركود المصادقة الثنائية
+    implementation 'com.google.zxing:core:3.5.3'
+
     testImplementation 'junit:junit:4.13.2'
 }
