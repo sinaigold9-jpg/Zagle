@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS bots (
         CHECK (
             length(username) BETWEEN 4 AND 32
             AND lower(username) LIKE '%bot'
-            AND substr(username, 1, 1) GLOB '[a-z]'
+            AND lower(substr(username, 1, 1)) GLOB '[a-z]'
             AND username NOT GLOB '*[^A-Za-z0-9_.]*'
         ),
     description TEXT NOT NULL DEFAULT ''
@@ -60,13 +60,14 @@ CREATE INDEX IF NOT EXISTS idx_bots_public_username
 CREATE INDEX IF NOT EXISTS idx_bot_commands_bot
     ON bot_commands(bot_id, command);
 
--- Seed the main Zagl.bot identity without overwriting existing records.
+-- Preserve the displayed Zagl.bot identity.
+-- Store its username in lowercase to satisfy validation.
 INSERT OR IGNORE INTO bots (
     id, name, username, description, owner_id, is_system, is_public
 ) VALUES (
     'system-zagl-bot',
     'Zagl.bot',
-    'Zagl.bot',
+    'zagl.bot',
     'البوت الرئيسي لزاجل ومنشئ البوتات',
     NULL,
     1,
@@ -81,4 +82,3 @@ VALUES
      'استخدم /createbot لإنشاء بوت جديد.'),
     ('system-zagl-bot', '/createbot',
      'لننشئ بوتك الآن.');
-  
