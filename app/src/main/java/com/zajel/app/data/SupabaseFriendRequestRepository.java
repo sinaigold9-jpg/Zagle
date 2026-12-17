@@ -244,14 +244,15 @@ public final class SupabaseFriendRequestRepository {
                 callback.error(error);
             }
         });
-    }
-
+                    }
+    
     /**
-     * Lists the current user's accepted friends.
+     * Lists the current user's accepted friends, including the
+     * avatar media id of each friend (empty when none).
      *
      * Reads the security-invoker view public.friends
      * (see supabase/friends_system.sql), then loads the
-     * visible profile names for those friend IDs.
+     * visible profiles for those friend IDs.
      */
     public void listFriends(
             Callback<List<Friend>> callback
@@ -311,7 +312,7 @@ public final class SupabaseFriendRequestRepository {
                         "/rest/v1/profiles"
                                 + "?id=in.(" + idList + ")"
                                 + "&select=id,username,display_name,"
-                                + "first_name,last_name"
+                                + "first_name,last_name,avatar_url"
                                 + "&limit=200",
                         user.accessToken,
                         null
@@ -335,7 +336,7 @@ public final class SupabaseFriendRequestRepository {
 
                     if (profile == null) {
                         // Profile is hidden by its privacy setting.
-                        friends.add(new Friend(id, "", ""));
+                        friends.add(new Friend(id, "", "", ""));
                         continue;
                     }
 
@@ -344,6 +345,9 @@ public final class SupabaseFriendRequestRepository {
 
                     String displayName =
                             clean(profile.optString("display_name", ""));
+
+                    String avatar =
+                            clean(profile.optString("avatar_url", ""));
 
                     String fullName = (
                             clean(profile.optString("first_name", ""))
@@ -362,7 +366,8 @@ public final class SupabaseFriendRequestRepository {
                     friends.add(new Friend(
                             id,
                             title,
-                            removeAt(username)
+                            removeAt(username),
+                            avatar
                     ));
                 }
 
