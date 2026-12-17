@@ -1,6 +1,5 @@
 package com.zajel.app;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -8,6 +7,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,10 +16,11 @@ import android.widget.TextView;
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.domain.FriendRequest;
+import com.zajel.app.ui.AvatarLoader;
 
 import java.util.List;
 
-public final class FriendRequestsActivity extends Activity {
+public final class FriendRequestsActivity extends BaseActivity {
 
     private AppContainer container;
 
@@ -33,6 +35,7 @@ public final class FriendRequestsActivity extends Activity {
     private int background;
     private int card;
     private int divider;
+    private int input;
 
     private boolean loading;
 
@@ -57,6 +60,7 @@ public final class FriendRequestsActivity extends Activity {
         background = getColor(R.color.zajel_background);
         card = getColor(R.color.zajel_card);
         divider = getColor(R.color.zajel_divider);
+        input = getColor(R.color.zajel_input);
     }
 
     private void render() {
@@ -98,22 +102,16 @@ public final class FriendRequestsActivity extends Activity {
 
         root.addView(header);
 
-        TextView subtitle = text(
-                "الطلبات الواردة إليك",
-                14,
-                muted,
-                false
-        );
-        subtitle.setPadding(0, dp(4), 0, dp(12));
-        root.addView(subtitle);
-
         refreshButton = button("تحديث الطلبات");
         refreshButton.setOnClickListener(v -> loadRequests());
 
-        root.addView(refreshButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(48)
-        ));
+        LinearLayout.LayoutParams refreshParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(48)
+                );
+        refreshParams.topMargin = dp(12);
+        root.addView(refreshButton, refreshParams);
 
         View line = new View(this);
         line.setBackgroundColor(divider);
@@ -162,22 +160,19 @@ public final class FriendRequestsActivity extends Activity {
                     public void success(List<FriendRequest> requests) {
                         runOnUiThread(() -> {
                             loading = false;
-                            refreshButton.setEnabled(true);
-                            list.removeAllViews();
 
-                            if (requests == null || requests.isEmpty()) {
-                                status.setText(
-                                        "لا توجد طلبات صداقة واردة حاليًا."
-                                );
-                                status.setVisibility(View.VISIBLE);
+                            if (isFinishing() || isDestroyed()) {
                                 return;
                             }
 
-                            status.setVisibility(View.GONE);
+                            refreshButton.setEnabled(true);
+                            list.removeAllViews();
 
-                            for (FriendRequest request : requests) {
-                                if (request != null) {
-                                    addRequest(request);
+                            if (requests != null) {
+                                for (FriendRequest request : requests) {
+                                    if (request != null) {
+                                        addRequest(request);
+                                    }
                                 }
                             }
 
@@ -186,6 +181,8 @@ public final class FriendRequestsActivity extends Activity {
                                         "لا توجد طلبات صداقة واردة حاليًا."
                                 );
                                 status.setVisibility(View.VISIBLE);
+                            } else {
+                                status.setVisibility(View.GONE);
                             }
                         });
                     }
@@ -194,11 +191,15 @@ public final class FriendRequestsActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             loading = false;
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
                             refreshButton.setEnabled(true);
                             status.setVisibility(View.VISIBLE);
                             status.setText(
                                     "تعذر تحميل الطلبات. تحقق من الاتصال "
-                                            + "وتأكد من إعداد قاعدة البيانات، "
                                             + "ثم اضغط تحديث."
                             );
                         });
@@ -220,48 +221,58 @@ public final class FriendRequestsActivity extends Activity {
                 );
         itemParams.bottomMargin = dp(10);
 
-        TextView name = text(
-                request.senderName,
-                17,
-                ink,
-                true
-        );
-        item.addView(name);
+        // الصورة (أو أول حرف) بجانب الاسم والتاريخ.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView date = text(
-                request.createdAt == null
-                        || request.createdAt.isEmpty()
-                        ? ""
-                        : "تاريخ الطلب: " + request.createdAt,
-                12,
-                muted,
-                false
-        );
-        date.setPadding(0, dp(5), 0, dp(12));
-        item.addView(date);
+        FrameLayout avatarBox = new FrameLayout(this);
+        avatarBox.setBackground(rounded(input, dp(26)));
+
+        TextView initial = text("", 20, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        avatarBox.addView(initial,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView image = new ImageView(this);
+        avatarBox.addView(image,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        AvatarLoader.get(this).bind(
+                image, initial, request.avatarUrl, request.senderName);
+
+        top.addView(avatarBox,
+                new LinearLayout.LayoutParams(dp(52), dp(52)));
+
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+
+        names.addView(text(request.senderName, 17, ink, true));
+
+        if (!request.createdAt.isEmpty()) {
+            TextView date = text(request.createdAt, 12, muted, false);
+            date.setPadding(0, dp(4), 0, 0);
+            names.addView(date);
+        }
+
+        top.addView(names,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        item.addView(top);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(12), 0, 0);
 
         Button accept = button("قبول");
         Button reject = button("رفض");
 
-        LinearLayout.LayoutParams actionParams =
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(46),
-                        1
-                );
-
-        actions.addView(accept, actionParams);
+        actions.addView(accept,
+                new LinearLayout.LayoutParams(0, dp(46), 1));
 
         LinearLayout.LayoutParams rejectParams =
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(46),
-                        1
-                );
+                new LinearLayout.LayoutParams(0, dp(46), 1);
         rejectParams.setMargins(dp(8), 0, 0, 0);
 
         actions.addView(reject, rejectParams);
@@ -297,12 +308,9 @@ public final class FriendRequestsActivity extends Activity {
                         runOnUiThread(() -> {
                             loading = false;
 
-                            status.setVisibility(View.VISIBLE);
-                            status.setText(
-                                    acceptRequest
-                                            ? "تم قبول الطلب."
-                                            : "تم رفض الطلب."
-                            );
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
 
                             loadRequests();
                         });
@@ -312,13 +320,18 @@ public final class FriendRequestsActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             loading = false;
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
                             accept.setEnabled(true);
                             reject.setEnabled(true);
 
                             status.setVisibility(View.VISIBLE);
                             status.setText(
                                     "تعذر تنفيذ العملية. تحقق من الاتصال "
-                                            + "وصلاحيات Supabase ثم حاول مجددًا."
+                                            + "ثم حاول مجددًا."
                             );
                         });
                     }
@@ -327,15 +340,9 @@ public final class FriendRequestsActivity extends Activity {
         loading = true;
 
         if (acceptRequest) {
-            container.friendRequests.accept(
-                    request.id,
-                    callback
-            );
+            container.friendRequests.accept(request.id, callback);
         } else {
-            container.friendRequests.reject(
-                    request.id,
-                    callback
-            );
+            container.friendRequests.reject(request.id, callback);
         }
     }
 
@@ -349,7 +356,7 @@ public final class FriendRequestsActivity extends Activity {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setGravity(Gravity.RIGHT);
+        view.setGravity(Gravity.START);
 
         if (bold) {
             view.setTypeface(
@@ -387,4 +394,4 @@ public final class FriendRequestsActivity extends Activity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-      }
+                    }
