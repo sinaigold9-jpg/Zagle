@@ -22,6 +22,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -33,7 +34,9 @@ import com.zajel.app.data.LocalChatCache;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.Friend;
+import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.AvatarLoader;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +54,16 @@ public final class MainActivity extends BaseActivity {
     private TextView friendsStatus;
     private EditText searchInput;
     private TextView clearSearch;
+
+    // الدرج الجانبي
+    private View drawerScrim;
+    private LinearLayout drawerPanel;
+    private ImageView drawerAvatarImage;
+    private TextView drawerAvatarInitial;
+    private TextView drawerName;
+    private TextView drawerUser;
+    private int drawerWidth;
+    private boolean drawerOpen;
 
     private boolean homeReady;
     private boolean loadingFriends;
@@ -93,7 +106,18 @@ public final class MainActivity extends BaseActivity {
         // إعادة التحميل عند كل عودة ليظهر الأصدقاء الجدد فورًا.
         if (homeReady) {
             loadFriends();
+            refreshDrawerHeader();
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawerOpen) {
+            closeDrawer();
+            return;
+        }
+
+        super.onBackPressed();
     }
 
     private void loadColors() {
@@ -280,6 +304,9 @@ public final class MainActivity extends BaseActivity {
         fabParams.setMargins(0, 0, dp(18), dp(22));
         screen.addView(createButton, fabParams);
 
+        // الدرج الجانبي يُضاف أخيرًا ليكون فوق كل شيء.
+        buildDrawer(screen);
+
         setContentView(screen);
     }
 
@@ -320,7 +347,7 @@ public final class MainActivity extends BaseActivity {
 
         filterFriends("");
     }
-
+    
     private final class HeaderIconView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -419,34 +446,184 @@ public final class MainActivity extends BaseActivity {
 
             paint.setStyle(Paint.Style.FILL);
         }
-            }
-        // تم التعديل: حُذف عنصر "الخصوصية والأمان" لأنه انتقل إلى
-    // إعدادات الملف الشخصي (ProfileSettingsActivity).
-    private void showNavigationMenu(View anchor) {
-        showAppMenu("القائمة الرئيسية", new String[] {
-                "الملف الشخصي",
-                "استكشاف",
-                "جهات الاتصال",
-                "القنوات",
-                "المجموعات",
-                "النسخ الاحتياطي",
-                "إدارة الملفات"
-        }, new Runnable[] {
-                () -> open(ProfileActivity.class),
-                () -> open(ExploreActivity.class),
-                () -> open(ContactsActivity.class),
-                () -> open(ChannelsActivity.class),
-                () -> open(GroupsActivity.class),
-                () -> open(BackupActivity.class),
-                () -> open(FileManagerActivity.class)
-        });
     }
 
-    // فتح شاشة المجموعات على تبويب إنشاء مجموعة مباشرة.
-    private void openGroupCreation() {
-        Intent intent = new Intent(this, GroupsActivity.class);
-        intent.putExtra(GroupsActivity.EXTRA_OPEN_CREATE, true);
-        startActivity(intent);
+    // ───────────── الدرج الجانبي ─────────────
+
+    private void buildDrawer(FrameLayout screen) {
+        drawerWidth = (int) (getResources()
+                .getDisplayMetrics().widthPixels * 0.8f);
+
+        drawerScrim = new View(this);
+        drawerScrim.setBackgroundColor(0x66000000);
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v -> closeDrawer());
+        screen.addView(drawerScrim, new FrameLayout.LayoutParams(-1, -1));
+
+        drawerPanel = new LinearLayout(this);
+        drawerPanel.setOrientation(LinearLayout.VERTICAL);
+        drawerPanel.setBackgroundColor(surface);
+        drawerPanel.setClickable(true);
+        drawerPanel.setElevation(dp(16));
+        drawerPanel.setVisibility(View.GONE);
+        drawerPanel.setTranslationX(-drawerWidth);
+
+        // رأس الدرج: صورة المستخدم واسمه (يفتح الملف الشخصي).
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(20), dp(36), dp(20), dp(18));
+        head.setBackgroundColor(card);
+        head.setClickable(true);
+        head.setOnClickListener(v -> {
+            closeDrawer();
+            open(ProfileActivity.class);
+        });
+
+        FrameLayout avatarBox = new FrameLayout(this);
+        avatarBox.setBackground(round(input, dp(32)));
+
+        drawerAvatarInitial = text("ز", 26, accent, true);
+        drawerAvatarInitial.setGravity(Gravity.CENTER);
+        avatarBox.addView(drawerAvatarInitial,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        drawerAvatarImage = new ImageView(this);
+        avatarBox.addView(drawerAvatarImage,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        head.addView(avatarBox, new LinearLayout.LayoutParams(
+                dp(64), dp(64)));
+
+        drawerName = text("مستخدم زاجل", 18, ink, true);
+        drawerName.setPadding(0, dp(12), 0, 0);
+        head.addView(drawerName);
+
+        drawerUser = text("", 13, muted, false);
+        drawerUser.setPadding(0, dp(2), 0, 0);
+        drawerUser.setVisibility(View.GONE);
+        head.addView(drawerUser);
+
+        drawerPanel.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        View headLine = new View(this);
+        headLine.setBackgroundColor(divider);
+        drawerPanel.addView(headLine,
+                new LinearLayout.LayoutParams(-1, dp(1)));
+
+        ScrollView itemsScroll = new ScrollView(this);
+        itemsScroll.setVerticalScrollBarEnabled(false);
+
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        items.setPadding(dp(8), dp(8), dp(8), dp(16));
+        itemsScroll.addView(items);
+
+        addDrawerItem(items, "الملف الشخصي", ProfileActivity.class);
+        addDrawerItem(items, "استكشاف", ExploreActivity.class);
+        addDrawerItem(items, "جهات الاتصال", ContactsActivity.class);
+        addDrawerItem(items, "القنوات", ChannelsActivity.class);
+        addDrawerItem(items, "المجموعات", GroupsActivity.class);
+        addDrawerItem(items, "النسخ الاحتياطي", BackupActivity.class);
+        addDrawerItem(items, "إدارة الملفات", FileManagerActivity.class);
+
+        drawerPanel.addView(itemsScroll,
+                new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Gravity.LEFT مقصود: الدرج يخرج من الجنب الأيسر بجوار زر القائمة.
+        screen.addView(drawerPanel, new FrameLayout.LayoutParams(
+                drawerWidth, -1, Gravity.LEFT));
+
+        refreshDrawerHeader();
+    }
+
+    private void addDrawerItem(
+            LinearLayout parent,
+            String label,
+            Class<? extends Activity> destination) {
+
+        TextView item = text(label, 16, ink, false);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(16), dp(14), dp(16), dp(14));
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setOnClickListener(v -> {
+            closeDrawer();
+            open(destination);
+        });
+
+        parent.addView(item, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** يحدّث اسم المستخدم وصورته في رأس الدرج من النسخة المحفوظة. */
+    private void refreshDrawerHeader() {
+        if (drawerName == null) {
+            return;
+        }
+
+        Profile profile = container.profiles.cached();
+
+        String name = profile == null
+                || profile.displayName.trim().isEmpty()
+                ? "مستخدم زاجل"
+                : profile.displayName.trim();
+
+        drawerName.setText(name);
+
+        if (profile != null && !profile.username.isEmpty()) {
+            drawerUser.setText("@" + profile.username);
+            drawerUser.setVisibility(View.VISIBLE);
+        } else {
+            drawerUser.setVisibility(View.GONE);
+        }
+
+        AvatarLoader.get(this).bind(
+                drawerAvatarImage,
+                drawerAvatarInitial,
+                profile == null ? "" : profile.avatarUrl,
+                name);
+    }
+
+    private void showNavigationMenu(View anchor) {
+        openDrawer();
+    }
+
+    private void openDrawer() {
+        if (drawerOpen) {
+            return;
+        }
+
+        drawerOpen = true;
+        refreshDrawerHeader();
+
+        drawerScrim.setAlpha(0f);
+        drawerScrim.setVisibility(View.VISIBLE);
+        drawerScrim.animate().alpha(1f).setDuration(200).start();
+
+        drawerPanel.setVisibility(View.VISIBLE);
+        drawerPanel.setTranslationX(-drawerWidth);
+        drawerPanel.animate().translationX(0).setDuration(220).start();
+    }
+
+    private void closeDrawer() {
+        if (!drawerOpen) {
+            return;
+        }
+
+        drawerOpen = false;
+
+        drawerScrim.animate().alpha(0f).setDuration(180)
+                .withEndAction(() -> {
+                    if (!drawerOpen) {
+                        drawerScrim.setVisibility(View.GONE);
+                    }
+                }).start();
+
+        drawerPanel.animate().translationX(-drawerWidth).setDuration(200)
+                .withEndAction(() -> {
+                    if (!drawerOpen) {
+                        drawerPanel.setVisibility(View.GONE);
+                    }
+                }).start();
     }
 
     private void showCreateMenu() {
@@ -457,7 +634,7 @@ public final class MainActivity extends BaseActivity {
         };
 
         showAppMenu("إنشاء جديد", choices, new Runnable[] {
-                () -> openGroupCreation(),
+                () -> open(GroupsActivity.class),
                 () -> showNotice(
                         "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
                 () -> open(ChannelsActivity.class)
@@ -533,7 +710,9 @@ public final class MainActivity extends BaseActivity {
                             .widthPixels * 0.88f),
                     -2);
         }
-    }
+            }
+    
+    // ───────────── الأصدقاء ─────────────
 
     private void loadFriends() {
         if (loadingFriends) {
@@ -625,12 +804,24 @@ public final class MainActivity extends BaseActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(12), 0, dp(12));
 
-        TextView avatar = text(
-                firstLetter(friend.displayName), 21, accent, true);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(input, dp(28)));
+        // الصورة إن وُجدت، وإلا أول حرف من الاسم داخل دائرة.
+        FrameLayout avatarBox = new FrameLayout(this);
+        avatarBox.setBackground(round(input, dp(26)));
 
-        row.addView(avatar,
+        TextView initial = text(
+                firstLetter(friend.displayName), 21, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        avatarBox.addView(initial,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView image = new ImageView(this);
+        avatarBox.addView(image,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        AvatarLoader.get(this).bind(
+                image, initial, friend.avatarUrl, friend.displayName);
+
+        row.addView(avatarBox,
                 new LinearLayout.LayoutParams(dp(52), dp(52)));
 
         LinearLayout details = new LinearLayout(this);
@@ -665,8 +856,9 @@ public final class MainActivity extends BaseActivity {
         friendRows.add(wrapper);
 
         row.setOnClickListener(v -> openFriendChat(friend, row));
-            }
-        private void openFriendChat(Friend friend, View row) {
+    }
+
+    private void openFriendChat(Friend friend, View row) {
         if (openingChat) {
             return;
         }
@@ -796,4 +988,4 @@ public final class MainActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                                }
+                }
