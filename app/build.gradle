@@ -66,5 +66,8 @@ dependencies {
     // رسم باركود المصادقة الثنائية
     implementation 'com.google.zxing:core:3.5.3'
 
+    // WebRTC: المكالمات الصوتية والفيديو (من Maven Central)
+    implementation 'io.getstream:stream-webrtc-android:1.1.1'
+
     testImplementation 'junit:junit:4.13.2'
 }
