@@ -80,6 +80,16 @@
             android:exported="false" />
 
         <activity
+            android:name=".BotCreatorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".BotChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".NotificationsActivity"
             android:exported="false" />
 

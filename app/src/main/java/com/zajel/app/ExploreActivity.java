@@ -156,11 +156,22 @@ public final class ExploreActivity extends Activity {
         content.addView(title);
 
         TextView subtitle = text(
-                "ابحث عن المستخدمين والمجموعات والغرف العامة",
+                "ابحث عن المستخدمين والمجموعات والغرف والبوتات",
                 15, muted, false
         );
         subtitle.setPadding(0, dp(8), 0, dp(16));
         content.addView(subtitle);
+
+        Button createBot = button("إنشاء بوت جديد");
+        LinearLayout.LayoutParams createBotParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+        createBotParams.bottomMargin = dp(10);
+        content.addView(createBot, createBotParams);
+        createBot.setOnClickListener(v ->
+                startActivity(new Intent(this, BotCreatorActivity.class)));
 
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -417,6 +428,8 @@ public final class ExploreActivity extends Activity {
 
                                 if ("user".equalsIgnoreCase(item.type)) {
                                     addUserResult(item);
+                                } else if ("bot".equalsIgnoreCase(item.type)) {
+                                    addBotResult(item);
                                 } else {
                                     addPublicResult(item);
                                 }
@@ -907,6 +920,51 @@ public final class ExploreActivity extends Activity {
         resultsContainer.addView(itemCard, params);
     }
 
+    private void addBotResult(ExploreItem item) {
+        LinearLayout itemCard = new LinearLayout(this);
+        itemCard.setOrientation(LinearLayout.VERTICAL);
+        itemCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        itemCard.setBackground(round(cardColor, dp(12)));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(avatarBadge(item.title, "", 52));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        names.addView(text(item.title, 16, ink, true));
+        names.addView(text(item.description, 13, muted, false));
+        top.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+        itemCard.addView(top);
+
+        Button open = button("بدء المحادثة");
+        LinearLayout.LayoutParams openParams =
+                new LinearLayout.LayoutParams(-1, dp(44));
+        openParams.topMargin = dp(12);
+        itemCard.addView(open, openParams);
+        open.setOnClickListener(v -> openBot(item, open));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        resultsContainer.addView(itemCard, params);
+    }
+
+    private void openBot(ExploreItem item, Button action) {
+        action.setEnabled(false);
+        Intent intent = new Intent(this, BotChatActivity.class);
+        intent.putExtra(BotChatActivity.EXTRA_BOT_ID, item.id);
+        intent.putExtra(BotChatActivity.EXTRA_BOT_TITLE, item.title);
+        intent.putExtra(
+                BotChatActivity.EXTRA_BOT_USERNAME,
+                item.description.startsWith("@")
+                        ? item.description.substring(1)
+                        : item.description
+        );
+        startActivity(intent);
+        action.setEnabled(true);
+    }
+
     private String typeLabel(String type) {
         if ("group".equalsIgnoreCase(type)) {
             return "مجموعة";
@@ -914,6 +972,10 @@ public final class ExploreActivity extends Activity {
 
         if ("room".equalsIgnoreCase(type)) {
             return "غرفة";
+        }
+
+        if ("bot".equalsIgnoreCase(type)) {
+            return "بوت";
         }
 
         return safe(type, "محتوى");

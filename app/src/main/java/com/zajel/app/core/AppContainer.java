@@ -5,6 +5,7 @@ import android.content.Context;
 import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.AndroidContactsRepository;
 import com.zajel.app.data.AuthRepository;
+import com.zajel.app.data.BotRepository;
 import com.zajel.app.data.B2MediaStorageRepository;
 import com.zajel.app.data.ChannelRepository;
 import com.zajel.app.data.ChatRepository;
@@ -20,6 +21,7 @@ import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.data.SecurityRepository;
 import com.zajel.app.data.SupabaseAccountRepository;
 import com.zajel.app.data.SupabaseAuthRepository;
+import com.zajel.app.data.SupabaseBotRepository;
 import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
 import com.zajel.app.data.SupabaseCommunityRepository;
@@ -43,6 +45,7 @@ public final class AppContainer {
     public final GroupRepository groups;
     public final RoomRepository rooms;
     public final ExploreRepository explore;
+    public final BotRepository bots;
     public final NotificationRepository notifications;
     public final ContactsRepository contacts;
     public final ChannelRepository channels;
@@ -87,6 +90,8 @@ public final class AppContainer {
 
         explore =
                 new SupabaseExploreRepository(api, sessionStore);
+
+        bots = new SupabaseBotRepository(api, sessionStore);
 
         notifications =
                 new SupabaseNotificationRepository(api, sessionStore);

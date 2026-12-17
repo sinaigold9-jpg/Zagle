@@ -630,14 +630,16 @@ public final class MainActivity extends BaseActivity {
         String[] choices = {
                 "إنشاء مجموعة",
                 "إنشاء غرفة",
-                "إنشاء قناة"
+                "إنشاء قناة",
+                "إنشاء بوت"
         };
 
         showAppMenu("إنشاء جديد", choices, new Runnable[] {
                 () -> open(GroupsActivity.class),
                 () -> showNotice(
                         "إنشاء الغرف وتحديد إعداداتها سيُستكمل في المرحلة التالية."),
-                () -> open(ChannelsActivity.class)
+                () -> open(ChannelsActivity.class),
+                () -> open(BotCreatorActivity.class)
         });
     }
 
