@@ -18,6 +18,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -30,6 +32,7 @@ import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.PublicAd;
 import com.zajel.app.domain.PublicSuggestion;
+import com.zajel.app.ui.AvatarLoader;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -293,7 +296,7 @@ public final class ExploreActivity extends Activity {
                 }
         );
     }
-
+    
     /**
      * جدولة البحث التلقائي بعد توقف الكتابة لفترة قصيرة.
      */
@@ -447,6 +450,29 @@ public final class ExploreActivity extends Activity {
         );
     }
 
+    /**
+     * دائرة بصورة الحساب أو المجموعة، وإن لم توجد صورة
+     * يظهر أول حرف من الاسم.
+     */
+    private View avatarBadge(String name, String mediaId, int sizeDp) {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(round(inputColor, dp(sizeDp / 2f)));
+
+        TextView initial = text("", sizeDp * 0.4f, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        box.addView(initial, new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView image = new ImageView(this);
+        box.addView(image, new FrameLayout.LayoutParams(-1, -1));
+
+        AvatarLoader.get(this).bind(image, initial, mediaId, name);
+
+        box.setLayoutParams(
+                new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+
+        return box;
+    }
+
     private void addUserResult(ExploreItem item) {
         LinearLayout userCard = new LinearLayout(this);
         userCard.setOrientation(LinearLayout.VERTICAL);
@@ -461,12 +487,19 @@ public final class ExploreActivity extends Activity {
 
         cardParams.bottomMargin = dp(10);
 
-        TextView name = text(
-                safe(item.title, "مستخدم زاجل"),
-                17, ink, true
-        );
+        String title = safe(item.title, "مستخدم زاجل");
 
-        userCard.addView(name);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        top.addView(avatarBadge(title, item.avatarUrl, 52));
+
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+
+        names.addView(text(title, 17, ink, true));
 
         if (item.description != null
                 && !item.description.trim().isEmpty()) {
@@ -475,16 +508,19 @@ public final class ExploreActivity extends Activity {
                     14, muted, false
             );
 
-            username.setPadding(0, dp(4), 0, dp(8));
-            userCard.addView(username);
+            username.setPadding(0, dp(3), 0, 0);
+            names.addView(username);
         }
+
+        top.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+        userCard.addView(top);
 
         TextView relationship = text(
                 relationshipLabel(item.relationshipStatus),
                 13, muted, false
         );
 
-        relationship.setPadding(0, dp(4), 0, dp(8));
+        relationship.setPadding(0, dp(10), 0, dp(8));
         userCard.addView(relationship);
 
         Button action = button("");
@@ -620,8 +656,8 @@ public final class ExploreActivity extends Activity {
                     }
                 }
         );
-    }
-
+            }
+    
     private void sendFriendRequest(
             ExploreItem item,
             Button action,
@@ -669,7 +705,7 @@ public final class ExploreActivity extends Activity {
                                             cancelFriendRequest(
                                                     item,
                                                     action,
-                                                                                                    relationship
+                                                    relationship
                                             ));
                                     break;
 
@@ -828,17 +864,59 @@ public final class ExploreActivity extends Activity {
         }
     }
 
+    /** نتيجة مجموعة أو غرفة: صورة (أو أول حرف) ونوع واسم ووصف. */
     private void addPublicResult(ExploreItem item) {
-        String value = safe(item.type, "محتوى")
-                + ": "
-                + safe(item.title, "");
+        LinearLayout itemCard = new LinearLayout(this);
+        itemCard.setOrientation(LinearLayout.HORIZONTAL);
+        itemCard.setGravity(Gravity.CENTER_VERTICAL);
+        itemCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        itemCard.setBackground(round(cardColor, dp(12)));
+
+        String title = safe(item.title, "بدون اسم");
+
+        itemCard.addView(avatarBadge(title, item.avatarUrl, 52));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, 0, 0);
+
+        texts.addView(text(title, 16, ink, true));
+
+        TextView type = text(typeLabel(item.type), 12, accent, true);
+        type.setPadding(0, dp(3), 0, 0);
+        texts.addView(type);
 
         if (item.description != null
                 && !item.description.trim().isEmpty()) {
-            value += "\n" + item.description.trim();
+            TextView description = text(
+                    item.description.trim(), 14, muted, false);
+            description.setPadding(0, dp(4), 0, 0);
+            texts.addView(description);
         }
 
-        addSimpleCard(value);
+        itemCard.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        params.bottomMargin = dp(8);
+
+        resultsContainer.addView(itemCard, params);
+    }
+
+    private String typeLabel(String type) {
+        if ("group".equalsIgnoreCase(type)) {
+            return "مجموعة";
+        }
+
+        if ("room".equalsIgnoreCase(type)) {
+            return "غرفة";
+        }
+
+        return safe(type, "محتوى");
     }
 
     private void addHeading(String heading) {
@@ -996,4 +1074,4 @@ public final class ExploreActivity extends Activity {
             // إخفاء لوحة المفاتيح ليس شرطًا لنجاح البحث.
         }
     }
-                        }
+                                                }
