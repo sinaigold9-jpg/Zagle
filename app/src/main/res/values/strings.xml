@@ -4,4 +4,39 @@
     <string name="content_description_loading">Loading</string>
     <string name="content_description_back">Back</string>
     <string name="network_offline">No internet connection</string>
+
+    <!-- Chat controls -->
+    <string name="chat_message_hint">Type a message…</string>
+    <string name="chat_attach">Attach file</string>
+    <string name="chat_record">Record voice message</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_cancel_recording">Cancel recording</string>
+    <string name="chat_send_recording">Send recording</string>
+    <string name="chat_more_options">More options</string>
+
+    <!-- Calls -->
+    <string name="call_voice">Voice call</string>
+    <string name="call_video">Video call</string>
+    <string name="call_incoming_voice">Incoming voice call</string>
+    <string name="call_incoming_video">Incoming video call</string>
+    <string name="call_ringing">Ringing…</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_connected">Connected</string>
+    <string name="call_ended">Call ended</string>
+    <string name="call_rejected">Call declined</string>
+    <string name="call_missed">No answer</string>
+    <string name="call_cancelled">Call cancelled</string>
+    <string name="call_answer">Answer</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_end">End call</string>
+    <string name="call_mute">Mute microphone</string>
+    <string name="call_unmute">Unmute microphone</string>
+    <string name="call_camera_off">Turn camera off</string>
+    <string name="call_camera_on">Turn camera on</string>
+    <string name="call_flip_camera">Switch camera</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="call_permission_audio">Microphone permission is required for calls.</string>
+    <string name="call_permission_camera">Camera permission is required for video calls.</string>
+    <string name="call_group_unsupported">Group calls are not available yet.</string>
+    <string name="call_failed">Could not start the call.</string>
 </resources>
