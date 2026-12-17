@@ -115,30 +115,9 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                     }
                 }
 
-                String botsPath =
-                        "/rest/v1/bots"
-                        + "?is_public=eq.true"
-                        + "&or=(name.ilike.*" + term
-                        + "*,username.ilike.*" + term
-                        + "*,description.ilike.*" + term + "*)"
-                        + "&select=id,name,username,description"
-                        + "&limit=25";
-
-                // Keep profile discovery available if the bot schema has not
-                // yet been installed in an existing Supabase project.
-                try {
-                    addBots(
-                            result,
-                            api.request(
-                                    "GET",
-                                    botsPath,
-                                    user.accessToken,
-                                    null
-                            )
-                    );
-                } catch (Exception ignored) {
-                    // Continue with profile search.
-                }
+                // Bot discovery is intentionally disabled.
+                // User bots must not appear in general search.
+                // Zagl.bot will be accessed through its dedicated entry point.
 
                 String profilesPath =
                         "/rest/v1/profiles"
@@ -307,8 +286,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
         }
 
         return result;
-                       }
-    
+    }
+
     @Override
     public void suggestions(
             Callback<List<PublicSuggestion>> callback
@@ -417,28 +396,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
         );
     }
 
-    private void addBots(
-            List<ExploreItem> output,
-            JSONObject response
-    ) {
-        JSONArray data = rows(response);
-        for (int i = 0; i < data.length(); i++) {
-            JSONObject row = data.optJSONObject(i);
-            if (row == null) {
-                continue;
-            }
-
-            String username = clean(row.optString("username", ""));
-            output.add(new ExploreItem(
-                    row.optString("id"),
-                    "bot",
-                    row.optString("name"),
-                    username.isEmpty() ? "" : "@" + username,
-                    ""
-            ));
-        }
-    }
-
     private void addPublicRows(
             List<ExploreItem> output,
             JSONObject response,
@@ -517,4 +474,5 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
         return user;
     }
-                    }
+                        }
+                    
