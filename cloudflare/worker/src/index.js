@@ -7,12 +7,17 @@ import { getConversationMembership } from "./permissions.js";
 import { Errors, jsonResponse } from "./errors.js";
 import {
   isValidIdentifier,
-  parseBoundedInteger,
 } from "./validation.js";
 import {
   createMediaDownloadUrl,
   createMediaUploadUrl,
 } from "./media.js";
+import {
+  createBot,
+  listMyBots,
+  getBot,
+  updateBot,
+} from "./bots.js";
 
 export default {
   async fetch(request, env) {
@@ -51,6 +56,17 @@ export default {
         });
       }
 
+      // Create a bot owned by the authenticated user.
+      if (method === "POST" && path === "/v1/bots") {
+        return await createBot(request, env);
+      }
+
+      // List the authenticated user's bots.
+      // This must be checked before the generic bot ID route.
+      if (method === "GET" && path === "/v1/bots/mine") {
+        return await listMyBots(request, env);
+      }
+
       // Create a temporary, signed Backblaze B2 upload URL.
       if (
         method === "POST" &&
@@ -77,7 +93,7 @@ export default {
           mediaId
         );
       }
-
+            // Existing conversation routes.
       if (method === "GET" && path === "/v1/conversations") {
         return await listConversations(request, env, url);
       }
@@ -106,6 +122,28 @@ export default {
           request,
           env,
           conversationId
+        );
+      }
+
+      // Get details for a single bot.
+      const botMatch = path.match(
+        /^\/v1\/bots\/([^/]+)$/
+      );
+
+      if (botMatch && method === "GET") {
+        return await getBot(
+          request,
+          env,
+          botMatch[1]
+        );
+      }
+
+      // Update a bot owned by the authenticated user.
+      if (botMatch && method === "PATCH") {
+        return await updateBot(
+          request,
+          env,
+          botMatch[1]
         );
       }
 
@@ -149,9 +187,8 @@ export default {
           return Errors.notFound(
             "conversation_not_found"
           );
-        }
-
-        const conversation = await db
+      }
+                const conversation = await db
           .prepare(
             `SELECT id, title, is_direct, created_at
              FROM conversations
@@ -189,4 +226,3 @@ export default {
     }
   },
 };
-          
