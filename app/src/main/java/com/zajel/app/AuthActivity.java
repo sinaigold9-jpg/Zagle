@@ -21,6 +21,7 @@ import com.zajel.app.core.SupabaseConfig;
 import com.zajel.app.data.AuthRepository;
 import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.BiometricHelper;
 
 import org.json.JSONObject;
 
@@ -30,10 +31,14 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class AuthActivity extends Activity {
+
+    private static final String GENERIC_ERROR =
+            "تعذر إكمال العملية. حاول مرة أخرى.";
 
     private AppContainer container;
     private LinearLayout form;
@@ -46,12 +51,14 @@ public final class AuthActivity extends Activity {
     private EditText otpCode;
 
     private TextView status;
+    private Button primaryButton;
 
     private String pendingOtpIdentifier;
 
     private boolean registration;
     private boolean awaitingOtp;
     private boolean processingCallback;
+    private boolean busy;
 
     private final ExecutorService authExecutor =
             Executors.newSingleThreadExecutor();
@@ -72,21 +79,14 @@ public final class AuthActivity extends Activity {
         container = ((ZajelApplication) getApplication()).container();
 
         if (handleCallback(getIntent())) {
-            if (status == null) {
+            if (form == null) {
                 render(false);
             }
-
-            if (status != null) {
-                status.setText(
-                        "جارٍ التحقق من جلسة تسجيل الدخول..."
-                );
-            }
-
             return;
         }
 
-        if (container.auth.current() != null) {
-            openHome();
+        if (hasSession()) {
+            enter();
         } else {
             render(false);
         }
@@ -96,13 +96,34 @@ public final class AuthActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleCallback(intent);
+    }
 
-        if (handleCallback(intent) && status != null) {
-            status.setText(
-                    "جارٍ التحقق من جلسة تسجيل الدخول..."
-            );
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        authExecutor.shutdown();
+    }
+
+    private boolean hasSession() {
+        try {
+            return container.auth.current() != null;
+        } catch (Exception error) {
+            return false;
         }
     }
+
+    /** يفتح الرئيسية مباشرة، أو يطلب البصمة إن كان القفل مفعّلًا. */
+    private void enter() {
+        if (BiometricHelper.isEnabled(this)
+                && BiometricHelper.isSupported(this)) {
+            renderLock();
+        } else {
+            openHome();
+        }
+    }
+
+    // ───────────── العودة من رابط الدخول ─────────────
 
     private boolean handleCallback(Intent intent) {
         if (intent == null || intent.getData() == null) {
@@ -123,15 +144,12 @@ public final class AuthActivity extends Activity {
         String fragment = uri.getFragment();
 
         if (fragment == null || fragment.isEmpty()) {
-            showCallbackError(
-                    "رابط العودة لا يحتوي على بيانات الجلسة."
-            );
+            showCallbackError();
             return true;
         }
 
         Uri parameters = Uri.parse(
-                "https://callback.invalid/?" + fragment
-        );
+                "https://callback.invalid/?" + fragment);
 
         String accessToken =
                 parameters.getQueryParameter("access_token");
@@ -140,9 +158,7 @@ public final class AuthActivity extends Activity {
                 parameters.getQueryParameter("refresh_token");
 
         if (accessToken == null || accessToken.trim().isEmpty()) {
-            showCallbackError(
-                    "لم يتم العثور على رمز الدخول. حاول تسجيل الدخول مرة أخرى."
-            );
+            showCallbackError();
             return true;
         }
 
@@ -161,30 +177,19 @@ public final class AuthActivity extends Activity {
 
             try {
                 URL url = new URL(
-                        SupabaseConfig.url() + "/auth/v1/user"
-                );
+                        SupabaseConfig.url() + "/auth/v1/user");
 
-                connection =
-                        (HttpURLConnection) url.openConnection();
-
+                connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
 
                 connection.setRequestProperty(
-                        "apikey",
-                        SupabaseConfig.key()
-                );
-
+                        "apikey", SupabaseConfig.key());
                 connection.setRequestProperty(
-                        "Authorization",
-                        "Bearer " + accessToken
-                );
-
+                        "Authorization", "Bearer " + accessToken);
                 connection.setRequestProperty(
-                        "Accept",
-                        "application/json"
-                );
+                        "Accept", "application/json");
 
                 int responseCode = connection.getResponseCode();
 
@@ -196,38 +201,25 @@ public final class AuthActivity extends Activity {
                 String responseText = readStream(input);
 
                 if (responseCode < 200 || responseCode >= 300) {
-                    throw new Exception(
-                            "فشل التحقق من الجلسة. رمز الاستجابة: "
-                                    + responseCode
-                    );
+                    throw new Exception("rejected");
                 }
 
                 JSONObject user = new JSONObject(responseText);
-
                 String userId = user.optString("id", "");
 
                 String email = user.optString(
-                        "email",
-                        user.optString("phone", "")
-                );
+                        "email", user.optString("phone", ""));
 
                 if (userId.isEmpty()) {
-                    throw new Exception(
-                            "لم يتم العثور على هوية المستخدم."
-                    );
+                    throw new Exception("rejected");
                 }
 
-                SecureSessionStore store =
-                        new SecureSessionStore(
-                                getApplicationContext()
-                        );
-
-                store.save(new UserSession(
-                        accessToken,
-                        refreshToken,
-                        userId,
-                        email
-                ));
+                new SecureSessionStore(getApplicationContext())
+                        .save(new UserSession(
+                                accessToken,
+                                refreshToken,
+                                userId,
+                                email));
 
                 runOnUiThread(() -> {
                     processingCallback = false;
@@ -237,13 +229,7 @@ public final class AuthActivity extends Activity {
             } catch (Exception error) {
                 runOnUiThread(() -> {
                     processingCallback = false;
-
-                    showCallbackError(
-                            "تعذر التحقق من الجلسة: "
-                                    + (error.getMessage() == null
-                                    ? "حدث خطأ غير معروف"
-                                    : error.getMessage())
-                    );
+                    showCallbackError();
                 });
 
             } finally {
@@ -262,11 +248,7 @@ public final class AuthActivity extends Activity {
         StringBuilder result = new StringBuilder();
 
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        input,
-                        StandardCharsets.UTF_8
-                )
-        )) {
+                new InputStreamReader(input, StandardCharsets.UTF_8))) {
             String line;
 
             while ((line = reader.readLine()) != null) {
@@ -277,19 +259,20 @@ public final class AuthActivity extends Activity {
         return result.toString();
     }
 
-    private void showCallbackError(String message) {
+    private void showCallbackError() {
         if (form == null || status == null) {
             render(false);
         }
 
-        if (status != null) {
-            status.setText(message);
-        }
+        status.setText("تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
 
-    private void render(boolean signup) {
-        registration = signup;
-        awaitingOtp = false;
+    // ───────────── الشاشات ─────────────
+
+    /** يبني صفحة جديدة ويضع رأس التطبيق، ثم يعيد ترك المحتوى للمستدعي. */
+    private void newPage(String subtitleText, int subtitleSize) {
+        busy = false;
+        primaryButton = null;
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -304,28 +287,33 @@ public final class AuthActivity extends Activity {
 
         scroll.addView(form, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(scroll);
 
-        TextView brand = text(
-                "ZAJEL",
-                30,
-                color(R.color.zajel_ink)
-        );
-
+        TextView brand = text("ZAJEL", 30, color(R.color.zajel_ink));
         brand.setGravity(Gravity.CENTER);
         addText(brand);
 
         TextView subtitle = text(
-                signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك",
-                20,
-                color(R.color.zajel_muted)
-        );
-
+                subtitleText,
+                subtitleSize,
+                color(R.color.zajel_muted));
         subtitle.setGravity(Gravity.CENTER);
         addText(subtitle);
+    }
+
+    private void addStatus() {
+        status = text("", 14, Color.rgb(200, 65, 65));
+        status.setGravity(Gravity.CENTER);
+        addText(status);
+    }
+
+    private void render(boolean signup) {
+        registration = signup;
+        awaitingOtp = false;
+
+        newPage(signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك", 20);
 
         if (signup) {
             firstName = field("الاسم الأول");
@@ -342,51 +330,118 @@ public final class AuthActivity extends Activity {
         password = field("كلمة المرور");
         password.setInputType(
                 InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_VARIATION_PASSWORD
-        );
-
+                        | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         addField(password);
 
         if (signup) {
             confirmation = field("تأكيد كلمة المرور");
-
             confirmation.setInputType(
                     InputType.TYPE_CLASS_TEXT
-                            | InputType.TYPE_TEXT_VARIATION_PASSWORD
-            );
-
+                            | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             addField(confirmation);
         }
 
-        Button submitButton = button(
-                signup ? "إنشاء الحساب" : "تسجيل الدخول"
-        );
-
-        addButton(submitButton);
-        submitButton.setOnClickListener(v -> submit());
+        primaryButton = button(
+                signup ? "إنشاء الحساب" : "تسجيل الدخول");
+        addButton(primaryButton);
+        primaryButton.setOnClickListener(v -> submit());
 
         Button toggleButton = button(
                 signup
                         ? "لديك حساب؟ تسجيل الدخول"
-                        : "مستخدم جديد؟ إنشاء حساب"
-        );
-
+                        : "مستخدم جديد؟ إنشاء حساب");
         addButton(toggleButton);
-        toggleButton.setOnClickListener(
-                v -> render(!registration)
-        );
+        toggleButton.setOnClickListener(v -> render(!registration));
 
-        status = text(
-                "",
-                14,
-                Color.rgb(200, 65, 65)
-        );
-
-        status.setGravity(Gravity.CENTER);
-        addText(status);
+        addStatus();
     }
 
+    private void renderOtpScreen() {
+        awaitingOtp = true;
+
+        newPage("تأكيد الحساب", 22);
+
+        TextView instructions = text(
+                "أدخل رمز التحقق المكوّن من 6 أرقام الذي أُرسل إلى "
+                        + pendingOtpIdentifier,
+                16,
+                color(R.color.zajel_muted));
+        instructions.setGravity(Gravity.CENTER);
+        addText(instructions);
+
+        otpCode = field("رمز التحقق (6 أرقام)");
+        otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
+        otpCode.setFilters(new InputFilter[] {
+                new InputFilter.LengthFilter(6)
+        });
+        addField(otpCode);
+
+        primaryButton = button("تأكيد الرمز");
+        addButton(primaryButton);
+        primaryButton.setOnClickListener(v -> verifyOtp());
+
+        Button backButton = button("العودة لتسجيل الدخول");
+        addButton(backButton);
+        backButton.setOnClickListener(v -> {
+            awaitingOtp = false;
+            pendingOtpIdentifier = null;
+            render(false);
+        });
+
+        addStatus();
+    }
+
+    private void renderLock() {
+        awaitingOtp = false;
+        registration = false;
+
+        newPage("التطبيق مقفل", 20);
+
+        Button unlock = button("فتح بالبصمة");
+        addButton(unlock);
+        unlock.setOnClickListener(v -> promptBiometric());
+
+        Button other = button("تسجيل الدخول بحساب آخر");
+        addButton(other);
+        other.setOnClickListener(v -> {
+            try {
+                BiometricHelper.setEnabled(this, false);
+                container.auth.signOut();
+            } catch (Exception ignored) {
+                // نكمل إلى شاشة الدخول في كل الأحوال.
+            }
+
+            render(false);
+        });
+
+        addStatus();
+        promptBiometric();
+    }
+
+    private void promptBiometric() {
+        BiometricHelper.authenticate(
+                this,
+                "فتح زاجل",
+                new BiometricHelper.Callback() {
+                    @Override
+                    public void onSuccess() {
+                        runOnUiThread(() -> openHome());
+                    }
+
+                    @Override
+                    public void onFailure() {
+                        // تبقى شاشة القفل ظاهرة ليعيد المستخدم المحاولة.
+                    }
+                });
+    }
+
+    // ───────────── الدخول وإنشاء الحساب ─────────────
+
     private void submit() {
+        if (busy) {
+            return;
+        }
+
         if (awaitingOtp) {
             verifyOtp();
             return;
@@ -397,51 +452,36 @@ public final class AuthActivity extends Activity {
 
         if (value.isEmpty() || pass.length() < 6) {
             status.setText(
-                    "أدخل بيانات التسجيل وكلمة مرور من 6 أحرف على الأقل"
-            );
+                    "أدخل بياناتك وكلمة مرور من 6 أحرف على الأقل");
             return;
         }
 
         if (registration) {
-            String first =
-                    firstName.getText().toString().trim();
-
-            String last =
-                    lastName.getText().toString().trim();
+            String first = firstName.getText().toString().trim();
+            String last = lastName.getText().toString().trim();
 
             if (first.isEmpty() || last.isEmpty()) {
-                status.setText(
-                        "اكتب الاسم الأول واسم العائلة"
-                );
+                status.setText("اكتب الاسم الأول واسم العائلة");
                 return;
             }
 
-            if (!pass.equals(
-                    confirmation.getText().toString())) {
-                status.setText(
-                        "كلمتا المرور غير متطابقتين"
-                );
+            if (!pass.equals(confirmation.getText().toString())) {
+                status.setText("كلمتا المرور غير متطابقتين");
                 return;
             }
 
             status.setText("");
+            setBusy(true);
 
             container.auth.signUpIdentifier(
-                    first,
-                    last,
-                    value,
-                    pass,
-                    resultCallback()
-            );
+                    first, last, value, pass, resultCallback());
 
         } else {
-            status.setText("جارٍ تسجيل الدخول...");
+            status.setText("");
+            setBusy(true);
 
             container.auth.signInIdentifier(
-                    value,
-                    pass,
-                    resultCallback()
-            );
+                    value, pass, resultCallback());
         }
     }
 
@@ -451,6 +491,8 @@ public final class AuthActivity extends Activity {
             @Override
             public void success(UserSession session) {
                 runOnUiThread(() -> {
+                    setBusy(false);
+
                     if (session == null) {
                         pendingOtpIdentifier =
                                 identifier.getText().toString().trim();
@@ -464,116 +506,34 @@ public final class AuthActivity extends Activity {
 
             @Override
             public void error(Exception error) {
-                runOnUiThread(() -> status.setText(
-                        "تعذر إتمام العملية: "
-                                + (error.getMessage() == null
-                                ? "تحقق من البيانات وحاول مجددًا"
-                                : error.getMessage())
-                ));
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    status.setText(friendly(error));
+                });
             }
         };
     }
 
-    private void renderOtpScreen() {
-        awaitingOtp = true;
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        scroll.setBackgroundColor(color(R.color.zajel_background));
-
-        form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setGravity(Gravity.CENTER_HORIZONTAL);
-        form.setPadding(dp(24), dp(24), dp(24), dp(24));
-        form.setBackgroundColor(color(R.color.zajel_background));
-
-        scroll.addView(form, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-
-        setContentView(scroll);
-
-        TextView brand = text(
-                "ZAJEL",
-                30,
-                color(R.color.zajel_ink)
-        );
-
-        brand.setGravity(Gravity.CENTER);
-        addText(brand);
-
-        TextView subtitle = text(
-                "تأكيد الحساب",
-                22,
-                color(R.color.zajel_ink)
-        );
-
-        subtitle.setGravity(Gravity.CENTER);
-        addText(subtitle);
-
-        TextView instructions = text(
-                "أدخل رمز التحقق المكوّن من 6 أرقام الذي أُرسل إلى "
-                        + pendingOtpIdentifier,
-                16,
-                color(R.color.zajel_muted)
-        );
-
-        instructions.setGravity(Gravity.CENTER);
-        addText(instructions);
-
-        otpCode = field("رمز التحقق (6 أرقام)");
-        otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
-
-        otpCode.setFilters(new InputFilter[] {
-                new InputFilter.LengthFilter(6)
-        });
-
-        addField(otpCode);
-
-        Button verifyButton = button("تأكيد الرمز");
-        addButton(verifyButton);
-        verifyButton.setOnClickListener(v -> verifyOtp());
-
-        Button backButton = button("العودة لتسجيل الدخول");
-        addButton(backButton);
-
-        backButton.setOnClickListener(v -> {
-            awaitingOtp = false;
-            pendingOtpIdentifier = null;
-            render(false);
-        });
-
-        status = text(
-                "",
-                14,
-                Color.rgb(200, 65, 65)
-        );
-
-        status.setGravity(Gravity.CENTER);
-        addText(status);
-    }
-
     private void verifyOtp() {
+        if (busy) {
+            return;
+        }
+
         if (pendingOtpIdentifier == null
                 || pendingOtpIdentifier.trim().isEmpty()) {
-            status.setText(
-                    "بيانات البريد غير موجودة. ارجع وسجّل من جديد."
-            );
+            status.setText("ارجع وسجّل من جديد.");
             return;
         }
 
         String token = otpCode.getText().toString().trim();
 
         if (!token.matches("[0-9]{6}")) {
-            status.setText(
-                    "أدخل رمز التحقق المكوّن من 6 أرقام."
-            );
+            status.setText("أدخل رمز التحقق المكوّن من 6 أرقام.");
             return;
         }
 
-        status.setText("جارٍ التحقق من الرمز...");
+        status.setText("");
+        setBusy(true);
 
         container.auth.verifySignUpOtp(
                 pendingOtpIdentifier,
@@ -583,10 +543,11 @@ public final class AuthActivity extends Activity {
                     @Override
                     public void success(UserSession session) {
                         runOnUiThread(() -> {
+                            setBusy(false);
+
                             if (session == null) {
                                 status.setText(
-                                        "تم التحقق، لكن لم يتم إنشاء جلسة دخول. سجّل الدخول مجددًا."
-                                );
+                                        "تم التحقق. سجّل الدخول الآن.");
                             } else {
                                 awaitingOtp = false;
                                 openHome();
@@ -596,31 +557,86 @@ public final class AuthActivity extends Activity {
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> status.setText(
-                                "تعذر التحقق من الرمز: "
-                                        + (error.getMessage() == null
-                                        ? "تأكد من الرمز وحاول مجددًا"
-                                        : error.getMessage())
-                        ));
+                        runOnUiThread(() -> {
+                            setBusy(false);
+                            status.setText(friendly(error));
+                        });
                     }
-                }
-        );
+                });
+    }
+
+    private void setBusy(boolean value) {
+        busy = value;
+
+        if (primaryButton != null) {
+            primaryButton.setEnabled(!value);
+            primaryButton.setAlpha(value ? 0.6f : 1f);
+        }
+    }
+
+    /** يحوّل أي خطأ إلى جملة عربية بسيطة بلا تفاصيل تقنية. */
+    private String friendly(Exception error) {
+        String message = error == null ? null : error.getMessage();
+
+        if (message == null || message.trim().isEmpty()) {
+            return GENERIC_ERROR;
+        }
+
+        String lower = message.toLowerCase(Locale.ROOT);
+
+        if (lower.contains("invalid login")
+                || lower.contains("invalid_credentials")) {
+            return "بيانات الدخول غير صحيحة.";
+        }
+
+        if (lower.contains("not confirmed")
+                || lower.contains("email_not_confirmed")) {
+            return "لم يتم تأكيد الحساب بعد.";
+        }
+
+        if (lower.contains("already")
+                || lower.contains("user_already_exists")) {
+            return "هذا الحساب مسجّل بالفعل.";
+        }
+
+        if (lower.contains("weak_password")
+                || lower.contains("should be at least")) {
+            return "كلمة المرور ضعيفة. اختر كلمة أقوى.";
+        }
+
+        if (lower.contains("rate limit")
+                || lower.contains("rate_limit")
+                || lower.contains("http 429")) {
+            return "محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.";
+        }
+
+        if (lower.contains("otp_expired")
+                || lower.contains("token has expired")
+                || lower.contains("invalid")) {
+            return "رمز التحقق غير صحيح أو انتهت صلاحيته.";
+        }
+
+        // رسائلنا العربية الجاهزة (مثل انقطاع الإنترنت) تُعرض كما هي.
+        if (!lower.startsWith("http")
+                && message.matches(".*[\\u0600-\\u06FF].*")) {
+            return message;
+        }
+
+        return GENERIC_ERROR;
     }
 
     private void openHome() {
-        Intent intent = new Intent(
-                this,
-                MainActivity.class
-        );
+        Intent intent = new Intent(this, MainActivity.class);
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_CLEAR_TASK
-        );
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
         startActivity(intent);
         finish();
     }
+
+    // ───────────── أدوات الواجهة ─────────────
 
     private EditText field(String hint) {
         EditText edit = new EditText(this);
@@ -634,8 +650,7 @@ public final class AuthActivity extends Activity {
         edit.setTextColor(color(R.color.zajel_ink));
         edit.setHintTextColor(color(R.color.zajel_muted));
         edit.setBackgroundTintList(
-                ColorStateList.valueOf(color(R.color.zajel_accent))
-        );
+                ColorStateList.valueOf(color(R.color.zajel_accent)));
 
         return edit;
     }
@@ -653,17 +668,12 @@ public final class AuthActivity extends Activity {
 
         button.setTextColor(color(R.color.zajel_accent_text));
         button.setBackgroundTintList(
-                ColorStateList.valueOf(color(R.color.zajel_accent))
-        );
+                ColorStateList.valueOf(color(R.color.zajel_accent)));
 
         return button;
     }
-
-    private TextView text(
-            String value,
-            int size,
-            int textColor) {
-
+    
+    private TextView text(String value, int size, int textColor) {
         TextView view = new TextView(this);
 
         view.setText(value);
@@ -675,41 +685,29 @@ public final class AuthActivity extends Activity {
     }
 
     private void addText(TextView view) {
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
 
         params.bottomMargin = dp(8);
         form.addView(view, params);
     }
 
     private void addField(EditText view) {
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
 
         params.bottomMargin = dp(10);
         form.addView(view, params);
     }
 
     private void addButton(Button view) {
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
 
         params.bottomMargin = dp(8);
         form.addView(view, params);
     }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        authExecutor.shutdown();
-    }
-    }
+}
