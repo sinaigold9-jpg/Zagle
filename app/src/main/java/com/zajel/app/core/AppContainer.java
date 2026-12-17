@@ -5,7 +5,6 @@ import android.content.Context;
 import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.AndroidContactsRepository;
 import com.zajel.app.data.AuthRepository;
-import com.zajel.app.data.BotRepository;
 import com.zajel.app.data.B2MediaStorageRepository;
 import com.zajel.app.data.ChannelRepository;
 import com.zajel.app.data.ChatRepository;
@@ -21,7 +20,6 @@ import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.data.SecurityRepository;
 import com.zajel.app.data.SupabaseAccountRepository;
 import com.zajel.app.data.SupabaseAuthRepository;
-import com.zajel.app.data.SupabaseBotRepository;
 import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
 import com.zajel.app.data.SupabaseCommunityRepository;
@@ -32,6 +30,8 @@ import com.zajel.app.data.SupabaseNotificationRepository;
 import com.zajel.app.data.SupabaseProfileRepository;
 import com.zajel.app.data.SupabaseRoomRepository;
 import com.zajel.app.data.SupabaseSecurityRepository;
+import com.zajel.app.data.SupabaseTwoFactorRepository;
+import com.zajel.app.data.TwoFactorRepository;
 
 /**
  * Single composition root for the Native Android application.
@@ -41,11 +41,11 @@ public final class AppContainer {
     public final AuthRepository auth;
     public final ProfileRepository profiles;
     public final AccountRepository accounts;
+    public final TwoFactorRepository twoFactor;
     public final ChatRepository chats;
     public final GroupRepository groups;
     public final RoomRepository rooms;
     public final ExploreRepository explore;
-    public final BotRepository bots;
     public final NotificationRepository notifications;
     public final ContactsRepository contacts;
     public final ChannelRepository channels;
@@ -53,7 +53,7 @@ public final class AppContainer {
     public final SecurityRepository security;
 
     public final SupabaseFriendRequestRepository friendRequests;
-    
+
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
 
@@ -75,6 +75,9 @@ public final class AppContainer {
         accounts =
                 new SupabaseAccountRepository(api, sessionStore);
 
+        twoFactor =
+                new SupabaseTwoFactorRepository(api, sessionStore);
+
         chats = new SupabaseChatRepository(
                 app,
                 api,
@@ -90,8 +93,6 @@ public final class AppContainer {
 
         explore =
                 new SupabaseExploreRepository(api, sessionStore);
-
-        bots = new SupabaseBotRepository(api, sessionStore);
 
         notifications =
                 new SupabaseNotificationRepository(api, sessionStore);
@@ -110,4 +111,4 @@ public final class AppContainer {
         friendRequests =
                 new SupabaseFriendRequestRepository(api, sessionStore);
     }
-}
+            }
