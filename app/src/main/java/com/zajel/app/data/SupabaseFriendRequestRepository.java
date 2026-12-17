@@ -182,7 +182,8 @@ public final class SupabaseFriendRequestRepository {
     }
 
     /**
-     * Lists incoming pending friend requests.
+     * Lists incoming pending friend requests, with each
+     * sender's name and avatar.
      */
     public void listIncoming(
             Callback<List<FriendRequest>> callback
@@ -225,7 +226,7 @@ public final class SupabaseFriendRequestRepository {
                     String createdAt =
                             item.optString("created_at", "");
 
-                    String senderName = loadSenderName(
+                    String[] sender = loadSender(
                             senderId,
                             user.accessToken
                     );
@@ -233,8 +234,9 @@ public final class SupabaseFriendRequestRepository {
                     requests.add(new FriendRequest(
                             requestId,
                             senderId,
-                            senderName,
-                            createdAt
+                            sender[0],
+                            createdAt,
+                            sender[1]
                     ));
                 }
 
@@ -249,10 +251,6 @@ public final class SupabaseFriendRequestRepository {
     /**
      * Lists the current user's accepted friends, including the
      * avatar media id of each friend (empty when none).
-     *
-     * Reads the security-invoker view public.friends
-     * (see supabase/friends_system.sql), then loads the
-     * visible profiles for those friend IDs.
      */
     public void listFriends(
             Callback<List<Friend>> callback
@@ -271,7 +269,6 @@ public final class SupabaseFriendRequestRepository {
                         null
                 ));
 
-                // Keep the newest-first order and remove duplicates.
                 Set<String> ids = new LinkedHashSet<>();
 
                 for (int i = 0; i < links.length(); i++) {
@@ -335,7 +332,6 @@ public final class SupabaseFriendRequestRepository {
                     JSONObject profile = byId.get(id);
 
                     if (profile == null) {
-                        // Profile is hidden by its privacy setting.
                         friends.add(new Friend(id, "", "", ""));
                         continue;
                     }
@@ -448,19 +444,22 @@ public final class SupabaseFriendRequestRepository {
         });
     }
 
-    private String loadSenderName(
+    /** يرجع {الاسم، معرّف الصورة}. */
+    private String[] loadSender(
             String senderId,
             String accessToken
     ) throws Exception {
 
+        String fallback = "مستخدم زاجل";
+
         if (senderId == null || senderId.isEmpty()) {
-            return "مستخدم زاجل";
+            return new String[] { fallback, "" };
         }
 
         String path =
                 "/rest/v1/profiles"
                 + "?id=eq." + encode(senderId)
-                + "&select=display_name,username"
+                + "&select=display_name,username,avatar_url"
                 + "&limit=1";
 
         JSONArray profiles = rows(api.request(
@@ -470,31 +469,32 @@ public final class SupabaseFriendRequestRepository {
                 null
         ));
 
-        if (profiles.length() == 0) {
-            return "مستخدم زاجل";
-        }
-
-        JSONObject profile = profiles.optJSONObject(0);
+        JSONObject profile = profiles.length() == 0
+                ? null
+                : profiles.optJSONObject(0);
 
         if (profile == null) {
-            return "مستخدم زاجل";
+            return new String[] { fallback, "" };
         }
+
+        String avatar =
+                clean(profile.optString("avatar_url", ""));
 
         String displayName =
                 clean(profile.optString("display_name", ""));
 
         if (!displayName.isEmpty()) {
-            return displayName;
+            return new String[] { displayName, avatar };
         }
 
         String username =
                 clean(profile.optString("username", ""));
 
         if (!username.isEmpty()) {
-            return "@" + removeAt(username);
+            return new String[] { "@" + removeAt(username), avatar };
         }
 
-        return "مستخدم زاجل";
+        return new String[] { fallback, avatar };
     }
 
     private String validateTarget(
@@ -574,4 +574,4 @@ public final class SupabaseFriendRequestRepository {
                 StandardCharsets.UTF_8.name()
         );
     }
-                        }
+                     }
