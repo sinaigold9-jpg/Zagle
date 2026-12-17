@@ -5,9 +5,7 @@ import { createConversation } from "./createConversation.js";
 import { sendConversationMessage } from "./messages.js";
 import { getConversationMembership } from "./permissions.js";
 import { Errors, jsonResponse } from "./errors.js";
-import {
-  isValidIdentifier,
-} from "./validation.js";
+import { isValidIdentifier } from "./validation.js";
 import {
   createMediaDownloadUrl,
   createMediaUploadUrl,
@@ -18,6 +16,14 @@ import {
   getBot,
   updateBot,
 } from "./bots.js";
+import {
+  createBotIntegrationSecret,
+  revokeBotIntegrationSecret,
+  linkBotConversation,
+  unlinkBotConversation,
+  receiveBotIntegrationReply,
+} from "./botIntegrations.js";
+import { deliverDueBotWebhookEvents } from "./botWebhookDelivery.js";
 
 export default {
   async fetch(request, env) {
@@ -56,15 +62,72 @@ export default {
         });
       }
 
+      /*
+       * External bot integration replies.
+       * Authentication uses the bot integration secret,
+       * not the user's Supabase access token.
+       */
+      if (method === "POST" && path === "/v1/bot-replies") {
+        return await receiveBotIntegrationReply(request, env);
+      }
+
       // Create a bot owned by the authenticated user.
       if (method === "POST" && path === "/v1/bots") {
         return await createBot(request, env);
       }
 
       // List the authenticated user's bots.
-      // This must be checked before the generic bot ID route.
+      // This must precede the generic bot ID route.
       if (method === "GET" && path === "/v1/bots/mine") {
         return await listMyBots(request, env);
+      }
+
+      /*
+       * Create or revoke an external integration secret.
+       */
+      const botSecretMatch = path.match(
+        /^\/v1\/bots\/([^/]+)\/integration-secret$/
+      );
+
+      if (botSecretMatch && method === "POST") {
+        return await createBotIntegrationSecret(
+          request,
+          env,
+          botSecretMatch[1]
+        );
+      }
+
+      if (botSecretMatch && method === "DELETE") {
+        return await revokeBotIntegrationSecret(
+          request,
+          env,
+          botSecretMatch[1]
+        );
+      }
+
+      /*
+       * Link or unlink an owned bot to a conversation.
+       */
+      const botConversationMatch = path.match(
+        /^\/v1\/bots\/([^/]+)\/conversations\/([^/]+)$/
+      );
+
+      if (botConversationMatch && method === "PUT") {
+        return await linkBotConversation(
+          request,
+          env,
+          botConversationMatch[1],
+          botConversationMatch[2]
+        );
+      }
+
+      if (botConversationMatch && method === "DELETE") {
+        return await unlinkBotConversation(
+          request,
+          env,
+          botConversationMatch[1],
+          botConversationMatch[2]
+        );
       }
 
       // Create a temporary, signed Backblaze B2 upload URL.
@@ -93,7 +156,8 @@ export default {
           mediaId
         );
       }
-            // Existing conversation routes.
+
+      // Existing conversation routes.
       if (method === "GET" && path === "/v1/conversations") {
         return await listConversations(request, env, url);
       }
@@ -187,8 +251,9 @@ export default {
           return Errors.notFound(
             "conversation_not_found"
           );
-      }
-                const conversation = await db
+        }
+
+        const conversation = await db
           .prepare(
             `SELECT id, title, is_direct, created_at
              FROM conversations
@@ -225,4 +290,21 @@ export default {
       return Errors.internal("internal_error");
     }
   },
+
+  /*
+   * Deliver queued external-bot webhooks on the scheduled
+   * trigger configured in wrangler.toml.
+   */
+  async scheduled(controller, env, ctx) {
+    const delivery = deliverDueBotWebhookEvents(env).catch(
+      () => null
+    );
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(delivery);
+    } else {
+      await delivery;
+    }
+  },
 };
+          
