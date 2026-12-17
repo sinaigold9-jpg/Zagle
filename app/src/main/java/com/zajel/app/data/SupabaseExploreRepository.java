@@ -113,7 +113,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                     } catch (Exception ignored) {
                         // Continue with profiles.
                     }
-
                 }
 
                 String profilesPath =
@@ -125,8 +124,9 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                                 : "&or=(username.ilike.*" + term
                                         + "*,display_name.ilike.*" + term
                                         + "*,first_name.ilike.*" + term
-                                        + "*,last_name.ilike.*" + term + ")")
-                        + "&select=id,username,display_name,first_name,last_name"
+                                        + "*,last_name.ilike.*" + term + "*)")
+                        + "&select=id,username,display_name,"
+                        + "first_name,last_name,avatar_url"
                         + "&limit=50";
 
                 JSONObject profilesResponse = api.request(
@@ -154,7 +154,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                     if (profile == null) {
                         continue;
                     }
-                                        String id = profile.optString("id", "").trim();
+
+                    String id = profile.optString("id", "").trim();
 
                     if (id.isEmpty() || id.equals(user.userId)) {
                         continue;
@@ -171,6 +172,9 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
                     String lastName =
                             clean(profile.optString("last_name", ""));
+
+                    String avatar =
+                            clean(profile.optString("avatar_url", ""));
 
                     String fullName = (firstName + " " + lastName).trim();
 
@@ -197,7 +201,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                             title,
                             subtitle,
                             id,
-                            relationship
+                            relationship,
+                            avatar
                     ));
                 }
 
@@ -277,8 +282,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
         }
 
         return result;
-    }
-
+                       }
+    
     @Override
     public void suggestions(
             Callback<List<PublicSuggestion>> callback
@@ -309,8 +314,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                                 row.optString("title"),
                                 row.optString("reason")
                         ));
-            }
-                                    }
+                    }
+                }
 
                 callback.success(result);
 
@@ -465,4 +470,4 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
         return user;
     }
-                                              }
+                    }
