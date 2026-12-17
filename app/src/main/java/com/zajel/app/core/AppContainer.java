@@ -7,6 +7,7 @@ import com.zajel.app.data.AndroidContactsRepository;
 import com.zajel.app.data.AuthRepository;
 import com.zajel.app.data.B2MediaStorageRepository;
 import com.zajel.app.data.BotRepository;
+import com.zajel.app.data.CallRepository;
 import com.zajel.app.data.ChannelRepository;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.CommunityRepository;
@@ -22,6 +23,7 @@ import com.zajel.app.data.SecurityRepository;
 import com.zajel.app.data.SupabaseAccountRepository;
 import com.zajel.app.data.SupabaseAuthRepository;
 import com.zajel.app.data.SupabaseBotRepository;
+import com.zajel.app.data.SupabaseCallRepository;
 import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
 import com.zajel.app.data.SupabaseCommunityRepository;
@@ -49,6 +51,7 @@ public final class AppContainer {
     public final BotRepository bots;
 
     public final ChatRepository chats;
+    public final CallRepository calls;
     public final GroupRepository groups;
     public final RoomRepository rooms;
     public final ExploreRepository explore;
@@ -59,7 +62,7 @@ public final class AppContainer {
     public final SecurityRepository security;
 
     public final SupabaseFriendRequestRepository friendRequests;
-    
+
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
 
@@ -94,6 +97,9 @@ public final class AppContainer {
                 mediaStorage
         );
 
+        // Voice / video call signaling goes through Supabase.
+        calls = new SupabaseCallRepository(api, sessionStore);
+
         groups =
                 new SupabaseGroupRepository(api, sessionStore);
 
@@ -110,7 +116,7 @@ public final class AppContainer {
 
         channels =
                 new SupabaseChannelRepository(api, sessionStore);
-        
+
         communities =
                 new SupabaseCommunityRepository(api, sessionStore);
 
@@ -120,4 +126,4 @@ public final class AppContainer {
         friendRequests =
                 new SupabaseFriendRequestRepository(api, sessionStore);
     }
-            }
+        }
