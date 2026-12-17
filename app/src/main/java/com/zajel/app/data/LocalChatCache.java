@@ -229,8 +229,8 @@ public final class LocalChatCache {
         } catch (Exception error) {
             return null;
         }
-    }
-
+        }
+    
     // ───────────── friends list ─────────────
 
     public synchronized void saveFriends(
@@ -252,7 +252,8 @@ public final class LocalChatCache {
                 array.put(new JSONObject()
                         .put("id", friend.id)
                         .put("display_name", nz(friend.displayName))
-                        .put("username", nz(friend.username)));
+                        .put("username", nz(friend.username))
+                        .put("avatar_url", nz(friend.avatarUrl)));
             }
 
             prefs.edit()
@@ -289,7 +290,8 @@ public final class LocalChatCache {
                 result.add(new Friend(
                         item.optString("id"),
                         item.optString("display_name"),
-                        item.optString("username")
+                        item.optString("username"),
+                        item.optString("avatar_url", "")
                 ));
             }
 
@@ -320,4 +322,4 @@ public final class LocalChatCache {
     private static String nz(String value) {
         return value == null ? "" : value;
     }
-      }
+                    }
