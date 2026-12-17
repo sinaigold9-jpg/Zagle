@@ -6,6 +6,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -13,13 +14,16 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.ProfileRepository;
+import com.zajel.app.data.TwoFactorRepository;
 import com.zajel.app.domain.Profile;
+import com.zajel.app.ui.BiometricHelper;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -27,14 +31,17 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * صفحة الحساب: الاسم، اسم المستخدم، البريد والهاتف الأساسيان،
- * والبريد والهاتف الاحتياطيان. قيود 45 يومًا (الاسم) و14 يومًا
- * (اسم المستخدم) تُفرض في قاعدة البيانات، والواجهة تعرضها فقط.
+ * صفحة الحساب: الاسم، اسم المستخدم، البريد والهاتف، البيانات الاحتياطية،
+ * والأمان (المصادقة الثنائية والبصمة). تغيير الاسم أو اسم المستخدم
+ * يتطلب رمز تطبيق المصادقة، وقاعدة البيانات تفرض ذلك أيضًا.
  */
 public final class AccountActivity extends BaseActivity {
 
     private static final int NAME_LOCK_DAYS = 45;
     private static final int USERNAME_LOCK_DAYS = 14;
+
+    private static final String GENERIC =
+            "تعذر إكمال العملية. حاول مرة أخرى.";
 
     private AppContainer container;
 
@@ -42,11 +49,9 @@ public final class AccountActivity extends BaseActivity {
     private TextView status;
 
     private EditText nameField;
-    private TextView nameNote;
     private Button saveNameButton;
 
     private EditText usernameField;
-    private TextView usernameNote;
     private Button saveUsernameButton;
 
     private TextView emailValue;
@@ -60,6 +65,10 @@ public final class AccountActivity extends BaseActivity {
     private EditText backupEmailField;
     private EditText backupPhoneField;
     private Button saveBackupButton;
+
+    private TextView twoFactorValue;
+    private Switch biometricSwitch;
+    private boolean updatingSwitch;
 
     private Profile profile;
     private AccountRepository.AccountInfo info;
@@ -112,6 +121,16 @@ public final class AccountActivity extends BaseActivity {
         loadAll();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        // عند العودة من شاشة المصادقة الثنائية نحدّث حالتها.
+        if (twoFactorValue != null) {
+            loadTwoFactor();
+        }
+    }
+
     // ───────────── بناء الواجهة ─────────────
 
     private void buildScreen() {
@@ -161,6 +180,7 @@ public final class AccountActivity extends BaseActivity {
         buildUsernameCard();
         buildPrimaryCard();
         buildBackupCard();
+        buildSecurityCard();
 
         setContentView(root);
     }
@@ -174,14 +194,13 @@ public final class AccountActivity extends BaseActivity {
                         | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         box.addView(nameField, new LinearLayout.LayoutParams(-1, -2));
 
-        nameNote = text("", 12, muted, false);
-        nameNote.setPadding(0, dp(8), 0, dp(10));
-        box.addView(nameNote);
-
         saveNameButton = button("حفظ الاسم");
         saveNameButton.setOnClickListener(v -> saveName());
-        box.addView(saveNameButton,
-                new LinearLayout.LayoutParams(-1, dp(46)));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, dp(46));
+        params.topMargin = dp(12);
+        box.addView(saveNameButton, params);
     }
 
     private void buildUsernameCard() {
@@ -193,16 +212,15 @@ public final class AccountActivity extends BaseActivity {
                         | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         box.addView(usernameField, new LinearLayout.LayoutParams(-1, -2));
 
-        usernameNote = text("", 12, muted, false);
-        usernameNote.setPadding(0, dp(8), 0, dp(10));
-        box.addView(usernameNote);
-
         saveUsernameButton = button("حفظ اسم المستخدم");
         saveUsernameButton.setOnClickListener(v -> saveUsername());
-        box.addView(saveUsernameButton,
-                new LinearLayout.LayoutParams(-1, dp(46)));
-}
-  
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, dp(46));
+        params.topMargin = dp(12);
+        box.addView(saveUsernameButton, params);
+    }
+
     private void buildPrimaryCard() {
         LinearLayout box = section("بيانات تسجيل الدخول");
 
@@ -255,13 +273,6 @@ public final class AccountActivity extends BaseActivity {
         phoneButton.setOnClickListener(v -> changePrimary(false));
         box.addView(phoneButton,
                 new LinearLayout.LayoutParams(-1, dp(46)));
-
-        TextView hint = text(
-                "التغيير لا يسري إلا بعد إدخال رمز التحقق المرسل "
-                        + "إلى القيمة الجديدة.",
-                12, muted, false);
-        hint.setPadding(0, dp(12), 0, 0);
-        box.addView(hint);
     }
 
     private void buildBackupCard() {
@@ -282,19 +293,94 @@ public final class AccountActivity extends BaseActivity {
         phoneParams.topMargin = dp(10);
         box.addView(backupPhoneField, phoneParams);
 
-        TextView note = text(
-                "هذه البيانات تُحفظ كمعلومات احتياطية فقط ولا تُستخدم "
-                        + "لتسجيل الدخول، ولا يتم التحقق منها.",
-                12, muted, false);
-        note.setPadding(0, dp(8), 0, dp(10));
-        box.addView(note);
-
-        saveBackupButton = button("حفظ البيانات الاحتياطية");
+        saveBackupButton = button("حفظ");
         saveBackupButton.setOnClickListener(v -> saveBackup());
-        box.addView(saveBackupButton,
-                new LinearLayout.LayoutParams(-1, dp(46)));
+
+        LinearLayout.LayoutParams saveParams =
+                new LinearLayout.LayoutParams(-1, dp(46));
+        saveParams.topMargin = dp(12);
+        box.addView(saveBackupButton, saveParams);
     }
 
+    private void buildSecurityCard() {
+        LinearLayout box = section("الأمان");
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v ->
+                startActivity(new Intent(
+                        this, TwoFactorActivity.class)));
+
+        row.addView(
+                text("المصادقة الثنائية", 15, ink, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        twoFactorValue = text("", 13, muted, false);
+        twoFactorValue.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(twoFactorValue);
+
+        row.addView(text("‹", 24, muted, false));
+
+        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        if (!BiometricHelper.isSupported(this)) {
+            return;
+        }
+
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        LinearLayout.LayoutParams lineParams =
+                new LinearLayout.LayoutParams(-1, dp(1));
+        lineParams.topMargin = dp(8);
+        lineParams.bottomMargin = dp(8);
+        box.addView(line, lineParams);
+
+        biometricSwitch = new Switch(this);
+        biometricSwitch.setText("القفل بالبصمة");
+        biometricSwitch.setTextSize(15);
+        biometricSwitch.setTextColor(ink);
+        biometricSwitch.setPadding(0, dp(6), 0, dp(6));
+
+        updatingSwitch = true;
+        biometricSwitch.setChecked(BiometricHelper.isEnabled(this));
+        updatingSwitch = false;
+
+        biometricSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitch) {
+                return;
+            }
+
+            BiometricHelper.authenticate(
+                    this,
+                    checked ? "تفعيل القفل بالبصمة"
+                            : "إيقاف القفل بالبصمة",
+                    new BiometricHelper.Callback() {
+                        @Override
+                        public void onSuccess() {
+                            runOnUiThread(() ->
+                                    BiometricHelper.setEnabled(
+                                            AccountActivity.this, checked));
+                        }
+
+                        @Override
+                        public void onFailure() {
+                            runOnUiThread(() -> {
+                                updatingSwitch = true;
+                                biometricSwitch.setChecked(!checked);
+                                updatingSwitch = false;
+                            });
+                        }
+                    });
+        });
+
+        box.addView(biometricSwitch,
+                new LinearLayout.LayoutParams(-1, -2));
+}
+    
     // ───────────── تحميل وعرض البيانات ─────────────
 
     private void loadAll() {
@@ -344,6 +430,28 @@ public final class AccountActivity extends BaseActivity {
                 });
     }
 
+    private void loadTwoFactor() {
+        container.twoFactor.status(
+                new TwoFactorRepository.Callback<
+                        TwoFactorRepository.Status>() {
+                    @Override
+                    public void success(
+                            TwoFactorRepository.Status value) {
+                        runOnUiThread(() -> {
+                            if (alive()) {
+                                twoFactorValue.setText(value.enabled
+                                        ? "مفعّلة" : "غير مفعّلة");
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // نُبقي القيمة المعروضة دون رسالة.
+                    }
+                });
+    }
+
     private void applyProfile(Profile value) {
         profile = value;
 
@@ -351,32 +459,6 @@ public final class AccountActivity extends BaseActivity {
         usernameField.setText(value.username);
         backupEmailField.setText(value.backupEmail);
         backupPhoneField.setText(value.backupPhone);
-
-        OffsetDateTime nameEnd =
-                lockEnd(value.displayNameChangedAt, NAME_LOCK_DAYS);
-
-        if (nameEnd != null) {
-            nameNote.setText("لا يمكنك تغيير الاسم حتى "
-                    + formatDate(nameEnd) + ".");
-        } else {
-            nameNote.setText(
-                    "تنبيه: بعد حفظ الاسم لن تستطيع تغييره مرة أخرى "
-                            + "قبل مرور 45 يومًا.");
-        }
-
-        OffsetDateTime userEnd = value.username.isEmpty()
-                ? null
-                : lockEnd(value.usernameChangedAt, USERNAME_LOCK_DAYS);
-
-        if (userEnd != null) {
-            usernameNote.setText("لا يمكنك تغيير اسم المستخدم حتى "
-                    + formatDate(userEnd) + ".");
-        } else {
-            usernameNote.setText(
-                    "من 3 إلى 24 حرفًا: حروف إنجليزية وأرقام وشرطة "
-                            + "سفلية فقط. تنبيه: بعد الحفظ لن تستطيع "
-                            + "تغييره قبل مرور 14 يومًا.");
-        }
 
         refreshControls();
     }
@@ -406,8 +488,7 @@ public final class AccountActivity extends BaseActivity {
             return;
         }
 
-        view.setText("بانتظار التأكيد: " + pending
-                + " (اضغط هنا لإدخال الرمز)");
+        view.setText("بانتظار التأكيد: " + pending);
         view.setVisibility(View.VISIBLE);
     }
 
@@ -462,9 +543,128 @@ public final class AccountActivity extends BaseActivity {
     private void enable(View view, boolean enabled) {
         view.setEnabled(enabled);
         view.setAlpha(enabled ? 1f : 0.5f);
-          }
-  
-    // ───────────── الاسم واسم المستخدم ─────────────
+    }
+
+    // ───────────── المصادقة الثنائية قبل التغيير ─────────────
+
+    /**
+     * يتأكد أن المصادقة الثنائية مفعّلة، ثم يطلب رمز التطبيق،
+     * وبعد نجاح التحقق ينفّذ العملية.
+     */
+    private void requireTwoFactor(String note, Runnable action) {
+        setBusy(true);
+
+        container.twoFactor.status(
+                new TwoFactorRepository.Callback<
+                        TwoFactorRepository.Status>() {
+                    @Override
+                    public void success(
+                            TwoFactorRepository.Status value) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            twoFactorValue.setText(value.enabled
+                                    ? "مفعّلة" : "غير مفعّلة");
+
+                            if (value.enabled) {
+                                askAuthCode(note, action);
+                            } else {
+                                showEnableDialog();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            showError(readable(error));
+                        });
+                    }
+                });
+    }
+
+    private void showEnableDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("المصادقة الثنائية مطلوبة")
+                .setMessage(
+                        "فعّلها أولًا لتتمكن من تغيير الاسم "
+                                + "أو اسم المستخدم.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تفعيل", (d, w) ->
+                        startActivity(new Intent(
+                                this, TwoFactorActivity.class)))
+                .show();
+    }
+
+    private void askAuthCode(String note, Runnable action) {
+        EditText code = field("رمز التطبيق (6 أرقام)");
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new InputFilter[] {
+                new InputFilter.LengthFilter(6)
+        });
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setPadding(dp(20), dp(8), dp(20), 0);
+        wrapper.addView(code, new LinearLayout.LayoutParams(-1, -2));
+
+        new AlertDialog.Builder(this)
+                .setTitle("تأكيد التغيير")
+                .setMessage(note)
+                .setView(wrapper)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تأكيد", (d, w) ->
+                        verifyThenRun(
+                                code.getText().toString().trim(),
+                                action))
+                .show();
+    }
+
+    private void verifyThenRun(String code, Runnable action) {
+        if (!code.matches("[0-9]{6}")) {
+            showError("أدخل الرمز المكوّن من 6 أرقام.");
+            return;
+        }
+
+        setBusy(true);
+
+        container.twoFactor.verify(
+                code,
+                new TwoFactorRepository.Callback<Void>() {
+                    @Override
+                    public void success(Void ignored) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            action.run();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            showError(readable(error));
+                        });
+                    }
+                });
+    }
+
+    // ───────────── الاسم واسم المستخدم والبيانات الاحتياطية ─────────────
 
     private void saveName() {
         if (profile == null || busy) {
@@ -479,21 +679,14 @@ public final class AccountActivity extends BaseActivity {
         }
 
         if (value.equals(profile.displayName)) {
-            showStatus("لم يتغير الاسم.");
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("تغيير الاسم")
-                .setMessage(
-                        "بعد حفظ الاسم الجديد لن تستطيع تغييره مرة "
-                                + "أخرى قبل مرور 45 يومًا. هل تريد "
-                                + "المتابعة؟")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("حفظ", (d, w) ->
-                        saveIdentity(value, null, null, null,
-                                "تم حفظ الاسم"))
-                .show();
+        requireTwoFactor(
+                "أدخل رمز التطبيق. بعد الحفظ لن تستطيع تغيير الاسم "
+                        + "قبل مرور 45 يومًا.",
+                () -> saveIdentity(
+                        value, null, null, null, "تم حفظ الاسم"));
     }
 
     private void saveUsername() {
@@ -511,21 +704,15 @@ public final class AccountActivity extends BaseActivity {
         }
 
         if (value.equals(profile.username)) {
-            showStatus("لم يتغير اسم المستخدم.");
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("تغيير اسم المستخدم")
-                .setMessage(
-                        "بعد الحفظ لن تستطيع تغيير اسم المستخدم مرة "
-                                + "أخرى قبل مرور 14 يومًا. هل تريد "
-                                + "المتابعة؟")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("حفظ", (d, w) ->
-                        saveIdentity(null, value, null, null,
-                                "تم حفظ اسم المستخدم"))
-                .show();
+        requireTwoFactor(
+                "أدخل رمز التطبيق. بعد الحفظ لن تستطيع تغيير اسم "
+                        + "المستخدم قبل مرور 14 يومًا.",
+                () -> saveIdentity(
+                        null, value, null, null,
+                        "تم حفظ اسم المستخدم"));
     }
 
     private void saveBackup() {
@@ -548,8 +735,7 @@ public final class AccountActivity extends BaseActivity {
             return;
         }
 
-        saveIdentity(null, null, email, phone,
-                "تم حفظ البيانات الاحتياطية");
+        saveIdentity(null, null, email, phone, "تم الحفظ");
     }
 
     private void saveIdentity(
@@ -560,7 +746,6 @@ public final class AccountActivity extends BaseActivity {
             String successMessage) {
 
         setBusy(true);
-        showStatus("جارٍ الحفظ...");
 
         container.profiles.updateIdentity(
                 name, username, backupEmail, backupPhone,
@@ -573,7 +758,6 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
 
                             if (saved != null) {
                                 applyProfile(saved);
@@ -591,13 +775,12 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
                             showError(readable(error));
                         });
                     }
                 });
-    }
-
+                            }
+    
     // ───────────── البريد والهاتف الأساسيان ─────────────
 
     private void changePrimary(boolean email) {
@@ -624,7 +807,6 @@ public final class AccountActivity extends BaseActivity {
         new AlertDialog.Builder(this)
                 .setTitle((has ? "تغيير " : "إضافة ")
                         + (email ? "البريد الإلكتروني" : "رقم الهاتف"))
-                .setMessage("سيصلك رمز تحقق على القيمة الجديدة.")
                 .setView(wrapper)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إرسال الرمز", (d, w) ->
@@ -635,7 +817,6 @@ public final class AccountActivity extends BaseActivity {
 
     private void requestChange(boolean email, String value) {
         setBusy(true);
-        showStatus("جارٍ إرسال رمز التحقق...");
 
         AccountRepository.Callback<Void> callback =
                 new AccountRepository.Callback<Void>() {
@@ -647,7 +828,6 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
                             askCode(email, value);
                         });
                     }
@@ -660,7 +840,6 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
                             showError(readable(error));
                         });
                     }
@@ -676,6 +855,9 @@ public final class AccountActivity extends BaseActivity {
     private void askCode(boolean email, String value) {
         EditText code = field("رمز التحقق (6 أرقام)");
         code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new InputFilter[] {
+                new InputFilter.LengthFilter(6)
+        });
 
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setPadding(dp(20), dp(8), dp(20), 0);
@@ -696,7 +878,6 @@ public final class AccountActivity extends BaseActivity {
             boolean email, String value, String code) {
 
         setBusy(true);
-        showStatus("جارٍ التحقق من الرمز...");
 
         AccountRepository.Callback<AccountRepository.AccountInfo> cb =
                 new AccountRepository.Callback<
@@ -710,7 +891,6 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
                             applyInfo(result);
                             toast("تم تأكيد التغيير");
                         });
@@ -724,7 +904,6 @@ public final class AccountActivity extends BaseActivity {
                             }
 
                             setBusy(false);
-                            showStatus("");
                             showError(readable(error));
                         });
                     }
@@ -737,18 +916,22 @@ public final class AccountActivity extends BaseActivity {
         }
     }
 
-    // ───────────── أخطاء ورسائل ─────────────
+    // ───────────── رسائل الأخطاء ─────────────
 
-    /** يحوّل رموز قاعدة البيانات إلى رسائل عربية واضحة. */
+    /** يحوّل رموز قاعدة البيانات إلى رسائل عربية بسيطة. */
     private String readable(Exception error) {
         String message = error == null ? null : error.getMessage();
 
         if (message == null || message.trim().isEmpty()) {
-            return "حدث خطأ غير معروف. حاول مرة أخرى.";
+            return GENERIC;
         }
 
         String lockedName = "display_name_locked_until:";
         String lockedUser = "username_locked_until:";
+
+        if (message.contains("two_factor_required")) {
+            return "أكّد بالمصادقة الثنائية أولًا ثم أعد المحاولة.";
+        }
 
         if (message.contains(lockedName)) {
             return "لا يمكنك تغيير الاسم الآن. الموعد المتاح: "
@@ -783,7 +966,13 @@ public final class AccountActivity extends BaseActivity {
             return "اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.";
         }
 
-        return message;
+        // رسائلنا العربية الجاهزة (مثل انقطاع الإنترنت) تُعرض كما هي.
+        if (!message.startsWith("HTTP")
+                && message.matches(".*[\\u0600-\\u06FF].*")) {
+            return message;
+        }
+
+        return GENERIC;
     }
 
     private String dateAfter(String message, String marker) {
@@ -807,7 +996,6 @@ public final class AccountActivity extends BaseActivity {
     private void showError(String message) {
         if (alive()) {
             new AlertDialog.Builder(this)
-                    .setTitle("تعذّر تنفيذ العملية")
                     .setMessage(message)
                     .setPositiveButton("حسنًا", null)
                     .show();
@@ -906,4 +1094,4 @@ public final class AccountActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-          }
+                            }
