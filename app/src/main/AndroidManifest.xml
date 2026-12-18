@@ -111,15 +111,9 @@
             android:exported="false" />
 
         <activity
-            android:name=".FriendRequestsActivity"
-            android:exported="false" />
-
-        <!-- الرسائل من خارج الأصدقاء -->
-        <activity
             android:name=".MessageRequestsActivity"
             android:exported="false" />
-
-        <activity
+                <activity
             android:name=".NotificationSettingsActivity"
             android:exported="false" />
 
