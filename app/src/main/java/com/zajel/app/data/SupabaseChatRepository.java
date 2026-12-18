@@ -231,7 +231,15 @@ public final class SupabaseChatRepository implements ChatRepository {
 
     /**
      * Opens an existing direct conversation or creates one through
-     * the secure Supabase RPC, which verifies friendship and blocks.
+     * the secure Supabase RPC open_direct_conversation.
+     *
+     * A friend opens a normal chat. For a user who is not a friend,
+     * the server creates a message request: the conversation opens
+     * for the sender, and the receiver sees it in the message
+     * requests page until it is accepted. The server also checks
+     * blocks and the receiver's privacy setting, and the errors it
+     * returns can be described with
+     * SupabaseMessageRequestRepository.describeError.
      * Offline, the conversation cached on this device is returned.
      */
     @Override
@@ -246,7 +254,7 @@ public final class SupabaseChatRepository implements ChatRepository {
                 if (friendUserId == null
                         || friendUserId.trim().isEmpty()) {
                     throw new IllegalArgumentException(
-                            "معرّف الصديق غير صالح."
+                            "معرّف المستخدم غير صالح."
                     );
                 }
 
@@ -264,11 +272,11 @@ public final class SupabaseChatRepository implements ChatRepository {
                     }
 
                     JSONObject payload = new JSONObject()
-                            .put("p_friend_id", friendId);
+                            .put("p_user_id", friendId);
 
                     JSONObject response = api.request(
                             "POST",
-                            "/rest/v1/rpc/open_direct_conversation_with_friend",
+                            "/rest/v1/rpc/open_direct_conversation",
                             u.accessToken,
                             payload
                     );
@@ -328,8 +336,7 @@ public final class SupabaseChatRepository implements ChatRepository {
             }
         });
     }
-
-    @Override
+        @Override
     public void messages(
             String id,
             Callback<List<Message>> cb
@@ -391,8 +398,8 @@ public final class SupabaseChatRepository implements ChatRepository {
                 cb.error(e);
             }
         });
-                     }
-    
+    }
+
     @Override
     public void sendText(
             String id,
