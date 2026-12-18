@@ -32,6 +32,7 @@ import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.LocalChatCache;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
+import com.zajel.app.data.SupabaseMessageRequestRepository;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.Friend;
 import com.zajel.app.domain.Profile;
@@ -62,6 +63,7 @@ public final class MainActivity extends BaseActivity {
     private TextView drawerAvatarInitial;
     private TextView drawerName;
     private TextView drawerUser;
+    private TextView messageRequestsItem;
     private int drawerWidth;
     private boolean drawerOpen;
 
@@ -107,6 +109,7 @@ public final class MainActivity extends BaseActivity {
         if (homeReady) {
             loadFriends();
             refreshDrawerHeader();
+            refreshMessageRequestsCount();
         }
     }
 
@@ -346,9 +349,8 @@ public final class MainActivity extends BaseActivity {
         }
 
         filterFriends("");
-    }
-    
-    private final class HeaderIconView extends View {
+                          }
+        private final class HeaderIconView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String iconType;
@@ -521,6 +523,7 @@ public final class MainActivity extends BaseActivity {
         addDrawerItem(items, "الملف الشخصي", ProfileActivity.class);
         addDrawerItem(items, "استكشاف", ExploreActivity.class);
         addDrawerItem(items, "جهات الاتصال", ContactsActivity.class);
+        addMessageRequestsDrawerItem(items);
         addDrawerItem(items, "القنوات", ChannelsActivity.class);
         addDrawerItem(items, "المجموعات", GroupsActivity.class);
         addDrawerItem(items, "النسخ الاحتياطي", BackupActivity.class);
@@ -552,6 +555,51 @@ public final class MainActivity extends BaseActivity {
         });
 
         parent.addView(item, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** بند الرسائل من خارج الأصدقاء، وبجانبه عدد الرسائل المعلقة. */
+    private void addMessageRequestsDrawerItem(LinearLayout parent) {
+        messageRequestsItem = text(
+                MessageRequestsActivity.SCREEN_TITLE, 16, ink, false);
+        messageRequestsItem.setGravity(Gravity.CENTER_VERTICAL);
+        messageRequestsItem.setPadding(dp(16), dp(14), dp(16), dp(14));
+        messageRequestsItem.setClickable(true);
+        messageRequestsItem.setFocusable(true);
+        messageRequestsItem.setOnClickListener(v -> {
+            closeDrawer();
+            open(MessageRequestsActivity.class);
+        });
+
+        parent.addView(messageRequestsItem,
+                new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** يحدّث عدد الرسائل المعلقة بجانب اسم الصفحة في الدرج. */
+    private void refreshMessageRequestsCount() {
+        container.messageRequests.count(
+                new SupabaseMessageRequestRepository.Callback<Integer>() {
+                    @Override
+                    public void success(Integer total) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()
+                                    || messageRequestsItem == null) {
+                                return;
+                            }
+
+                            int count = total == null ? 0 : total;
+
+                            messageRequestsItem.setText(count > 0
+                                    ? MessageRequestsActivity.SCREEN_TITLE
+                                            + "  (" + count + ")"
+                                    : MessageRequestsActivity.SCREEN_TITLE);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // العدد اختياري؛ نترك الاسم كما هو عند الفشل.
+                    }
+                });
     }
 
     /** يحدّث اسم المستخدم وصورته في رأس الدرج من النسخة المحفوظة. */
@@ -655,9 +703,8 @@ public final class MainActivity extends BaseActivity {
                     title.toLowerCase(Locale.ROOT).contains(needle)
                             ? View.VISIBLE : View.GONE);
         }
-    }
-
-    private void showAppMenu(
+            }
+        private void showAppMenu(
             String title, String[] labels, Runnable[] actions) {
 
         Dialog dialog = new Dialog(this);
@@ -712,8 +759,8 @@ public final class MainActivity extends BaseActivity {
                             .widthPixels * 0.88f),
                     -2);
         }
-            }
-    
+    }
+
     // ───────────── الأصدقاء ─────────────
 
     private void loadFriends() {
