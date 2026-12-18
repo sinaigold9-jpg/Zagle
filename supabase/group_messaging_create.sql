@@ -1,13 +1,5 @@
--- Zajel Group Messaging - Atomic Group Creation
--- File: supabase/group_messaging_create.sql
---
--- Requires:
---   1. supabase/schema.sql
---   2. supabase/group_messaging_schema.sql
---   3. supabase/friends_system.sql
---
--- Creates the group, shared conversation, owner membership,
--- and selected friend memberships in one database transaction.
+-- Zajel: atomic group creation without friendship requirements.
+-- Requires the existing group messaging schema.
 -- Safe to re-run.
 
 begin;
@@ -60,7 +52,6 @@ begin
         raise exception 'Search visibility setting applies to private groups only';
     end if;
 
-    -- Limit the number of selected invitees.
     select pg_catalog.count(*)
       into v_member_count
     from pg_catalog.unnest(
@@ -71,8 +62,7 @@ begin
         raise exception 'A group can add at most 100 members during creation';
     end if;
 
-    -- Validate every selected member before creating anything.
-    -- Only accepted friends may be added during creation.
+    -- Validate selected users without checking friendship.
     foreach v_member_id in array
         coalesce(p_member_ids, '{}'::uuid[])
     loop
@@ -86,21 +76,10 @@ begin
 
         if not exists (
             select 1
-            from public.friend_requests fr
-            where fr.status = 'accepted'
-              and (
-                  (
-                      fr.sender_id = v_user_id
-                      and fr.receiver_id = v_member_id
-                  )
-                  or
-                  (
-                      fr.sender_id = v_member_id
-                      and fr.receiver_id = v_user_id
-                  )
-              )
+            from public.profiles p
+            where p.id = v_member_id
         ) then
-            raise exception 'Every selected member must be an accepted friend';
+            raise exception 'Selected user not found';
         end if;
 
         if exists (
@@ -118,8 +97,7 @@ begin
         end if;
     end loop;
 
-    -- Do not create a group containing selected members who
-    -- have blocked one another.
+    -- Do not create a group containing selected users who blocked one another.
     if exists (
         select 1
         from pg_catalog.unnest(
@@ -145,7 +123,6 @@ begin
         raise exception 'Selected members have a block between them';
     end if;
 
-    -- Create the group.
     insert into public.groups (
         title,
         description,
@@ -170,73 +147,35 @@ begin
     )
     returning id into v_group_id;
 
-    -- Create the shared, non-direct conversation.
-    insert into public.conversations (
-        title,
-        is_direct
-    )
-    values (
-        pg_catalog.btrim(p_title),
-        false
-    )
+    insert into public.conversations (title, is_direct)
+    values (pg_catalog.btrim(p_title), false)
     returning id into v_conversation_id;
 
     update public.groups
     set conversation_id = v_conversation_id
     where id = v_group_id;
 
-    -- Add the owner to the group and conversation.
-    insert into public.group_members (
-        group_id,
-        user_id,
-        role
-    )
-    values (
-        v_group_id,
-        v_user_id,
-        'owner'
-    );
+    insert into public.group_members (group_id, user_id, role)
+    values (v_group_id, v_user_id, 'owner');
 
     insert into public.conversation_members (
-        conversation_id,
-        user_id,
-        role
+        conversation_id, user_id, role
     )
-    values (
-        v_conversation_id,
-        v_user_id,
-        'owner'
-    );
+    values (v_conversation_id, v_user_id, 'owner');
 
-    -- Add selected friends to both membership tables.
-    -- Duplicate invitee IDs are inserted only once.
     for v_member_id in
         select distinct selected.member_id
         from pg_catalog.unnest(
             coalesce(p_member_ids, '{}'::uuid[])
         ) as selected(member_id)
     loop
-        insert into public.group_members (
-            group_id,
-            user_id,
-            role
-        )
-        values (
-            v_group_id,
-            v_member_id,
-            'member'
-        );
+        insert into public.group_members (group_id, user_id, role)
+        values (v_group_id, v_member_id, 'member');
 
         insert into public.conversation_members (
-            conversation_id,
-            user_id,
-            role
+            conversation_id, user_id, role
         )
-        values (
-            v_conversation_id,
-            v_member_id,
-            'member'
-        );
+        values (v_conversation_id, v_member_id, 'member');
     end loop;
 
     return query
@@ -244,7 +183,6 @@ begin
 end;
 $$;
 
--- Only signed-in users can create groups through this function.
 revoke all
 on function public.create_group_with_conversation(
     text, text, text, boolean, boolean, uuid[]
