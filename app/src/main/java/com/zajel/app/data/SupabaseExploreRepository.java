@@ -9,9 +9,7 @@ import com.zajel.app.domain.UserSession;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -20,6 +18,8 @@ import org.json.JSONObject;
 
 /**
  * Public discovery repository.
+ *
+ * User discovery does not depend on friend requests or friendship records.
  * Internal IDs are used for relationships only, never as display names.
  */
 public final class SupabaseExploreRepository implements ExploreRepository {
@@ -48,10 +48,8 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                         ? ""
                         : query.trim();
 
-                // A leading @ means the user explicitly wants a username search.
                 boolean usernameSearch = normalized.startsWith("@");
 
-                // Accept @username, @@username, and plain usernames.
                 while (normalized.startsWith("@")) {
                     normalized = normalized.substring(1).trim();
                 }
@@ -63,10 +61,9 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
                 UserSession user = required();
                 String term = encode(normalized);
-
                 List<ExploreItem> result = new ArrayList<>();
 
-                // @username searches target profiles only, not groups or rooms.
+                // @username searches target profiles only.
                 if (!usernameSearch) {
                     String groupsPath =
                             "/rest/v1/groups"
@@ -76,7 +73,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                             + "&select=id,title,description,owner_id"
                             + "&limit=25";
 
-                    // Group search errors must not block user discovery.
                     try {
                         addGroups(
                                 result,
@@ -88,7 +84,7 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                                 )
                         );
                     } catch (Exception ignored) {
-                        // Continue with rooms and profiles.
+                        // Group search must not block user discovery.
                     }
 
                     String roomsPath =
@@ -99,7 +95,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                             + "&select=id,title,description,owner_id"
                             + "&limit=25";
 
-                    // Room search errors must not block user discovery.
                     try {
                         addRooms(
                                 result,
@@ -111,14 +106,11 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                                 )
                         );
                     } catch (Exception ignored) {
-                        // Continue with profiles.
+                        // Room search must not block user discovery.
                     }
                 }
 
-                // Bot discovery is intentionally disabled.
-                // User bots must not appear in general search.
-                // Zagl.bot will be accessed through its dedicated entry point.
-
+                // Bots remain accessible through their dedicated entry point.
                 String profilesPath =
                         "/rest/v1/profiles"
                         + "?is_discoverable=eq.true"
@@ -141,16 +133,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                 );
 
                 JSONArray profiles = rows(profilesResponse);
-
-                Map<String, String> relationships = new HashMap<>();
-
-                // Relationship loading is supplementary. A permissions or
-                // friend_requests error must not prevent profile discovery.
-                try {
-                    relationships = loadRelationships(user);
-                } catch (Exception ignored) {
-                    relationships.clear();
-                }
 
                 for (int i = 0; i < profiles.length(); i++) {
                     JSONObject profile = profiles.optJSONObject(i);
@@ -194,18 +176,15 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                             ? ""
                             : "@" + removeAt(username);
 
-                    String relationship =
-                            relationships.containsKey(id)
-                                    ? relationships.get(id)
-                                    : "none";
-
+                    // Friendship and friend-request states are no longer used.
+                    // The UI can open a direct conversation with this user.
                     result.add(new ExploreItem(
                             id,
                             "user",
                             title,
                             subtitle,
                             id,
-                            relationship,
+                            "none",
                             avatar
                     ));
                 }
@@ -216,76 +195,6 @@ public final class SupabaseExploreRepository implements ExploreRepository {
                 callback.error(error);
             }
         });
-    }
-
-    /**
-     * Loads relationship records visible to the authenticated user.
-     *
-     * Status values:
-     * friend, request_sent, request_received, none
-     */
-    private Map<String, String> loadRelationships(
-            UserSession user
-    ) throws Exception {
-        Map<String, String> result = new HashMap<>();
-
-        String path =
-                "/rest/v1/friend_requests"
-                + "?or=(sender_id.eq." + encode(user.userId)
-                + ",receiver_id.eq." + encode(user.userId) + ")"
-                + "&status=in.(pending,accepted)"
-                + "&select=sender_id,receiver_id,status"
-                + "&limit=500";
-
-        JSONObject response = api.request(
-                "GET",
-                path,
-                user.accessToken,
-                null
-        );
-
-        JSONArray records = rows(response);
-
-        for (int i = 0; i < records.length(); i++) {
-            JSONObject record = records.optJSONObject(i);
-
-            if (record == null) {
-                continue;
-            }
-
-            String sender = record.optString("sender_id", "");
-            String receiver = record.optString("receiver_id", "");
-            String status = record.optString("status", "");
-
-            String otherId;
-
-            if (user.userId.equals(sender)) {
-                otherId = receiver;
-            } else if (user.userId.equals(receiver)) {
-                otherId = sender;
-            } else {
-                continue;
-            }
-
-            if (otherId.isEmpty()) {
-                continue;
-            }
-
-            if ("accepted".equalsIgnoreCase(status)) {
-                result.put(otherId, "friend");
-            } else if ("pending".equalsIgnoreCase(status)) {
-                String relationship = user.userId.equals(sender)
-                        ? "request_sent"
-                        : "request_received";
-
-                // An accepted friendship must never be overwritten.
-                if (!"friend".equals(result.get(otherId))) {
-                    result.put(otherId, relationship);
-                }
-            }
-        }
-
-        return result;
     }
 
     @Override
@@ -474,5 +383,5 @@ public final class SupabaseExploreRepository implements ExploreRepository {
 
         return user;
     }
-                        }
+                }
                     
