@@ -28,9 +28,7 @@ import com.zajel.app.data.SupabaseChannelRepository;
 import com.zajel.app.data.SupabaseChatRepository;
 import com.zajel.app.data.SupabaseCommunityRepository;
 import com.zajel.app.data.SupabaseExploreRepository;
-import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.data.SupabaseGroupRepository;
-import com.zajel.app.data.SupabaseMessageRequestRepository;
 import com.zajel.app.data.SupabaseNotificationRepository;
 import com.zajel.app.data.SupabaseProfileRepository;
 import com.zajel.app.data.SupabaseRoomRepository;
@@ -62,9 +60,6 @@ public final class AppContainer {
     public final CommunityRepository communities;
     public final SecurityRepository security;
 
-    public final SupabaseFriendRequestRepository friendRequests;
-    public final SupabaseMessageRequestRepository messageRequests;
-
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
 
@@ -73,8 +68,7 @@ public final class AppContainer {
 
         SupabaseClient api = new SupabaseClient(app);
 
-        // Media files are uploaded to Backblaze B2
-        // using temporary URLs issued by Cloudflare Worker.
+        // Media files use temporary URLs issued by Cloudflare Worker.
         MediaStorageRepository mediaStorage =
                 new B2MediaStorageRepository(api);
 
@@ -89,7 +83,6 @@ public final class AppContainer {
         twoFactor =
                 new SupabaseTwoFactorRepository(api, sessionStore);
 
-        // Bot management uses the existing Supabase implementation.
         bots = new SupabaseBotRepository(api, sessionStore);
 
         chats = new SupabaseChatRepository(
@@ -99,7 +92,7 @@ public final class AppContainer {
                 mediaStorage
         );
 
-        // Voice / video call signaling goes through Supabase.
+        // Voice and video call signaling.
         calls = new SupabaseCallRepository(api, sessionStore);
 
         groups =
@@ -124,12 +117,5 @@ public final class AppContainer {
 
         security =
                 new SupabaseSecurityRepository(api, sessionStore);
-
-        friendRequests =
-                new SupabaseFriendRequestRepository(api, sessionStore);
-
-        // Messages from people who are not friends.
-        messageRequests =
-                new SupabaseMessageRequestRepository(api, sessionStore);
     }
-    }
+        }
