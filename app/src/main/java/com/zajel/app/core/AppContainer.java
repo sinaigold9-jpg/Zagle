@@ -30,6 +30,7 @@ import com.zajel.app.data.SupabaseCommunityRepository;
 import com.zajel.app.data.SupabaseExploreRepository;
 import com.zajel.app.data.SupabaseFriendRequestRepository;
 import com.zajel.app.data.SupabaseGroupRepository;
+import com.zajel.app.data.SupabaseMessageRequestRepository;
 import com.zajel.app.data.SupabaseNotificationRepository;
 import com.zajel.app.data.SupabaseProfileRepository;
 import com.zajel.app.data.SupabaseRoomRepository;
@@ -62,6 +63,7 @@ public final class AppContainer {
     public final SecurityRepository security;
 
     public final SupabaseFriendRequestRepository friendRequests;
+    public final SupabaseMessageRequestRepository messageRequests;
 
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
@@ -125,5 +127,9 @@ public final class AppContainer {
 
         friendRequests =
                 new SupabaseFriendRequestRepository(api, sessionStore);
+
+        // Messages from people who are not friends.
+        messageRequests =
+                new SupabaseMessageRequestRepository(api, sessionStore);
     }
-        }
+    }
