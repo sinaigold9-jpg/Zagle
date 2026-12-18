@@ -4,6 +4,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -15,9 +17,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.data.ExploreRepository;
 import com.zajel.app.data.GroupRepository;
-import com.zajel.app.data.SupabaseFriendRequestRepository;
-import com.zajel.app.domain.Friend;
+import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.GroupMember;
 
 import java.util.ArrayList;
@@ -37,13 +39,13 @@ public final class GroupInviteActivity extends BaseActivity {
             "com.zajel.app.GROUP_TITLE";
 
     private AppContainer container;
-    private LinearLayout friendsList;
+    private LinearLayout usersList;
     private TextView status;
     private EditText searchInput;
     private Button confirmButton;
     private Button retryButton;
 
-    private final Map<String, Friend> friends =
+    private final Map<String, ExploreItem> users =
             new LinkedHashMap<>();
 
     private final Map<String, CheckBox> checkBoxes =
@@ -54,6 +56,7 @@ public final class GroupInviteActivity extends BaseActivity {
 
     private String groupId;
     private String groupTitle;
+    private String currentQuery = "";
 
     private int ink;
     private int muted;
@@ -62,7 +65,8 @@ public final class GroupInviteActivity extends BaseActivity {
     private int surface;
     private int divider;
 
-    private boolean loading;
+    private boolean loadingMembers;
+    private boolean searching;
     private boolean submitting;
 
     @Override
@@ -94,7 +98,7 @@ public final class GroupInviteActivity extends BaseActivity {
         }
 
         buildScreen();
-        loadFriends();
+        loadExistingMembers();
     }
 
     private void buildScreen() {
@@ -130,7 +134,7 @@ public final class GroupInviteActivity extends BaseActivity {
         content.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         content.addView(text(
-                "اختر الأصدقاء الذين تريد إضافتهم إلى المجموعة.",
+                "ابحث عن أي مستخدم واختر من تريد إضافته للمجموعة.",
                 14, ink, false));
 
         searchInput = new EditText(this);
@@ -138,7 +142,7 @@ public final class GroupInviteActivity extends BaseActivity {
         searchInput.setTextSize(15);
         searchInput.setTextColor(ink);
         searchInput.setHintTextColor(muted);
-        searchInput.setHint("ابحث بالاسم أو اسم المستخدم");
+        searchInput.setHint("الاسم أو اسم المستخدم");
         searchInput.setPadding(dp(14), dp(10), dp(14), dp(10));
         searchInput.setBackground(round(surface, dp(12)));
 
@@ -148,24 +152,25 @@ public final class GroupInviteActivity extends BaseActivity {
         searchParams.bottomMargin = dp(10);
         content.addView(searchInput, searchParams);
 
-        status = text("جارٍ تحميل أعضاء المجموعة والأصدقاء...",
+        status = text(
+                "جارٍ تحميل أعضاء المجموعة...",
                 14, muted, false);
         status.setGravity(Gravity.CENTER);
         status.setPadding(dp(8), dp(18), dp(8), dp(18));
         content.addView(status);
 
-        retryButton = button("إعادة تحميل الأصدقاء");
+        retryButton = button("إعادة المحاولة");
         retryButton.setVisibility(View.GONE);
-        retryButton.setOnClickListener(v -> loadFriends());
+        retryButton.setOnClickListener(v -> loadExistingMembers());
         content.addView(retryButton);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
 
-        friendsList = new LinearLayout(this);
-        friendsList.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(friendsList);
+        usersList = new LinearLayout(this);
+        usersList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(usersList);
 
         content.addView(
                 scroll,
@@ -185,50 +190,39 @@ public final class GroupInviteActivity extends BaseActivity {
 
         setContentView(root);
 
-        searchInput.addTextChangedListener(
-                new android.text.TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(
-                            CharSequence s,
-                            int start,
-                            int count,
-                            int after) {
-                    }
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) {
+            }
 
-                    @Override
-                    public void onTextChanged(
-                            CharSequence s,
-                            int start,
-                            int before,
-                            int count) {
-                        filterFriends(s == null ? "" : s.toString());
-                    }
+            @Override
+            public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {
+                currentQuery = s == null ? "" : s.toString().trim();
+                searchUsers();
+            }
 
-                    @Override
-                    public void afterTextChanged(
-                            android.text.Editable s) {
-                    }
-                });
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
 
         confirmButton.setOnClickListener(v -> confirmSelection());
     }
 
-    /**
-     * تحميل أعضاء المجموعة أولًا حتى لا تظهر الأسماء
-     * الموجودة بالفعل ضمن قائمة الإضافة.
-     */
-    private void loadFriends() {
-        if (loading || submitting
+    private void loadExistingMembers() {
+        if (loadingMembers || submitting
                 || isFinishing() || isDestroyed()) {
             return;
         }
 
-        loading = true;
+        loadingMembers = true;
         retryButton.setVisibility(View.GONE);
-        status.setText("جارٍ تحميل أعضاء المجموعة والأصدقاء...");
+        status.setText("جارٍ تحميل أعضاء المجموعة...");
         status.setVisibility(View.VISIBLE);
-        friendsList.removeAllViews();
-        friends.clear();
+        usersList.removeAllViews();
+        users.clear();
         checkBoxes.clear();
         existingMemberIds.clear();
         updateConfirmButton();
@@ -258,68 +252,133 @@ public final class GroupInviteActivity extends BaseActivity {
                                 }
                             }
 
-                            loadFriendRows();
+                            loadingMembers = false;
+                            updateConfirmButton();
+
+                            if (currentQuery.isEmpty()) {
+                                showSearchPrompt();
+                            } else {
+                                searchUsers();
+                            }
                         });
                     }
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showLoadError(
-                                "تعذّر تحميل أعضاء المجموعة. "
-                                        + "تحقق من الاتصال ثم أعد المحاولة."));
-                    }
-                });
-    }
-
-    private void loadFriendRows() {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-
-        container.friendRequests.listFriends(
-                new SupabaseFriendRequestRepository.Callback<List<Friend>>() {
-                    @Override
-                    public void success(List<Friend> rows) {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
 
-                            loading = false;
-                            friends.clear();
+                            loadingMembers = false;
+                            showLoadError(
+                                    "تعذّر تحميل أعضاء المجموعة. أعد المحاولة.");
+                        });
+                    }
+                });
+    }
+
+    private void searchUsers() {
+        if (searchInput == null
+                || usersList == null
+                || loadingMembers
+                || submitting
+                || isFinishing()
+                || isDestroyed()) {
+            return;
+        }
+
+        String query = currentQuery.trim();
+
+        if (query.isEmpty()) {
+            searching = false;
+            users.clear();
+            checkBoxes.clear();
+            usersList.removeAllViews();
+            showSearchPrompt();
+            updateConfirmButton();
+            return;
+        }
+
+        searching = true;
+        users.clear();
+        checkBoxes.clear();
+        usersList.removeAllViews();
+        status.setText("جارٍ البحث...");
+        status.setVisibility(View.VISIBLE);
+        retryButton.setVisibility(View.GONE);
+        updateConfirmButton();
+
+        container.explore.search(
+                query,
+                new ExploreRepository.Callback<List<ExploreItem>>() {
+                    @Override
+                    public void success(List<ExploreItem> rows) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (!query.equals(currentQuery.trim())) {
+                                return;
+                            }
+
+                            searching = false;
+                            users.clear();
                             checkBoxes.clear();
-                            friendsList.removeAllViews();
+                            usersList.removeAllViews();
 
                             if (rows != null) {
-                                for (Friend friend : rows) {
-                                    if (friend == null
-                                            || friend.id == null
-                                            || friend.id.trim().isEmpty()) {
+                                for (ExploreItem item : rows) {
+                                    if (item == null
+                                            || !"user".equalsIgnoreCase(item.type)
+                                            || item.ownerId == null
+                                            || item.ownerId.trim().isEmpty()) {
                                         continue;
                                     }
 
-                                    String userId = friend.id.trim();
+                                    String userId = item.ownerId.trim();
 
                                     if (existingMemberIds.contains(userId)) {
                                         continue;
                                     }
 
-                                    friends.put(userId, friend);
+                                    users.put(userId, item);
                                 }
                             }
 
-                            renderFriends();
+                            renderUsers();
                             updateConfirmButton();
                         });
                     }
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showLoadError(
-                                "تعذّر تحميل الأصدقاء. "
-                                        + "تحقق من الاتصال ثم أعد المحاولة."));
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            if (!query.equals(currentQuery.trim())) {
+                                return;
+                            }
+
+                            searching = false;
+                            showLoadError(
+                                    "تعذّر البحث عن المستخدمين. أعد المحاولة.");
+                        });
                     }
                 });
+    }
+
+    private void showSearchPrompt() {
+        status.setText("اكتب اسم المستخدم أو اسمه للبحث.");
+        status.setVisibility(View.VISIBLE);
+        retryButton.setVisibility(View.GONE);
+        usersList.removeAllViews();
+        users.clear();
+        checkBoxes.clear();
+        updateConfirmButton();
     }
 
     private void showLoadError(String message) {
@@ -327,10 +386,10 @@ public final class GroupInviteActivity extends BaseActivity {
             return;
         }
 
-        loading = false;
-        friends.clear();
+        searching = false;
+        users.clear();
         checkBoxes.clear();
-        friendsList.removeAllViews();
+        usersList.removeAllViews();
 
         status.setText(message);
         status.setVisibility(View.VISIBLE);
@@ -341,23 +400,16 @@ public final class GroupInviteActivity extends BaseActivity {
         Toast.makeText(
                 this,
                 message,
-                Toast.LENGTH_LONG).show();
+                Toast.LENGTH_SHORT).show();
     }
 
-    private void renderFriends() {
-        friendsList.removeAllViews();
+    private void renderUsers() {
+        usersList.removeAllViews();
         checkBoxes.clear();
 
-        if (friends.isEmpty()) {
-            if (existingMemberIds.isEmpty()) {
-                status.setText("لا يوجد أصدقاء متاحون للإضافة حاليًا.");
-            } else {
-                status.setText(
-                        "لا توجد أصدقاء جدد للإضافة؛ "
-                                + "الأصدقاء المتاحون أعضاء بالفعل "
-                                + "أو لا توجد صداقات مقبولة أخرى.");
-            }
-
+        if (users.isEmpty()) {
+            status.setText(
+                    "لا توجد نتائج جديدة. جرّب اسمًا آخر.");
             status.setVisibility(View.VISIBLE);
             retryButton.setVisibility(View.GONE);
             updateConfirmButton();
@@ -367,24 +419,24 @@ public final class GroupInviteActivity extends BaseActivity {
         status.setVisibility(View.GONE);
         retryButton.setVisibility(View.GONE);
 
-        for (Map.Entry<String, Friend> entry : friends.entrySet()) {
+        for (Map.Entry<String, ExploreItem> entry : users.entrySet()) {
             String userId = entry.getKey();
-            Friend friend = entry.getValue();
+            ExploreItem item = entry.getValue();
 
             CheckBox checkBox = new CheckBox(this);
 
-            String displayName = friend.displayName == null
-                    || friend.displayName.trim().isEmpty()
-                    ? "مستخدم"
-                    : friend.displayName.trim();
+            String displayName = item.title == null
+                    || item.title.trim().isEmpty()
+                    ? "مستخدم زاجل"
+                    : item.title.trim();
 
-            String username = friend.username == null
+            String username = item.description == null
                     ? ""
-                    : friend.username.trim();
+                    : item.description.trim();
 
             checkBox.setText(username.isEmpty()
                     ? displayName
-                    : displayName + "\n@" + username);
+                    : displayName + "\n" + username);
 
             checkBox.setTextColor(ink);
             checkBox.setTextSize(15);
@@ -406,59 +458,14 @@ public final class GroupInviteActivity extends BaseActivity {
             LinearLayout.LayoutParams params =
                     new LinearLayout.LayoutParams(-1, -2);
             params.bottomMargin = dp(8);
-            friendsList.addView(row, params);
+            usersList.addView(row, params);
 
             checkBoxes.put(userId, checkBox);
         }
 
-        filterFriends(searchInput.getText().toString());
         updateConfirmButton();
     }
-
-    private void filterFriends(String query) {
-        if (friendsList == null || searchInput == null) {
-            return;
-        }
-
-        String needle = query == null
-                ? ""
-                : query.trim().toLowerCase(Locale.ROOT);
-
-        for (int i = 0; i < friendsList.getChildCount(); i++) {
-            View row = friendsList.getChildAt(i);
-            Object tag = row.getTag();
-
-            if (!(tag instanceof String)) {
-                row.setVisibility(View.GONE);
-                continue;
-            }
-
-            String userId = (String) tag;
-            Friend friend = friends.get(userId);
-
-            if (friend == null
-                    || existingMemberIds.contains(userId)) {
-                row.setVisibility(View.GONE);
-                continue;
-            }
-
-            String name = friend.displayName == null
-                    ? ""
-                    : friend.displayName.toLowerCase(Locale.ROOT);
-
-            String username = friend.username == null
-                    ? ""
-                    : friend.username.toLowerCase(Locale.ROOT);
-
-            boolean matches = needle.isEmpty()
-                    || name.contains(needle)
-                    || username.contains(needle);
-
-            row.setVisibility(matches ? View.VISIBLE : View.GONE);
-        }
-    }
-
-    private void updateConfirmButton() {
+        private void updateConfirmButton() {
         if (confirmButton == null) {
             return;
         }
@@ -466,11 +473,14 @@ public final class GroupInviteActivity extends BaseActivity {
         int count = selectedCount();
 
         confirmButton.setEnabled(
-                count > 0 && !loading && !submitting);
+                count > 0
+                        && !loadingMembers
+                        && !searching
+                        && !submitting);
 
         if (submitting) {
             confirmButton.setText("جارٍ إضافة الأعضاء...");
-        } else if (loading) {
+        } else if (loadingMembers || searching) {
             confirmButton.setText("جارٍ تحميل البيانات...");
         } else if (count == 0) {
             confirmButton.setText("إضافة الأعضاء المحددين");
@@ -483,7 +493,8 @@ public final class GroupInviteActivity extends BaseActivity {
     private int selectedCount() {
         int count = 0;
 
-        for (Map.Entry<String, CheckBox> entry : checkBoxes.entrySet()) {
+        for (Map.Entry<String, CheckBox> entry
+                : checkBoxes.entrySet()) {
             if (!existingMemberIds.contains(entry.getKey())
                     && entry.getValue().isChecked()) {
                 count++;
@@ -494,13 +505,14 @@ public final class GroupInviteActivity extends BaseActivity {
     }
 
     private void confirmSelection() {
-        if (submitting || loading) {
+        if (submitting || loadingMembers || searching) {
             return;
         }
 
         List<String> selectedIds = new ArrayList<>();
 
-        for (Map.Entry<String, CheckBox> entry : checkBoxes.entrySet()) {
+        for (Map.Entry<String, CheckBox> entry
+                : checkBoxes.entrySet()) {
             if (entry.getValue().isChecked()
                     && !existingMemberIds.contains(entry.getKey())) {
                 selectedIds.add(entry.getKey());
@@ -510,7 +522,7 @@ public final class GroupInviteActivity extends BaseActivity {
         if (selectedIds.isEmpty()) {
             Toast.makeText(
                     this,
-                    "اختر صديقًا واحدًا على الأقل.",
+                    "اختر مستخدمًا واحدًا على الأقل.",
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -536,12 +548,9 @@ public final class GroupInviteActivity extends BaseActivity {
             submitting = false;
             updateConfirmButton();
 
-            String message = "تمت إضافة "
-                    + addedCount + " عضوًا إلى المجموعة.";
-
             Toast.makeText(
                     this,
-                    message,
+                    "تمت إضافة " + addedCount + " عضوًا للمجموعة.",
                     Toast.LENGTH_LONG).show();
 
             setResult(RESULT_OK);
@@ -563,20 +572,17 @@ public final class GroupInviteActivity extends BaseActivity {
                                 return;
                             }
 
-                            /*
-                             * سجّل العضو الذي تمت إضافته حتى لا يُرسل
-                             * طلب إضافته مرة أخرى عند حدوث خطأ لاحق.
-                             */
                             existingMemberIds.add(userId);
                             checkBoxes.remove(userId);
+                            users.remove(userId);
 
                             for (int i = 0;
-                                    i < friendsList.getChildCount();
+                                    i < usersList.getChildCount();
                                     i++) {
-                                View row = friendsList.getChildAt(i);
+                                View row = usersList.getChildAt(i);
 
                                 if (userId.equals(row.getTag())) {
-                                    row.setVisibility(View.GONE);
+                                    usersList.removeViewAt(i);
                                     break;
                                 }
                             }
@@ -594,34 +600,20 @@ public final class GroupInviteActivity extends BaseActivity {
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
-                            
+
                             submitting = false;
                             updateConfirmButton();
 
-                            String reason = error == null
-                                    ? null
-                                    : error.getMessage();
-
-                            if (reason == null
-                                    || reason.trim().isEmpty()) {
-                                reason = "حدث خطأ غير معروف.";
-                            }
-                            
                             String message;
 
                             if (addedCount > 0) {
                                 message = "تمت إضافة "
                                         + addedCount
-                                        + " عضوًا بنجاح، ثم فشلت إضافة "
-                                        + "العضو التالي. السبب: "
-                                        + reason
-                                        + "\nيمكنك مراجعة الاختيارات "
-                                        + "وإعادة المحاولة.";
+                                        + " عضوًا. تعذّرت إضافة بقية الأعضاء.";
                             } else {
-                                message = "تعذّرت إضافة العضو. السبب: "
-                                        + reason;
+                                message = "تعذّرت إضافة العضو. حاول مرة أخرى.";
                             }
-                            
+
                             status.setText(message);
                             status.setVisibility(View.VISIBLE);
 
@@ -633,7 +625,7 @@ public final class GroupInviteActivity extends BaseActivity {
                     }
                 });
     }
-    
+
     private void showInvalidGroup() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -653,7 +645,7 @@ public final class GroupInviteActivity extends BaseActivity {
 
         setContentView(root);
     }
-    
+
     private View separator() {
         View line = new View(this);
         line.setBackgroundColor(divider);
@@ -670,7 +662,7 @@ public final class GroupInviteActivity extends BaseActivity {
         result.setBackground(round(accent, dp(12)));
         return result;
     }
-    
+
     private TextView text(
             String value,
             float size,
@@ -694,11 +686,11 @@ public final class GroupInviteActivity extends BaseActivity {
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
         return drawable;
-                }
-    
+    }
+
     private int dp(float value) {
         return (int) (
                 value * getResources().getDisplayMetrics().density
                         + 0.5f);
     }
-}
+            }
