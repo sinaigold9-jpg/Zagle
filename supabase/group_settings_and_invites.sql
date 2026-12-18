@@ -1,24 +1,16 @@
--- Zagle: persistent group settings and secure member invitations
--- Requires the existing group messaging schema, creation functions,
--- and friends system.
+-- Zajel: persistent group settings and invitations without friendship checks.
+-- Requires the existing group messaging schema.
 -- Safe to re-run.
 
 begin;
 
--- 1. Persistent settings.
 alter table public.groups
-  add column if not exists members_can_invite
-    boolean not null default false;
+  add column if not exists members_can_invite boolean not null default false;
 
 alter table public.groups
-  add column if not exists members_can_edit_info
-    boolean not null default false;
+  add column if not exists members_can_edit_info boolean not null default false;
 
-
--- 2. Read settings for authenticated group members.
-create or replace function public.get_group_settings(
-  p_group_id uuid
-)
+create or replace function public.get_group_settings(p_group_id uuid)
 returns table (
   group_id uuid,
   title text,
@@ -69,8 +61,6 @@ begin
 end;
 $$;
 
-
--- 3. Save settings. Only owner/admin may change them.
 create or replace function public.update_group_settings(
   p_group_id uuid,
   p_is_private boolean,
@@ -114,8 +104,7 @@ begin
   for update;
 
   if not found then
-    raise exception
-      'Only the group owner or an administrator can change settings';
+    raise exception 'Only the group owner or an administrator can change settings';
   end if;
 
   update public.groups
@@ -130,9 +119,6 @@ begin
 end;
 $$;
 
-
--- 4. Add an accepted friend atomically to both membership tables.
--- Owner/admin can invite. Ordinary members can invite only when enabled.
 create or replace function public.add_group_member(
   p_group_id uuid,
   p_member_user_id uuid
@@ -160,14 +146,8 @@ begin
     raise exception 'You cannot invite yourself';
   end if;
 
-  select
-    g.owner_id,
-    g.conversation_id,
-    g.members_can_invite
-  into
-    v_owner_id,
-    v_conversation_id,
-    v_members_can_invite
+  select g.owner_id, g.conversation_id, g.members_can_invite
+  into v_owner_id, v_conversation_id, v_members_can_invite
   from public.groups g
   where g.id = p_group_id
   for update;
@@ -200,27 +180,14 @@ begin
     raise exception 'Group conversation is not configured';
   end if;
 
-  -- Invitations are limited to accepted friends.
   if not exists (
     select 1
-    from public.friend_requests fr
-    where fr.status = 'accepted'
-      and (
-        (
-          fr.sender_id = v_user_id
-          and fr.receiver_id = p_member_user_id
-        )
-        or
-        (
-          fr.sender_id = p_member_user_id
-          and fr.receiver_id = v_user_id
-        )
-      )
+    from public.profiles p
+    where p.id = p_member_user_id
   ) then
-    raise exception 'You can only invite accepted friends';
+    raise exception 'User not found';
   end if;
 
-  -- Respect blocks between the inviter and invitee.
   if exists (
     select 1
     from public.user_blocks b
@@ -235,7 +202,6 @@ begin
     raise exception 'Cannot invite a blocked account';
   end if;
 
-  -- Also respect blocks between the invitee and existing members.
   if exists (
     select 1
     from public.group_members gm
@@ -249,62 +215,50 @@ begin
       )
     where gm.group_id = p_group_id
   ) then
-    raise exception
-      'This invitation conflicts with a block involving a group member';
+    raise exception 'This invitation conflicts with a block involving a group member';
   end if;
 
-  insert into public.group_members (
-    group_id,
-    user_id,
-    role
-  )
-  values (
-    p_group_id,
-    p_member_user_id,
-    'member'
-  )
+  if exists (
+    select 1
+    from public.privacy_settings ps
+    where ps.user_id = p_member_user_id
+      and ps.allow_group_invites = false
+  ) then
+    raise exception 'user_disallows_group_invites';
+  end if;
+
+  insert into public.group_members (group_id, user_id, role)
+  values (p_group_id, p_member_user_id, 'member')
   on conflict (group_id, user_id) do nothing;
 
   insert into public.conversation_members (
-    conversation_id,
-    user_id,
-    role
+    conversation_id, user_id, role
   )
-  values (
-    v_conversation_id,
-    p_member_user_id,
-    'member'
-  )
+  values (v_conversation_id, p_member_user_id, 'member')
   on conflict (conversation_id, user_id) do nothing;
 
   return p_group_id;
 end;
 $$;
 
-
--- 5. Expose only the authorized RPC functions.
-revoke all on function
-  public.get_group_settings(uuid)
+revoke all on function public.get_group_settings(uuid)
 from public, anon;
 
-revoke all on function
-  public.update_group_settings(uuid, boolean, boolean, boolean, boolean)
+revoke all on function public.update_group_settings(
+  uuid, boolean, boolean, boolean, boolean
+) from public, anon;
+
+revoke all on function public.add_group_member(uuid, uuid)
 from public, anon;
 
-revoke all on function
-  public.add_group_member(uuid, uuid)
-from public, anon;
-
-grant execute on function
-  public.get_group_settings(uuid)
+grant execute on function public.get_group_settings(uuid)
 to authenticated;
 
-grant execute on function
-  public.update_group_settings(uuid, boolean, boolean, boolean, boolean)
-to authenticated;
+grant execute on function public.update_group_settings(
+  uuid, boolean, boolean, boolean, boolean
+) to authenticated;
 
-grant execute on function
-  public.add_group_member(uuid, uuid)
+grant execute on function public.add_group_member(uuid, uuid)
 to authenticated;
 
 commit;
