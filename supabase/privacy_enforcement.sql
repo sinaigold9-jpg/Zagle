@@ -1,14 +1,9 @@
--- Zajel: server-side enforcement of privacy settings.
--- File: supabase/privacy_enforcement.sql
--- Run after phase15_phase18.sql, friend_requests.sql,
--- 20261211_conversation_read_state.sql and group_messaging_*.sql.
+-- Zajel: server-side privacy enforcement without friendship dependencies.
 -- Safe to re-run.
 
 begin;
 
--- 1. profile_visible controls discoverability in search.
--- The existing search already filters on profiles.is_discoverable,
--- so the setting is copied to that column by the database itself.
+-- 1. Synchronize profile discoverability with privacy settings.
 create or replace function public.sync_profile_visibility()
 returns trigger
 language plpgsql
@@ -37,44 +32,17 @@ create trigger sync_profile_visibility_trigger
 revoke all on function public.sync_profile_visibility()
     from public, anon, authenticated;
 
--- Apply the settings that were already saved.
 update public.profiles p
 set is_discoverable = ps.profile_visible
 from public.privacy_settings ps
 where ps.user_id = p.id
   and p.is_discoverable is distinct from ps.profile_visible;
 
-
--- 2. A hidden profile stays visible to accepted friends
--- (name and picture), like WhatsApp / Telegram.
+-- 2. Remove the policy that grants profile visibility based on friendship.
 drop policy if exists profiles_select_friends
     on public.profiles;
 
-create policy profiles_select_friends
-    on public.profiles
-    for select
-    to authenticated
-    using (
-        exists (
-            select 1
-            from public.friend_requests fr
-            where fr.status = 'accepted'
-              and (
-                  (fr.sender_id = (select auth.uid())
-                   and fr.receiver_id = profiles.id)
-                  or
-                  (fr.receiver_id = (select auth.uid())
-                   and fr.sender_id = profiles.id)
-              )
-        )
-    );
-
-
--- 3. Read receipts.
--- mark_conversation_read still records each user's own position.
--- Other members can only learn it through this function, which
--- hides users who turned receipts off, and returns nothing to a
--- caller who turned them off (the rule is mutual).
+-- 3. Read receipts, subject to the mutual privacy setting.
 create or replace function public.get_conversation_read_receipts(
     p_conversation_id uuid
 )
@@ -132,11 +100,7 @@ revoke all on function public.get_conversation_read_receipts(uuid)
 grant execute on function public.get_conversation_read_receipts(uuid)
     to authenticated;
 
-
--- 4. allow_group_invites.
--- Nobody can add a user to a group (including through
--- create_group_with_conversation) if that user turned invites off.
--- Joining by yourself, and approved join requests, are not affected.
+-- 4. Respect allow_group_invites when a user is added by someone else.
 create or replace function public.enforce_group_invite_privacy()
 returns trigger
 language plpgsql
