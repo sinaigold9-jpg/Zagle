@@ -111,9 +111,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".MessageRequestsActivity"
-            android:exported="false" />
-                <activity
             android:name=".NotificationSettingsActivity"
             android:exported="false" />
 
