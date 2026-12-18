@@ -1,8 +1,5 @@
--- Zajel: securely create or reuse a direct conversation between friends.
--- File: supabase/direct_friend_chat.sql
---
--- The returned title is always the OTHER person's current name,
--- so each side sees their friend's name.
+-- Zajel: open or reuse a direct conversation without requiring friendship.
+-- Blocking remains enforced.
 
 begin;
 
@@ -29,40 +26,28 @@ begin
     end if;
 
     if p_friend_id is null or p_friend_id = v_user_id then
-        raise exception 'Invalid friend ID';
+        raise exception 'Invalid user ID';
     end if;
 
-    -- Only accepted friends may open a direct conversation.
     if not exists (
         select 1
-        from public.friend_requests fr
-        where fr.status = 'accepted'
-          and (
-              (fr.sender_id = v_user_id
-               and fr.receiver_id = p_friend_id)
-              or
-              (fr.sender_id = p_friend_id
-               and fr.receiver_id = v_user_id)
-          )
+        from public.profiles p
+        where p.id = p_friend_id
     ) then
-        raise exception 'You can only chat with accepted friends';
+        raise exception 'User not found';
     end if;
 
-    -- Prevent conversations between blocked accounts.
     if exists (
         select 1
         from public.user_blocks b
         where
-            (b.blocker_id = v_user_id
-             and b.blocked_id = p_friend_id)
+            (b.blocker_id = v_user_id and b.blocked_id = p_friend_id)
             or
-            (b.blocker_id = p_friend_id
-             and b.blocked_id = v_user_id)
+            (b.blocker_id = p_friend_id and b.blocked_id = v_user_id)
     ) then
         raise exception 'This conversation is not allowed';
     end if;
 
-    -- The friend's name, as seen by the caller.
     select coalesce(
         nullif(pg_catalog.btrim(p.display_name), ''),
         nullif(pg_catalog.btrim(
@@ -77,7 +62,6 @@ begin
 
     v_title := coalesce(v_title, 'مستخدم زاجل');
 
-    -- Serialize requests for this pair to prevent duplicate chats.
     perform pg_catalog.pg_advisory_xact_lock(
         pg_catalog.hashtextextended(
             least(v_user_id::text, p_friend_id::text)
@@ -87,8 +71,6 @@ begin
         )
     );
 
-    -- Reuse an existing direct conversation containing
-    -- exactly these two users.
     select c.id
       into v_conversation_id
     from public.conversations c
@@ -133,7 +115,6 @@ begin
 end;
 $$;
 
--- Only authenticated users may call this RPC.
 revoke all
 on function public.open_direct_conversation_with_friend(uuid)
 from public, anon;
