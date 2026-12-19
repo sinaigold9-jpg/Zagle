@@ -1,6 +1,5 @@
 package com.zajel.app;
 
-import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -23,7 +22,6 @@ public final class FriendRequestsActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-
         loadColors();
         render();
     }
@@ -55,15 +53,12 @@ public final class FriendRequestsActivity extends BaseActivity {
         back.setOnClickListener(v -> finish());
 
         TextView title = text("التواصل", 24, ink, true);
-        header.addView(
-                title,
+        header.addView(title,
                 new LinearLayout.LayoutParams(0, -2, 1f));
-
         root.addView(header);
 
         View line = new View(this);
         line.setBackgroundColor(divider);
-
         LinearLayout.LayoutParams lineParams =
                 new LinearLayout.LayoutParams(-1, dp(1));
         lineParams.topMargin = dp(12);
@@ -77,29 +72,28 @@ public final class FriendRequestsActivity extends BaseActivity {
         card.setBackground(rounded(surface, dp(16)));
 
         TextView heading = text(
-                "تواصل مع أي مستخدم",
-                20,
-                ink,
-                true);
+                "تواصل مع أي مستخدم", 20, ink, true);
         heading.setGravity(Gravity.CENTER);
         card.addView(heading);
 
         TextView description = text(
                 "لم تعد بحاجة إلى إرسال طلب صداقة. "
                         + "ابحث عن المستخدم وافتح محادثة مباشرة.",
-                15,
-                muted,
-                false);
+                15, muted, false);
         description.setGravity(Gravity.CENTER);
         description.setPadding(0, dp(12), 0, dp(20));
         card.addView(description);
 
-        Button exploreButton = button("البحث عن المستخدمين");
-        card.addView(
-                exploreButton,
+        Button searchButton = button("البحث عن المستخدمين");
+        card.addView(searchButton,
                 new LinearLayout.LayoutParams(-1, dp(48)));
 
-        exploreButton.setOnClickListener(v -> openExplore());
+        searchButton.setOnClickListener(v -> {
+            startActivity(new android.content.Intent(
+                    FriendRequestsActivity.this,
+                    MainActivity.class));
+            finish();
+        });
 
         LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -107,13 +101,6 @@ public final class FriendRequestsActivity extends BaseActivity {
         root.addView(card, cardParams);
 
         setContentView(root);
-    }
-        private void openExplore() {
-        Intent intent = new Intent(
-                FriendRequestsActivity.this,
-                ExploreActivity.class);
-        startActivity(intent);
-        finish();
     }
 
     private Button button(String label) {
@@ -127,11 +114,7 @@ public final class FriendRequestsActivity extends BaseActivity {
     }
 
     private TextView text(
-            String value,
-            int size,
-            int color,
-            boolean bold) {
-
+            String value, int size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -140,7 +123,6 @@ public final class FriendRequestsActivity extends BaseActivity {
         if (bold) {
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
-
         return view;
     }
 
@@ -152,8 +134,7 @@ public final class FriendRequestsActivity extends BaseActivity {
     }
 
     private int dp(float value) {
-        return (int) (
-                value * getResources().getDisplayMetrics().density
-                        + 0.5f);
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
     }
 }
