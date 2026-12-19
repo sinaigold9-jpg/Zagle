@@ -93,10 +93,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".ExploreActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".BotCreatorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
