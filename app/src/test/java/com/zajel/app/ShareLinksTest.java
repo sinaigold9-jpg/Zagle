@@ -48,4 +48,24 @@ public final class ShareLinksTest {
         assertNull(ShareLinks.build(ShareLinks.Kind.POST, "123"));
         assertNull(ShareLinks.build(ShareLinks.Kind.BOT, "../x"));
     }
+
+    @Test
+    public void buildsAndParsesUserLinks() {
+        String link = ShareLinks.buildUser("@mohamed_123");
+
+        assertEquals("https://zagle.pages.dev/u/mohamed_123", link);
+        assertEquals("mohamed_123", ShareLinks.parseUser(link));
+    }
+
+    @Test
+    public void rejectsBadUserLinks() {
+        assertNull(ShareLinks.buildUser(""));
+        assertNull(ShareLinks.buildUser("ab"));
+        assertNull(ShareLinks.buildUser("../x"));
+        assertNull(ShareLinks.parseUser("https://evil.example/u/mohamed"));
+        assertNull(ShareLinks.parseUser("https://zagle.pages.dev/g/" + ID));
+        assertNull(ShareLinks.parseUser("https://zagle.pages.dev/u/a b"));
+        // روابط المستخدمين لا تُفسَّر كروابط مجموعات.
+        assertNull(ShareLinks.parse("https://zagle.pages.dev/u/mohamed"));
+    }
 }
