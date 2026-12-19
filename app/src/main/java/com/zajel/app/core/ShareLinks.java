@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
  *   /c/{channelId}    قناة
  *   /p/{postId}       منشور قناة
  *   /b/{username}     بوت
+ *   /u/{username}     ملف مستخدم (يفتح محادثة مباشرة معه)
  */
 public final class ShareLinks {
 
@@ -50,6 +51,8 @@ public final class ShareLinks {
         }
     }
 
+    private static final String USER_CODE = "u";
+
     private static final String HOST =
             URI.create(InviteConfig.ZAJEL_BASE_URL).getHost();
 
@@ -59,6 +62,9 @@ public final class ShareLinks {
 
     private static final Pattern BOT_PATTERN = Pattern.compile(
             "^(?i:zagl\\.bot|[a-z][a-z0-9_]{0,27}bot)$");
+
+    private static final Pattern USERNAME_PATTERN =
+            Pattern.compile("^[A-Za-z0-9_]{3,24}$");
 
     private ShareLinks() { }
 
@@ -73,8 +79,48 @@ public final class ShareLinks {
         return InviteConfig.ZAJEL_BASE_URL + "/" + kind.code + "/" + clean;
     }
 
+    /** رابط ملف مستخدم. يعيد null إذا كان اسم المستخدم غير صالح. */
+    public static String buildUser(String username) {
+        String clean = normalizeUsername(username);
+
+        if (clean == null) {
+            return null;
+        }
+
+        return InviteConfig.ZAJEL_BASE_URL + "/" + USER_CODE + "/" + clean;
+    }
+
     /** يعيد null إذا لم يكن الرابط رابط زاجل صالحًا. */
     public static Target parse(String raw) {
+        String[] parts = pathParts(raw);
+
+        if (parts == null) {
+            return null;
+        }
+
+        Kind kind = Kind.fromCode(parts[1]);
+        String id = normalize(kind, parts[2]);
+
+        if (kind == null || id == null) {
+            return null;
+        }
+
+        return new Target(kind, id);
+    }
+
+    /** يعيد اسم المستخدم من رابط /u/{username}، أو null. */
+    public static String parseUser(String raw) {
+        String[] parts = pathParts(raw);
+
+        if (parts == null || !USER_CODE.equals(parts[1])) {
+            return null;
+        }
+
+        return normalizeUsername(parts[2]);
+    }
+
+    /** يتحقق من الرابط ويعيد أجزاء المسار ["", kind, id] أو null. */
+    private static String[] pathParts(String raw) {
         if (raw == null) {
             return null;
         }
@@ -113,14 +159,21 @@ public final class ShareLinks {
             return null;
         }
 
-        Kind kind = Kind.fromCode(parts[1]);
-        String id = normalize(kind, parts[2]);
+        return parts;
+    }
 
-        if (kind == null || id == null) {
+    private static String normalizeUsername(String username) {
+        if (username == null) {
             return null;
         }
 
-        return new Target(kind, id);
+        String value = username.trim();
+
+        while (value.startsWith("@")) {
+            value = value.substring(1);
+        }
+
+        return USERNAME_PATTERN.matcher(value).matches() ? value : null;
     }
 
     private static String normalize(Kind kind, String id) {
