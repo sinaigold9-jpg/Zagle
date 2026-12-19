@@ -13,6 +13,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -29,7 +31,9 @@ import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.ChatRepository;
+import com.zajel.app.data.ExploreRepository;
 import com.zajel.app.domain.Conversation;
+import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.AvatarLoader;
@@ -48,6 +52,12 @@ public final class MainActivity extends BaseActivity {
     private TextView clearSearch;
     private LinearLayout iconsRow;
     private LinearLayout searchRow;
+    private LinearLayout searchResults;
+    private TextView searchResultsStatus;
+    private final Handler homeSearchHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingHomeSearch;
+    private int homeSearchGeneration;
+    private static final long HOME_SEARCH_DEBOUNCE_MS = 300L;
 
     private View drawerScrim;
     private LinearLayout drawerPanel;
@@ -164,12 +174,6 @@ public final class MainActivity extends BaseActivity {
                 open(NotificationsActivity.class));
         addHeaderButton(iconsRow, notificationsButton);
 
-        HeaderIconView exploreButton =
-                new HeaderIconView("explore", "استكشاف");
-        exploreButton.setOnClickListener(v ->
-                open(ExploreActivity.class));
-        addHeaderButton(iconsRow, exploreButton);
-
         header.addView(
                 iconsRow,
                 new LinearLayout.LayoutParams(-1, -2));
@@ -183,7 +187,7 @@ public final class MainActivity extends BaseActivity {
         searchInput = new EditText(this);
         searchInput.setSingleLine(true);
         searchInput.setTextSize(15);
-        searchInput.setHint("ابحث في المحادثات");
+        searchInput.setHint("ابحث عن أشخاص أو محادثات أو مجموعات...");
         searchInput.setHintTextColor(muted);
         searchInput.setTextColor(ink);
         searchInput.setBackground(round(input, dp(16)));
@@ -222,7 +226,7 @@ public final class MainActivity extends BaseActivity {
                     CharSequence s, int start, int before, int count) {
                 clearSearch.setText(
                         s.length() == 0 ? "إغلاق" : "مسح");
-                filterConversations(s.toString());
+                searchHome(s.toString());
             }
 
             @Override
@@ -256,6 +260,12 @@ public final class MainActivity extends BaseActivity {
                 homeScroll,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
+        searchResults = new LinearLayout(this);
+        searchResults.setOrientation(LinearLayout.VERTICAL);
+        searchResults.setPadding(dp(16), dp(8), dp(16), dp(4));
+        searchResults.setVisibility(View.GONE);
+        content.addView(searchResults);
+
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -272,13 +282,6 @@ public final class MainActivity extends BaseActivity {
                 sectionTitle,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView exploreLink =
-                text("اكتشف أشخاصًا  ←", 13, accent, true);
-        exploreLink.setPadding(dp(8), dp(4), 0, dp(4));
-        exploreLink.setOnClickListener(v ->
-                open(ExploreActivity.class));
-
-        sectionHeader.addView(exploreLink);
         section.addView(sectionHeader);
 
         conversationsStatus =
@@ -338,6 +341,15 @@ public final class MainActivity extends BaseActivity {
 
     private void closeSearch() {
         searchInput.setText("");
+        homeSearchGeneration++;
+        if (pendingHomeSearch != null) {
+            homeSearchHandler.removeCallbacks(pendingHomeSearch);
+            pendingHomeSearch = null;
+        }
+        if (searchResults != null) {
+            searchResults.removeAllViews();
+            searchResults.setVisibility(View.GONE);
+        }
         searchRow.setVisibility(View.GONE);
         iconsRow.setVisibility(View.VISIBLE);
 
@@ -353,6 +365,192 @@ public final class MainActivity extends BaseActivity {
         filterConversations("");
     }
 
+    private void searchHome(String rawQuery) {
+        String query = rawQuery == null ? "" : rawQuery.trim();
+        int generation = ++homeSearchGeneration;
+        if (pendingHomeSearch != null) {
+            homeSearchHandler.removeCallbacks(pendingHomeSearch);
+            pendingHomeSearch = null;
+        }
+
+        filterConversations(query);
+        if (searchResults == null) {
+            return;
+        }
+        searchResults.removeAllViews();
+        if (query.isEmpty()) {
+            searchResults.setVisibility(View.GONE);
+            return;
+        }
+
+        searchResults.setVisibility(View.VISIBLE);
+        searchResultsStatus = text("جارٍ البحث...", 14, muted, false);
+        searchResults.addView(searchResultsStatus);
+        pendingHomeSearch = () -> {
+            if (generation != homeSearchGeneration || isFinishing() || isDestroyed()) {
+                return;
+            }
+            container.explore.search(query, new ExploreRepository.Callback<List<ExploreItem>>() {
+                @Override
+                public void success(List<ExploreItem> rows) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()
+                                || generation != homeSearchGeneration
+                                || !query.equals(searchInput.getText().toString().trim())) {
+                            return;
+                        }
+                        searchResults.removeAllViews();
+                        if (rows == null || rows.isEmpty()) {
+                            searchResults.addView(text("لا توجد نتائج مطابقة.", 14, muted, false));
+                            return;
+                        }
+                        for (ExploreItem item : rows) {
+                            if (item == null) continue;
+                            if ("user".equalsIgnoreCase(item.type)) {
+                                addHomeUserResult(item);
+                            } else {
+                                addHomePublicResult(item);
+                            }
+                        }
+                        if (searchResults.getChildCount() == 0) {
+                            searchResults.addView(text("لا توجد نتائج مطابقة.", 14, muted, false));
+                        }
+                    });
+                }
+
+                @Override
+                public void error(Exception error) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()
+                                || generation != homeSearchGeneration) return;
+                        searchResults.removeAllViews();
+                        searchResults.addView(text("تعذر البحث. حاول مرة أخرى.", 14, muted, false));
+                    });
+                }
+            });
+        };
+        homeSearchHandler.postDelayed(pendingHomeSearch, HOME_SEARCH_DEBOUNCE_MS);
+    }
+
+    private void addHomeUserResult(ExploreItem item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(round(card, dp(14)));
+
+        FrameLayout avatar = new FrameLayout(this);
+        avatar.setBackground(round(input, dp(26)));
+        String title = safeTitle(item.title);
+        TextView initial = text(firstLetter(title), 20, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        avatar.addView(initial, new FrameLayout.LayoutParams(-1, -1));
+        ImageView image = new ImageView(this);
+        avatar.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        AvatarLoader.get(this).bind(image, initial, item.avatarUrl, title);
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(10), 0, dp(8), 0);
+        details.addView(text(title, 15, ink, true));
+        String description = item.description == null ? "" : item.description.trim();
+        if (!description.isEmpty()) {
+            TextView sub = text(description, 12, muted, false);
+            sub.setMaxLines(2);
+            details.addView(sub);
+        }
+        row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView message = text("مراسلة", 13, accentText, true);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(dp(12), dp(9), dp(12), dp(9));
+        message.setBackground(round(accent, dp(10)));
+        row.addView(message, new LinearLayout.LayoutParams(-2, -2));
+        message.setOnClickListener(v -> openHomeDirectChat(item, message));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        searchResults.addView(row, params);
+    }
+
+    private void addHomePublicResult(ExploreItem item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(round(card, dp(14)));
+        String title = safeTitle(item.title);
+        row.addView(text(title, 15, ink, true));
+        row.addView(text(homeSearchTypeLabel(item.type), 12, accent, true));
+        if (item.description != null && !item.description.trim().isEmpty()) {
+            TextView detail = text(item.description.trim(), 13, muted, false);
+            detail.setMaxLines(3);
+            row.addView(detail);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        searchResults.addView(row, params);
+    }
+
+    private String homeSearchTypeLabel(String type) {
+        if (type == null) return "محتوى عام";
+        switch (type.toLowerCase(Locale.ROOT)) {
+            case "group": return "مجموعة";
+            case "room": return "غرفة";
+            case "bot": return "بوت";
+            case "channel": return "قناة";
+            default: return "محتوى عام";
+        }
+    }
+
+    private void openHomeDirectChat(ExploreItem item, TextView action) {
+        if (item == null || item.ownerId == null || item.ownerId.trim().isEmpty()) {
+            showNotice("تعذر فتح المحادثة. حدّث النتائج وحاول مرة أخرى.");
+            return;
+        }
+        action.setEnabled(false);
+        container.chats.openDirectConversation(item.ownerId,
+                new ChatRepository.Callback<Conversation>() {
+                    @Override
+                    public void success(Conversation conversation) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            action.setEnabled(true);
+                            if (conversation == null || conversation.id == null
+                                    || conversation.id.trim().isEmpty()) {
+                                showNotice("تعذر فتح المحادثة. حاول مرة أخرى.");
+                                return;
+                            }
+                            Intent intent = new Intent(MainActivity.this, ChatActivity.class);
+                            intent.putExtra(ChatActivity.EXTRA_CONVERSATION_ID, conversation.id);
+                            intent.putExtra(ChatActivity.EXTRA_CONVERSATION_TITLE,
+                                    safeTitle(conversation.title));
+                            startActivity(intent);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            action.setEnabled(true);
+                            showNotice("تعذر فتح المحادثة. تحقق من الاتصال وحاول مرة أخرى.");
+                        });
+                                            }
+                });
+    }
+
+    @Override
+    protected void onDestroy() {
+        homeSearchGeneration++;
+        if (pendingHomeSearch != null) {
+            homeSearchHandler.removeCallbacks(pendingHomeSearch);
+            pendingHomeSearch = null;
+        }
+        homeSearchHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
     private final class HeaderIconView extends View {
 
         private final Paint paint =
@@ -362,7 +560,7 @@ public final class MainActivity extends BaseActivity {
         HeaderIconView(String type, String description) {
             super(MainActivity.this);
             iconType = type;
-            setContentDescription(description);
+                        setContentDescription(description);
             setFocusable(true);
             setClickable(true);
             setBackground(round(surface, dp(12)));
@@ -739,7 +937,6 @@ public final class MainActivity extends BaseActivity {
         itemsScroll.addView(items);
 
         addDrawerItem(items, "المحادثات", MainActivity.class);
-        addDrawerItem(items, "استكشاف الأشخاص", ExploreActivity.class);
         addDrawerItem(items, "جهات الاتصال", ContactsActivity.class);
         addDrawerItem(items, "الإشعارات", NotificationsActivity.class);
         addDrawerItem(items, "الملف الشخصي", ProfileActivity.class);
@@ -974,7 +1171,7 @@ public final class MainActivity extends BaseActivity {
 
         return value.trim();
     }
-
+    
     private TextView text(
             String value,
             float size,
@@ -1005,4 +1202,4 @@ public final class MainActivity extends BaseActivity {
                 value * getResources().getDisplayMetrics().density
                         + 0.5f);
     }
-                       }
+}
