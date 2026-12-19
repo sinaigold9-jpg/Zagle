@@ -34,3 +34,10 @@ For a configured release build:
 
 Supabase credentials are supplied locally and must not be committed.
 
+Public website
+
+Official Zagle website: https://zagle.pages.dev/
+
+Use this canonical URL whenever the app or its documentation needs to link to the public website, including app information, public sharing, and promotional materials. If the domain changes, update this README and "ZAJEL_PROJECT_SPEC.md", then review any code or configuration that uses the old URL.
+
+This website URL is not automatically an app-invitation URL, email-verification URL, or API endpoint.
