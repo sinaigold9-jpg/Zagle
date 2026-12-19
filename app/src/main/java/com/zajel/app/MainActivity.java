@@ -34,6 +34,8 @@ import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ExploreRepository;
+import com.zajel.app.data.CallRepository;
+import com.zajel.app.domain.CallInfo;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.Profile;
@@ -61,6 +63,11 @@ public final class MainActivity extends BaseActivity {
     private Runnable pendingHomeSearch;
     private int homeSearchGeneration;
     private static final long HOME_SEARCH_DEBOUNCE_MS = 300L;
+    private static final long INCOMING_CALL_POLL_MS = 2500L;
+    private final Handler incomingCallHandler =
+            new Handler(Looper.getMainLooper());
+    private String incomingCallId = "";
+    private boolean incomingCallPolling;
 
     private View drawerScrim;
     private LinearLayout drawerPanel;
@@ -102,6 +109,7 @@ public final class MainActivity extends BaseActivity {
         showHome();
         homeReady = true;
         loadConversations();
+        startIncomingCallPolling();
     }
 
     @Override
@@ -111,7 +119,14 @@ public final class MainActivity extends BaseActivity {
         if (homeReady) {
             loadConversations();
             refreshDrawerHeader();
+            startIncomingCallPolling();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        stopIncomingCallPolling();
+        super.onPause();
     }
 
     @Override
@@ -134,6 +149,75 @@ public final class MainActivity extends BaseActivity {
         divider = getColor(R.color.zajel_divider);
         input = getColor(R.color.zajel_input);
         accentText = getColor(R.color.zajel_accent_text);
+    }
+
+    private void startIncomingCallPolling() {
+        if (incomingCallPolling) {
+            return;
+        }
+
+        incomingCallPolling = true;
+        incomingCallHandler.post(incomingCallPoll);
+    }
+
+    private void stopIncomingCallPolling() {
+        incomingCallPolling = false;
+        incomingCallHandler.removeCallbacks(incomingCallPoll);
+    }
+
+    private final Runnable incomingCallPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!incomingCallPolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            container.calls.incoming(
+                    new CallRepository.Callback<CallInfo>() {
+                        @Override
+                        public void success(CallInfo call) {
+                            runOnUiThread(() -> {
+                                if (!incomingCallPolling
+                                        || isFinishing()
+                                        || isDestroyed()) {
+                                    return;
+                                }
+
+                                if (call == null
+                                        || call.id == null
+                                        || call.id.trim().isEmpty()) {
+                                    incomingCallId = "";
+                                } else if (!incomingCallId.equals(call.id)) {
+                                    incomingCallId = call.id;
+
+                                    startActivity(CallActivity.incoming(
+                                            MainActivity.this,
+                                            call,
+                                            call.isVideo()
+                                                    ? "مكالمة فيديو واردة"
+                                                    : "مكالمة صوتية واردة"));
+                                }
+
+                                scheduleIncomingCallPoll();
+                            });
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            runOnUiThread(() -> scheduleIncomingCallPoll());
+                        }
+                    });
+        }
+    };
+
+    private void scheduleIncomingCallPoll() {
+        incomingCallHandler.removeCallbacks(incomingCallPoll);
+
+        if (incomingCallPolling) {
+            incomingCallHandler.postDelayed(
+                    incomingCallPoll,
+                    INCOMING_CALL_POLL_MS);
+        }
     }
 
     private String currentUserId() {
@@ -612,6 +696,7 @@ public final class MainActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        stopIncomingCallPolling();
         homeSearchGeneration++;
         if (pendingHomeSearch != null) {
             homeSearchHandler.removeCallbacks(pendingHomeSearch);

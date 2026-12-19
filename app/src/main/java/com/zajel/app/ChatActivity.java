@@ -30,9 +30,11 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
+import com.zajel.app.data.CallRepository;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.GroupRepository;
 import com.zajel.app.domain.GroupMember;
+import com.zajel.app.domain.CallInfo;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.AttachmentBinder;
@@ -61,8 +63,11 @@ public final class ChatActivity extends BaseActivity {
 
     private static final int REQUEST_ATTACHMENT = 7401;
     private static final int REQUEST_MICROPHONE = 7403;
+    private static final long INCOMING_CALL_POLL_MS = 2500L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean incomingCallPolling;
+    private String incomingCallId = "";
 
     private AppContainer container;
     private AttachmentBinder attachments;
@@ -160,6 +165,7 @@ public final class ChatActivity extends BaseActivity {
 
         buildScreen();
         loadMessages();
+        startIncomingCallPolling();
 
         if (isGroupChat()) {
             loadCurrentGroupRole();
@@ -167,8 +173,15 @@ public final class ChatActivity extends BaseActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        startIncomingCallPolling();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
+        stopIncomingCallPolling();
 
         if (recorder != null && recorder.isRecording()) {
             cancelRecording();
@@ -181,6 +194,7 @@ public final class ChatActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        stopIncomingCallPolling();
         handler.removeCallbacksAndMessages(null);
 
         if (attachments != null) {
@@ -1184,6 +1198,72 @@ public final class ChatActivity extends BaseActivity {
                 .toString()
                 .trim()
                 .isEmpty();
+    }
+
+    private void startIncomingCallPolling() {
+        if (incomingCallPolling) {
+            return;
+        }
+
+        incomingCallPolling = true;
+        handler.post(incomingCallPoll);
+    }
+
+    private void stopIncomingCallPolling() {
+        incomingCallPolling = false;
+        handler.removeCallbacks(incomingCallPoll);
+    }
+
+    private final Runnable incomingCallPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!incomingCallPolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            container.calls.incoming(
+                    new CallRepository.Callback<CallInfo>() {
+                        @Override
+                        public void success(CallInfo call) {
+                            runOnUiThread(() -> {
+                                if (!incomingCallPolling
+                                        || isFinishing()
+                                        || isDestroyed()) {
+                                    return;
+                                }
+
+                                if (call == null
+                                        || call.id == null
+                                        || call.id.trim().isEmpty()) {
+                                    incomingCallId = "";
+                                } else if (!incomingCallId.equals(call.id)) {
+                                    incomingCallId = call.id;
+                                    startActivity(CallActivity.incoming(
+                                            ChatActivity.this,
+                                            call,
+                                            call.isVideo()
+                                                    ? "مكالمة فيديو واردة"
+                                                    : "مكالمة صوتية واردة"));
+                                }
+
+                                scheduleIncomingCallPoll();
+                            });
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            runOnUiThread(() -> scheduleIncomingCallPoll());
+                        }
+                    });
+        }
+    };
+
+    private void scheduleIncomingCallPoll() {
+        handler.removeCallbacks(incomingCallPoll);
+
+        if (incomingCallPolling) {
+            handler.postDelayed(incomingCallPoll, INCOMING_CALL_POLL_MS);
+        }
     }
 
     private boolean isOnline() {
