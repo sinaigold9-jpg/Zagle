@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>زاجل</title>
+<style>
+  :root { --bg:#F7F8FA; --card:#FFFFFF; --ink:#17212B; --muted:#667085; --accent:#087F73; --on:#FFFFFF; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0D1117; --card:#161B22; --ink:#E9EDF2; --muted:#A6B0BC; --accent:#49B6A5; --on:#08201C; }
+  }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--bg); color:var(--ink); font-family:system-ui,sans-serif; }
+  main { width:min(92vw,380px); background:var(--card); border-radius:20px; padding:32px 24px; text-align:center; }
+  h1 { margin:0 0 8px; font-size:26px; }
+  p { margin:0 0 24px; color:var(--muted); line-height:1.7; }
+  a.btn { display:block; padding:14px; margin-top:10px; border-radius:12px; text-decoration:none;
+          font-weight:700; background:var(--accent); color:var(--on); }
+  a.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>زاجل</h1>
+  <p id="text">افتح هذا الرابط في تطبيق زاجل.</p>
+  <a class="btn" id="open" href="#" hidden>فتح في زاجل</a>
+  <a class="btn alt" id="get" href="#" hidden>تحميل التطبيق</a>
+</main>
+<script>
+(function () {
+  // ضع هنا رابط تحميل التطبيق عند توفره. يبقى الزر مخفيًا وهو فارغ.
+  var DOWNLOAD_URL = "";
+
+  var PACKAGE = "com.zajel.app";
+  var valid = /^\/(g|m|c|p|b)\/[^\/]+\/?$/.test(location.pathname);
+  var isAndroid = /android/i.test(navigator.userAgent);
+  var openButton = document.getElementById("open");
+  var getButton = document.getElementById("get");
+
+  if (DOWNLOAD_URL) {
+    getButton.href = DOWNLOAD_URL;
+    getButton.hidden = false;
+  }
+
+  if (!valid || !isAndroid) {
+    return;
+  }
+
+  var back = location.origin + location.pathname + "?web=1";
+  var target = "intent://" + location.host + location.pathname +
+    "#Intent;scheme=https;package=" + PACKAGE +
+    ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
+
+  openButton.href = target;
+  openButton.hidden = false;
+
+  if (location.search.indexOf("web=1") === -1) {
+    location.replace(target);
+  }
+})();
+</script>
+</body>
+</html>
