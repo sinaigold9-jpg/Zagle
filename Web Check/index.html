@@ -3,211 +3,153 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
-  <title>تأكيد البريد الإلكتروني | زاجل</title>
-
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="زاجل — تطبيق للتواصل والمحادثات الفردية والجماعية والمكالمات الصوتية والمرئية.">
+  <title>زاجل | تواصل بطريقتك</title>
   <style>
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
       min-height: 100vh;
+      padding: 20px;
       display: grid;
       place-items: center;
-      padding: 22px;
       background: #0b1220;
       color: #f4f7fb;
       font-family: system-ui, Tahoma, Arial, sans-serif;
     }
 
     main {
-      width: min(100%, 460px);
-      padding: 30px 24px;
+      width: min(100%, 700px);
+      padding: clamp(28px, 6vw, 52px);
       border: 1px solid #26354c;
-      border-radius: 24px;
+      border-radius: 26px;
       background: #121d30;
       text-align: center;
     }
 
     .logo {
-      width: 64px;
-      height: 64px;
+      width: 76px;
+      height: 76px;
       display: grid;
       place-items: center;
-      margin: 0 auto 18px;
-      border-radius: 20px;
+      margin: 0 auto 22px;
+      border-radius: 24px;
       background: #203a4b;
       color: #65d6b3;
-      font-size: 32px;
-      font-weight: 800;
+      font-size: 42px;
+      font-weight: 850;
     }
 
-    h1 { font-size: 25px; margin: 0 0 12px; }
-
-    p {
-      line-height: 1.9;
-      color: #a9b7ca;
-    }
-
-    #status {
-      padding: 14px;
-      border: 1px solid #26354c;
-      border-radius: 14px;
-      background: #0b1423;
-      line-height: 1.8;
-      overflow-wrap: anywhere;
-    }
-
-    #status.ok {
-      border-color: #286d5c;
+    .eyebrow {
       color: #65d6b3;
+      font-weight: 700;
     }
 
-    #status.bad {
-      border-color: #7d3d4a;
-      color: #ff8e8e;
+    h1 {
+      margin: 12px 0;
+      font-size: clamp(34px, 7vw, 52px);
     }
 
-    button {
-      display: none;
-      width: 100%;
-      margin-top: 16px;
-      padding: 14px;
-      border: 0;
-      border-radius: 12px;
-      background: #65d6b3;
-      color: #092019;
-      font-size: 16px;
-      font-weight: 800;
+    .intro {
+      max-width: 510px;
+      margin: 16px auto 30px;
+      color: #a9b7ca;
+      font-size: 17px;
+      line-height: 2;
     }
 
-    small {
-      display: block;
-      margin-top: 20px;
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .feature {
+      padding: 20px 12px;
+      border: 1px solid #26354c;
+      border-radius: 18px;
+      background: #0b1423;
+    }
+
+    .feature-icon {
+      font-size: 28px;
+    }
+
+    h2 {
+      font-size: 15px;
+      line-height: 1.8;
+    }
+
+    .feature p {
+      color: #a9b7ca;
+      font-size: 13px;
+      line-height: 1.9;
+    }
+
+    footer {
+      margin-top: 30px;
       color: #8293aa;
-      line-height: 1.7;
+      font-size: 13px;
+    }
+
+    @media (max-width: 520px) {
+      main { padding: 28px 16px; }
+      .features { grid-template-columns: 1fr; }
+      .feature {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-align: right;
+        padding: 12px 16px;
+      }
+      .feature-icon { min-width: 34px; }
+      .feature h2 { margin: 0; }
+      .feature p { margin-bottom: 0; }
     }
   </style>
 </head>
-
 <body>
-<main>
-  <div class="logo">ز</div>
-  <h1>تأكيد البريد الإلكتروني</h1>
-  <p>صفحة تأكيد حسابك في تطبيق زاجل.</p>
+  <main>
+    <div class="logo" aria-label="شعار زاجل">ز</div>
 
-  <div id="status" role="status" aria-live="polite">
-    جارٍ فحص نتيجة التأكيد…
-  </div>
+    <p class="eyebrow">أهلًا بك في زاجل</p>
 
-  <button id="open-app" type="button">
-    العودة إلى تطبيق زاجل
-  </button>
+    <h1>تواصل بطريقتك</h1>
 
-  <small>
-    إذا انتهت صلاحية الرابط، ارجع إلى التطبيق وسجّل الدخول
-    أو اطلب رسالة تأكيد جديدة.
-  </small>
-</main>
+    <p class="intro">
+      زاجل تطبيق للتواصل يجمع محادثاتك في مكان واحد،
+      لتبقى على اتصال بالأشخاص والمجموعات المهمة بالنسبة لك.
+    </p>
 
-<script>
-(() => {
-  "use strict";
+    <section class="features" aria-label="مميزات زاجل">
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">💬</span>
+        <div>
+          <h2>محادثات فردية</h2>
+          <p>تواصل بسهولة في محادثاتك الخاصة.</p>
+        </div>
+      </article>
 
-  const APP_CALLBACK = "com.zajel.app://auth-callback";
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">👥</span>
+        <div>
+          <h2>مجموعات</h2>
+          <p>اجمع محادثاتك الجماعية في مكان واحد.</p>
+        </div>
+      </article>
 
-  const statusBox = document.getElementById("status");
-  const button = document.getElementById("open-app");
+      <article class="feature">
+        <span class="feature-icon" aria-hidden="true">📞</span>
+        <div>
+          <h2>مكالمات صوتية ومرئية</h2>
+          <p>تواصل صوتيًا ومرئيًا مع الآخرين.</p>
+        </div>
+      </article>
+    </section>
 
-  let appUrl = "";
-
-  function show(message, state) {
-    statusBox.textContent = message;
-    statusBox.className = state || "";
-  }
-
-  function readParameters() {
-    const query = new URLSearchParams(
-      window.location.search
-    );
-
-    const fragment = new URLSearchParams(
-      window.location.hash.replace(/^#/, "")
-    );
-
-    return { query, fragment };
-  }
-
-  function initialize() {
-    const { query, fragment } = readParameters();
-
-    const errorCode =
-      query.get("error_code") ||
-      fragment.get("error_code");
-
-    const errorDescription =
-      query.get("error_description") ||
-      fragment.get("error_description");
-
-    if (errorCode || errorDescription) {
-      show(
-        "لم يكتمل تأكيد الحساب: " +
-        (errorDescription || errorCode),
-        "bad"
-      );
-      return;
-    }
-
-    const accessToken = fragment.get("access_token");
-    const refreshToken = fragment.get("refresh_token");
-
-    if (!accessToken || !refreshToken) {
-      show(
-        "لم تصل بيانات جلسة التأكيد. لا يمكن اعتبار الحساب مؤكداً من هذه الصفحة وحدها. تأكد من فتح رابط التأكيد الأصلي الذي وصلك من Supabase.",
-        "bad"
-      );
-      return;
-    }
-
-    const session = new URLSearchParams();
-
-    session.set("access_token", accessToken);
-    session.set("refresh_token", refreshToken);
-    session.set(
-      "token_type",
-      fragment.get("token_type") || "bearer"
-    );
-
-    const expiresIn = fragment.get("expires_in");
-
-    if (expiresIn) {
-      session.set("expires_in", expiresIn);
-    }
-
-    const authType = fragment.get("type");
-
-    if (authType) {
-      session.set("type", authType);
-    }
-
-    appUrl = APP_CALLBACK + "#" + session.toString();
-
-    show(
-      "وصلت نتيجة التأكيد مع بيانات الجلسة. اضغط للعودة إلى التطبيق بعد تجهيز استقبال الجلسة داخله.",
-      "ok"
-    );
-
-    button.style.display = "block";
-  }
-
-  button.addEventListener("click", () => {
-    if (appUrl) {
-      window.location.href = appUrl;
-    }
-  });
-
-  initialize();
-})();
-</script>
+    <footer>زاجل — مساحة واحدة للتواصل.</footer>
+  </main>
 </body>
 </html>
