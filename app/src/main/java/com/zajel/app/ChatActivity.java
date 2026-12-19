@@ -20,11 +20,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
@@ -34,6 +36,7 @@ import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.AttachmentBinder;
+import com.zajel.app.ui.ChatIcons;
 import com.zajel.app.ui.VoiceRecorder;
 
 import java.io.File;
@@ -71,7 +74,7 @@ public final class ChatActivity extends BaseActivity {
     private String groupId;
     private String currentGroupRole = "member";
 
-    private TextView groupMenuButton;
+    private ImageButton groupMenuButton;
     private TextView groupManageButton;
 
     private LinearLayout messagesContainer;
@@ -81,8 +84,9 @@ public final class ChatActivity extends BaseActivity {
     private EditText messageInput;
     private TextView statusText;
     private TextView recordingTime;
-    private TextView attachButton;
-    private TextView actionButton;
+    private ImageButton attachButton;
+    private ImageButton actionButton;
+    private SwipeRefreshLayout swipeRefresh;
 
     private boolean sending;
 
@@ -227,8 +231,14 @@ public final class ChatActivity extends BaseActivity {
                     }
                 });
 
+        swipeRefresh = new SwipeRefreshLayout(this);
+        swipeRefresh.setOnRefreshListener(this::loadMessages);
+        swipeRefresh.setColorSchemeColors(accent);
+        swipeRefresh.setProgressBackgroundColorSchemeColor(surface);
+        swipeRefresh.addView(messagesScroll);
+
         root.addView(
-                messagesScroll,
+                swipeRefresh,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         statusText = text("", 13, muted, false);
@@ -252,11 +262,13 @@ public final class ChatActivity extends BaseActivity {
         header.setPadding(dp(8), dp(8), dp(8), dp(8));
         header.setBackgroundColor(surface);
 
-        TextView back = icon("›", "رجوع");
-        back.setTextSize(30);
-        back.setTextColor(ink);
+        ImageButton back = ChatIcons.plain(
+                this,
+                R.drawable.ic_arrow_back,
+                "رجوع",
+                ink);
         back.setOnClickListener(v -> finish());
-        header.addView(back, square(40));
+        header.addView(back, ChatIcons.box(this, 40, 0));
 
         TextView title = text(conversationTitle, 18, ink, true);
         title.setSingleLine(true);
@@ -266,15 +278,23 @@ public final class ChatActivity extends BaseActivity {
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView videoCall = icon("🎥", "مكالمة فيديو");
+        ImageButton videoCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_videocam,
+                "مكالمة فيديو",
+                accent);
         videoCall.setOnClickListener(
-                v -> showCallNotice("مكالمة الفيديو"));
-        header.addView(videoCall, square(44));
+                v -> startCall(true));
+        header.addView(videoCall, ChatIcons.box(this, 44, 2));
 
-        TextView voiceCall = icon("📞", "مكالمة صوتية");
+        ImageButton voiceCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_call,
+                "مكالمة صوتية",
+                accent);
         voiceCall.setOnClickListener(
-                v -> showCallNotice("المكالمة الصوتية"));
-        header.addView(voiceCall, square(44));
+                v -> startCall(false));
+        header.addView(voiceCall, ChatIcons.box(this, 44, 2));
 
         if (isGroupChat()) {
             groupManageButton = text("إدارة", 13, accent, true);
@@ -284,16 +304,17 @@ public final class ChatActivity extends BaseActivity {
                     v -> showGroupManagementMenu());
             header.addView(groupManageButton, square(48));
 
-            groupMenuButton = icon("⋮", "خيارات المجموعة");
+            groupMenuButton = ChatIcons.plain(
+                    this,
+                    R.drawable.ic_more_vert,
+                    "خيارات المجموعة",
+                    ink);
             groupMenuButton.setOnClickListener(
                     v -> showGroupMemberMenu());
-            header.addView(groupMenuButton, square(36));
+            header.addView(
+                    groupMenuButton,
+                    ChatIcons.box(this, 40, 0));
         }
-
-        TextView refresh = icon("⟳", "تحديث");
-        refresh.setTextColor(accent);
-        refresh.setOnClickListener(v -> loadMessages());
-        header.addView(refresh, square(40));
 
         return header;
     }
@@ -539,14 +560,21 @@ public final class ChatActivity extends BaseActivity {
                 messageInput,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        attachButton = icon("📎", "إرفاق ملف");
-        attachButton.setBackground(rounded(inputColor, dp(23)));
+        attachButton = ChatIcons.filled(
+                this,
+                R.drawable.ic_attach,
+                "إرفاق ملف",
+                ink,
+                inputColor);
         attachButton.setOnClickListener(v -> chooseAttachment());
-        bar.addView(attachButton, spaced(46));
+        bar.addView(attachButton, ChatIcons.box(this, 46, 6));
 
-        actionButton = icon("🎤", "تسجيل رسالة صوتية");
-        actionButton.setTextColor(accentText);
-        actionButton.setBackground(rounded(accent, dp(23)));
+        actionButton = ChatIcons.filled(
+                this,
+                R.drawable.ic_mic,
+                "تسجيل رسالة صوتية",
+                accentText,
+                accent);
         actionButton.setOnClickListener(v -> {
             if (hasText()) {
                 sendMessage();
@@ -554,7 +582,7 @@ public final class ChatActivity extends BaseActivity {
                 requestRecording();
             }
         });
-        bar.addView(actionButton, spaced(46));
+        bar.addView(actionButton, ChatIcons.box(this, 46, 6));
 
         messageInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -573,9 +601,9 @@ public final class ChatActivity extends BaseActivity {
                     int count) {
                 boolean typing = hasText();
 
-                actionButton.setText(typing ? "➤" : "🎤");
-                actionButton.setScaleX(typing ? -1f : 1f);
-                actionButton.setContentDescription(
+                ChatIcons.swap(
+                        actionButton,
+                        typing ? R.drawable.ic_send : R.drawable.ic_mic,
                         typing ? "إرسال" : "تسجيل رسالة صوتية");
             }
 
@@ -593,9 +621,13 @@ public final class ChatActivity extends BaseActivity {
         bar.setPadding(dp(8), dp(8), dp(8), dp(8));
         bar.setBackgroundColor(surface);
 
-        TextView cancel = icon("🗑", "إلغاء التسجيل");
+        ImageButton cancel = ChatIcons.plain(
+                this,
+                R.drawable.ic_delete,
+                "إلغاء التسجيل",
+                muted);
         cancel.setOnClickListener(v -> cancelRecording());
-        bar.addView(cancel, square(46));
+        bar.addView(cancel, ChatIcons.box(this, 46, 0));
 
         recordingTime = text("", 15, ink, true);
         recordingTime.setGravity(Gravity.CENTER);
@@ -603,17 +635,20 @@ public final class ChatActivity extends BaseActivity {
                 recordingTime,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView send = icon("➤", "إرسال التسجيل");
-        send.setScaleX(-1f);
-        send.setTextColor(accentText);
-        send.setBackground(rounded(accent, dp(23)));
+        ImageButton send = ChatIcons.filled(
+                this,
+                R.drawable.ic_send,
+                "إرسال التسجيل",
+                accentText,
+                accent);
         send.setOnClickListener(v -> finishRecording());
-        bar.addView(send, square(46));
+        bar.addView(send, ChatIcons.box(this, 46, 6));
 
         return bar;
                             }
         private void loadMessages() {
         if (isFinishing() || messagesContainer == null) {
+                stopRefreshing();
             return;
         }
 
@@ -626,17 +661,29 @@ public final class ChatActivity extends BaseActivity {
                 new ChatRepository.Callback<List<Message>>() {
                     @Override
                     public void success(List<Message> rows) {
-                        runOnUiThread(() -> showMessages(rows));
+                        runOnUiThread(() -> {
+                            stopRefreshing();
+                            showMessages(rows);
+                        });
                     }
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showStatus(
-                                isOnline()
-                                        ? "تعذر تحميل الرسائل. اضغط ⟳ للمحاولة."
-                                        : "لا يوجد اتصال بالإنترنت."));
+                        runOnUiThread(() -> {
+                            stopRefreshing();
+                            showStatus(
+                                    isOnline()
+                                            ? "تعذر تحميل الرسائل. اسحب للأسفل للمحاولة."
+                                            : "لا يوجد اتصال بالإنترنت.");
+                        });
                     }
                 });
+    }
+
+    private void stopRefreshing() {
+        if (swipeRefresh != null) {
+            swipeRefresh.setRefreshing(false);
+        }
     }
 
     private void showMessages(List<Message> rows) {
@@ -644,6 +691,7 @@ public final class ChatActivity extends BaseActivity {
             return;
         }
 
+        stopRefreshing();
         attachments.stopAudio();
         messagesContainer.removeAllViews();
 
@@ -1078,16 +1126,23 @@ public final class ChatActivity extends BaseActivity {
         return "مشكلة في الاتصال أو خطأ غير متوقع.";
     }
 
-    private void showCallNotice(String type) {
-        showError(type + " ستعمل بعد إضافة المرحلة الثانية.");
+    private void startCall(boolean video) {
+        if (!isOnline()) {
+            showStatus("لا يوجد اتصال بالإنترنت. لا يمكن بدء مكالمة الآن.");
+            return;
+        }
+
+        startActivity(CallActivity.outgoing(
+                this,
+                conversationId,
+                conversationTitle,
+                video));
     }
 
     private void setSending(boolean value) {
         sending = value;
-        actionButton.setEnabled(!value);
-        attachButton.setEnabled(!value);
-        actionButton.setAlpha(value ? 0.5f : 1f);
-        attachButton.setAlpha(value ? 0.5f : 1f);
+        ChatIcons.setEnabledLook(actionButton, !value);
+        ChatIcons.setEnabledLook(attachButton, !value);
     }
 
     private void showStatus(String message) {
