@@ -20,6 +20,7 @@ import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.data.RoomRepository;
 import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.data.SecurityRepository;
+import com.zajel.app.data.ShareRepository;
 import com.zajel.app.data.SupabaseAccountRepository;
 import com.zajel.app.data.SupabaseAuthRepository;
 import com.zajel.app.data.SupabaseBotRepository;
@@ -33,6 +34,7 @@ import com.zajel.app.data.SupabaseNotificationRepository;
 import com.zajel.app.data.SupabaseProfileRepository;
 import com.zajel.app.data.SupabaseRoomRepository;
 import com.zajel.app.data.SupabaseSecurityRepository;
+import com.zajel.app.data.SupabaseShareRepository;
 import com.zajel.app.data.SupabaseTwoFactorRepository;
 import com.zajel.app.data.TwoFactorRepository;
 
@@ -59,6 +61,7 @@ public final class AppContainer {
     public final ChannelRepository channels;
     public final CommunityRepository communities;
     public final SecurityRepository security;
+    public final ShareRepository share;
 
     public AppContainer(Context context) {
         Context app = context.getApplicationContext();
@@ -117,5 +120,9 @@ public final class AppContainer {
 
         security =
                 new SupabaseSecurityRepository(api, sessionStore);
+
+        // Share links and group joining.
+        share =
+                new SupabaseShareRepository(api, sessionStore);
     }
-        }
+}
