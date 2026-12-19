@@ -56,7 +56,23 @@
                     android:host="auth-callback" />
             </intent-filter>
         </activity>
+        <!-- روابط المشاركة: https://zagle.pages.dev/... -->
+        <activity
+            android:name=".DeepLinkActivity"
+            android:exported="true">
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="zagle.pages.dev" />
+                <data android:pathPrefix="/g/" />
+                <data android:pathPrefix="/m/" />
+                <data android:pathPrefix="/c/" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/b/" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".MainActivity"
             android:exported="false" />
