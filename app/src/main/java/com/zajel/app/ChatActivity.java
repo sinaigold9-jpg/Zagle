@@ -35,9 +35,11 @@ import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.GroupRepository;
 import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.CallInfo;
+import com.zajel.app.domain.CallMessage;
 import com.zajel.app.domain.Message;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.AttachmentBinder;
+import com.zajel.app.ui.CallBubble;
 import com.zajel.app.ui.ChatIcons;
 import com.zajel.app.ui.VoiceRecorder;
 
@@ -355,7 +357,8 @@ public final class ChatActivity extends BaseActivity {
                 || "مسؤول".equals(role)
                 || "مدير".equals(role);
     }
-        private void loadCurrentGroupRole() {
+
+    private void loadCurrentGroupRole() {
         container.groups.members(
                 groupId,
                 new GroupRepository.Callback<List<GroupMember>>() {
@@ -559,7 +562,7 @@ public final class ChatActivity extends BaseActivity {
                     }
                 });
     }
-
+    
     private LinearLayout buildComposer() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.BOTTOM);
@@ -612,7 +615,7 @@ public final class ChatActivity extends BaseActivity {
                     int count,
                     int after) {
             }
-
+            
             @Override
             public void onTextChanged(
                     CharSequence s,
@@ -665,8 +668,9 @@ public final class ChatActivity extends BaseActivity {
         bar.addView(send, ChatIcons.box(this, 46, 6));
 
         return bar;
-                            }
-        private void loadMessages() {
+    }
+    
+    private void loadMessages() {
         if (isFinishing() || messagesContainer == null) {
                 stopRefreshing();
             return;
@@ -761,19 +765,34 @@ public final class ChatActivity extends BaseActivity {
         boolean mine = currentUserId != null
                 && currentUserId.equals(message.senderId);
 
+        // رسالة سجل مكالمة: المرسل هو المتصل دائمًا، فـ mine = مكالمة صادرة.
+        CallMessage call = CallMessage.parse(message.body);
+
         int textColor = mine ? accentText : ink;
 
         LinearLayout wrapper = new LinearLayout(this);
         wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.setGravity(mine ? Gravity.END : Gravity.START);
+        wrapper.setGravity(call != null
+                ? Gravity.CENTER_HORIZONTAL
+                : (mine ? Gravity.END : Gravity.START));
         wrapper.setPadding(0, dp(5), 0, dp(5));
 
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(dp(10), dp(8), dp(10), dp(8));
-        bubble.setBackground(rounded(mine ? accent : card, dp(16)));
+        bubble.setBackground(rounded(
+                call == null && mine ? accent : card, dp(16)));
 
-        if (message.attachment != null) {
+        if (call != null) {
+            CallBubble.bind(
+                    this,
+                    bubble,
+                    call,
+                    mine,
+                    conversationTitle,
+                    ink,
+                    muted);
+        } else if (message.attachment != null) {
             attachments.bind(bubble, message.attachment, textColor);
         } else {
             String body = message.body == null
@@ -989,7 +1008,8 @@ public final class ChatActivity extends BaseActivity {
         recordingBar.setVisibility(View.GONE);
         composer.setVisibility(View.VISIBLE);
     }
-        private void chooseAttachment() {
+
+    private void chooseAttachment() {
         if (!isOnline()) {
             showStatus(
                     "لا يوجد اتصال بالإنترنت. لا يمكن إرسال ملف الآن.");
@@ -1286,7 +1306,7 @@ public final class ChatActivity extends BaseActivity {
                     });
         }
     };
-
+    
     private void scheduleIncomingCallPoll() {
         handler.removeCallbacks(incomingCallPoll);
 
@@ -1348,7 +1368,7 @@ public final class ChatActivity extends BaseActivity {
                     }
                 });
     }
-
+    
     private boolean isOnline() {
         return NetworkStatus.isOnline(this);
     }
@@ -1413,9 +1433,9 @@ public final class ChatActivity extends BaseActivity {
 
         return drawable;
     }
-
+    
     private int dp(float value) {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-            }
+}
