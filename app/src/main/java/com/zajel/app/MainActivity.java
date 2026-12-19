@@ -64,10 +64,12 @@ public final class MainActivity extends BaseActivity {
     private int homeSearchGeneration;
     private static final long HOME_SEARCH_DEBOUNCE_MS = 300L;
     private static final long INCOMING_CALL_POLL_MS = 2500L;
+    private static final long CONVERSATION_POLL_MS = 4000L;
     private final Handler incomingCallHandler =
             new Handler(Looper.getMainLooper());
     private String incomingCallId = "";
     private boolean incomingCallPolling;
+    private boolean conversationPolling;
 
     private View drawerScrim;
     private LinearLayout drawerPanel;
@@ -110,6 +112,7 @@ public final class MainActivity extends BaseActivity {
         homeReady = true;
         loadConversations();
         startIncomingCallPolling();
+        startConversationPolling();
     }
 
     @Override
@@ -120,12 +123,14 @@ public final class MainActivity extends BaseActivity {
             loadConversations();
             refreshDrawerHeader();
             startIncomingCallPolling();
+            startConversationPolling();
         }
     }
 
     @Override
     protected void onPause() {
         stopIncomingCallPolling();
+        stopConversationPolling();
         super.onPause();
     }
 
@@ -219,6 +224,34 @@ public final class MainActivity extends BaseActivity {
                     INCOMING_CALL_POLL_MS);
         }
     }
+
+    private void startConversationPolling() {
+        if (conversationPolling) {
+            return;
+        }
+
+        conversationPolling = true;
+        incomingCallHandler.post(conversationPoll);
+    }
+
+    private void stopConversationPolling() {
+        conversationPolling = false;
+        incomingCallHandler.removeCallbacks(conversationPoll);
+    }
+
+    private final Runnable conversationPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!conversationPolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            loadConversationsQuiet();
+            incomingCallHandler.postDelayed(
+                    conversationPoll,
+                    CONVERSATION_POLL_MS);
+        }
+    };
 
     private String currentUserId() {
         UserSession session = container.auth.current();
@@ -697,6 +730,7 @@ public final class MainActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         stopIncomingCallPolling();
+        stopConversationPolling();
         homeSearchGeneration++;
         if (pendingHomeSearch != null) {
             homeSearchHandler.removeCallbacks(pendingHomeSearch);
@@ -808,6 +842,39 @@ public final class MainActivity extends BaseActivity {
         if (homeSwipeRefresh != null) {
             homeSwipeRefresh.setRefreshing(false);
         }
+    }
+
+    private void loadConversationsQuiet() {
+        if (loadingConversations || conversationsList == null) {
+            return;
+        }
+
+        loadingConversations = true;
+
+        container.chats.conversations(
+                new ChatRepository.Callback<List<Conversation>>() {
+                    @Override
+                    public void success(List<Conversation> rows) {
+                        runOnUiThread(() -> {
+                            loadingConversations = false;
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            stopHomeRefreshing();
+                            renderConversations(rows);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loadingConversations = false;
+                            stopHomeRefreshing();
+                        });
+                    }
+                });
     }
 
     private void loadConversations() {

@@ -8,6 +8,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +25,8 @@ import com.zajel.app.domain.AppNotification;
 import java.util.List;
 
 public final class NotificationsActivity extends Activity {
+
+    private static final long NOTIFICATION_POLL_MS = 5000L;
 
     private AppContainer container;
 
@@ -40,6 +44,9 @@ public final class NotificationsActivity extends Activity {
     private int accentText;
 
     private boolean loading;
+    private boolean notificationPolling;
+    private final Handler notificationHandler =
+            new Handler(Looper.getMainLooper());
 
     private int dp(float value) {
         return (int) (value * getResources()
@@ -62,6 +69,25 @@ public final class NotificationsActivity extends Activity {
         createChannel();
         render();
         load();
+        startNotificationPolling();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        startNotificationPolling();
+    }
+
+    @Override
+    protected void onPause() {
+        stopNotificationPolling();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopNotificationPolling();
+        super.onDestroy();
     }
 
     private void loadColors() {
@@ -145,6 +171,83 @@ public final class NotificationsActivity extends Activity {
         if (swipeRefresh != null) {
             swipeRefresh.setRefreshing(false);
         }
+    }
+
+    private void startNotificationPolling() {
+        if (notificationPolling) {
+            return;
+        }
+
+        notificationPolling = true;
+        notificationHandler.post(notificationPoll);
+    }
+
+    private void stopNotificationPolling() {
+        notificationPolling = false;
+        notificationHandler.removeCallbacks(notificationPoll);
+    }
+
+    private final Runnable notificationPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!notificationPolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            loadQuiet();
+            notificationHandler.postDelayed(
+                    notificationPoll,
+                    NOTIFICATION_POLL_MS);
+        }
+    };
+
+    private void loadQuiet() {
+        if (loading) {
+            return;
+        }
+
+        loading = true;
+
+        container.notifications.list(
+                new com.zajel.app.data.NotificationRepository.Callback<
+                        List<AppNotification>>() {
+
+                    @Override
+                    public void success(List<AppNotification> rows) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            stopRefreshing();
+                            notificationsList.removeAllViews();
+
+                            if (rows == null || rows.isEmpty()) {
+                                status.setText("لا توجد إشعارات لعرضها حاليًا");
+                                status.setVisibility(View.VISIBLE);
+                                return;
+                            }
+
+                            status.setVisibility(View.GONE);
+
+                            for (AppNotification notification : rows) {
+                                if (notification != null) {
+                                    addNotification(notification);
+                                }
+                            }
+
+                            if (notificationsList.getChildCount() == 0) {
+                                status.setText("لا توجد إشعارات لعرضها حاليًا");
+                                status.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            stopRefreshing();
+                        });
+                    }
+                });
     }
 
     private void load() {

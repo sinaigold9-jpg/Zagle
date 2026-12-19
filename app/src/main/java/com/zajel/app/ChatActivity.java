@@ -64,10 +64,12 @@ public final class ChatActivity extends BaseActivity {
     private static final int REQUEST_ATTACHMENT = 7401;
     private static final int REQUEST_MICROPHONE = 7403;
     private static final long INCOMING_CALL_POLL_MS = 2500L;
+    private static final long MESSAGE_POLL_MS = 2500L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean incomingCallPolling;
     private String incomingCallId = "";
+    private boolean messagePolling;
 
     private AppContainer container;
     private AttachmentBinder attachments;
@@ -166,6 +168,7 @@ public final class ChatActivity extends BaseActivity {
         buildScreen();
         loadMessages();
         startIncomingCallPolling();
+        startMessagePolling();
 
         if (isGroupChat()) {
             loadCurrentGroupRole();
@@ -176,12 +179,14 @@ public final class ChatActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         startIncomingCallPolling();
+        startMessagePolling();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         stopIncomingCallPolling();
+        stopMessagePolling();
 
         if (recorder != null && recorder.isRecording()) {
             cancelRecording();
@@ -195,6 +200,7 @@ public final class ChatActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         stopIncomingCallPolling();
+        stopMessagePolling();
         handler.removeCallbacksAndMessages(null);
 
         if (attachments != null) {
@@ -723,6 +729,29 @@ public final class ChatActivity extends BaseActivity {
             showStatus("لا توجد رسائل بعد. ابدأ المحادثة.");
         } else {
             showStatus("");
+        }
+
+        scrollToBottom();
+    }
+
+    private void showMessagesQuiet(List<Message> rows) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        if (rows != null
+                && messagesContainer.getChildCount() == rows.size()) {
+            return;
+        }
+
+        messagesContainer.removeAllViews();
+
+        if (rows != null) {
+            for (Message message : rows) {
+                if (message != null) {
+                    addMessage(message);
+                }
+            }
         }
 
         scrollToBottom();
@@ -1264,6 +1293,60 @@ public final class ChatActivity extends BaseActivity {
         if (incomingCallPolling) {
             handler.postDelayed(incomingCallPoll, INCOMING_CALL_POLL_MS);
         }
+    }
+
+    private void startMessagePolling() {
+        if (messagePolling) {
+            return;
+        }
+
+        messagePolling = true;
+        handler.post(messagePoll);
+    }
+
+    private void stopMessagePolling() {
+        messagePolling = false;
+        handler.removeCallbacks(messagePoll);
+    }
+
+    private final Runnable messagePoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!messagePolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+
+            loadMessagesQuiet();
+            handler.postDelayed(messagePoll, MESSAGE_POLL_MS);
+        }
+    };
+
+    private void loadMessagesQuiet() {
+        if (isFinishing() || messagesContainer == null) {
+            return;
+        }
+
+        container.chats.messages(
+                conversationId,
+                new ChatRepository.Callback<List<Message>>() {
+                    @Override
+                    public void success(List<Message> rows) {
+                        runOnUiThread(() -> {
+                            stopRefreshing();
+
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            showMessagesQuiet(rows);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(ChatActivity.this::stopRefreshing);
+                    }
+                });
     }
 
     private boolean isOnline() {

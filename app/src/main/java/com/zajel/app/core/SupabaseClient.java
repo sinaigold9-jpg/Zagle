@@ -1,6 +1,8 @@
 package com.zajel.app.core;
 
 import android.content.Context;
+import com.zajel.app.data.SecureSessionStore;
+import com.zajel.app.domain.UserSession;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -52,6 +54,17 @@ public final class SupabaseClient {
 
             } catch (HttpResponseException error) {
                 // Preserve actual Supabase HTTP errors.
+                if (error.getMessage() != null
+                        && error.getMessage().contains("HTTP 401")
+                        && bearer != null
+                        && !bearer.isEmpty()) {
+                    String refreshed = refreshSession();
+
+                    if (!refreshed.isEmpty()) {
+                        return execute(method, path, refreshed, body);
+                    }
+                }
+
                 throw error;
 
             } catch (IOException error) {
@@ -300,6 +313,60 @@ public final class SupabaseClient {
         }
 
         return result.toString();
+    }
+
+    private String refreshSession() {
+        try {
+            SecureSessionStore store = new SecureSessionStore(context);
+            UserSession session = store.load();
+
+            if (session == null
+                    || session.refreshToken == null
+                    || session.refreshToken.trim().isEmpty()) {
+                return "";
+            }
+
+            JSONObject body = new JSONObject()
+                    .put("refresh_token", session.refreshToken.trim());
+
+            JSONObject response = execute(
+                    "POST",
+                    "/auth/v1/token?grant_type=refresh_token",
+                    null,
+                    body);
+
+            String accessToken =
+                    response.optString("access_token", "").trim();
+
+            if (accessToken.isEmpty()) {
+                return "";
+            }
+
+            String refreshToken =
+                    response.optString(
+                            "refresh_token",
+                            session.refreshToken).trim();
+
+            JSONObject user = response.optJSONObject("user");
+            String userId = user == null
+                    ? session.userId
+                    : user.optString("id", session.userId);
+            String email = user == null
+                    ? session.email
+                    : user.optString(
+                            "email",
+                            user.optString("phone", session.email));
+
+            store.save(new UserSession(
+                    accessToken,
+                    refreshToken,
+                    userId,
+                    email));
+
+            return accessToken;
+        } catch (Exception error) {
+            return "";
+        }
     }
 
     private void waitBeforeRetry(int attempt) throws IOException {
