@@ -30,6 +30,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ExploreRepository;
 import com.zajel.app.domain.Conversation;
@@ -300,7 +301,7 @@ public final class MainActivity extends BaseActivity {
         createButton.setElevation(dp(8));
         createButton.setBackground(round(accent, dp(30)));
         createButton.setContentDescription(
-                "إنشاء مجموعة أو غرفة أو قناة");
+                "إنشاء مجموعة أو قناة أو بوت");
         createButton.setOnClickListener(v -> showCreateMenu());
 
         FrameLayout.LayoutParams fabParams =
@@ -400,16 +401,19 @@ public final class MainActivity extends BaseActivity {
                             return;
                         }
                         searchResults.removeAllViews();
-                        if (rows == null || rows.isEmpty()) {
-                            searchResults.addView(text("لا توجد نتائج مطابقة.", 14, muted, false));
-                            return;
+                        if (matchesBotFather(query)) {
+                            addBotFatherResult();
                         }
-                        for (ExploreItem item : rows) {
-                            if (item == null) continue;
-                            if ("user".equalsIgnoreCase(item.type)) {
-                                addHomeUserResult(item);
-                            } else {
-                                addHomePublicResult(item);
+                        if (rows != null) {
+                            for (ExploreItem item : rows) {
+                                if (item == null) continue;
+                                if ("room".equalsIgnoreCase(item.type)) continue;
+                                if ("bot".equalsIgnoreCase(item.type)) continue;
+                                if ("user".equalsIgnoreCase(item.type)) {
+                                    addHomeUserResult(item);
+                                } else {
+                                    addHomePublicResult(item);
+                                }
                             }
                         }
                         if (searchResults.getChildCount() == 0) {
@@ -424,7 +428,11 @@ public final class MainActivity extends BaseActivity {
                         if (isFinishing() || isDestroyed()
                                 || generation != homeSearchGeneration) return;
                         searchResults.removeAllViews();
-                        searchResults.addView(text("تعذر البحث. حاول مرة أخرى.", 14, muted, false));
+                        if (matchesBotFather(query)) {
+                            addBotFatherResult();
+                        } else {
+                            searchResults.addView(text("تعذر البحث. حاول مرة أخرى.", 14, muted, false));
+                        }
                     });
                 }
             });
@@ -496,7 +504,6 @@ public final class MainActivity extends BaseActivity {
         if (type == null) return "محتوى عام";
         switch (type.toLowerCase(Locale.ROOT)) {
             case "group": return "مجموعة";
-            case "room": return "غرفة";
             case "bot": return "بوت";
             case "channel": return "قناة";
             default: return "محتوى عام";
@@ -528,16 +535,77 @@ public final class MainActivity extends BaseActivity {
                             startActivity(intent);
                         });
                     }
-
+                    
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
                             action.setEnabled(true);
-                            showNotice("تعذر فتح المحادثة. تحقق من الاتصال وحاول مرة أخرى.");
+                            showNotice(directChatErrorMessage(error));
                         });
-                                            }
+                    }
                 });
+    }
+
+    private boolean matchesBotFather(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (q.startsWith("@")) q = q.substring(1);
+        if (q.length() < 2) return false;
+        return "zagl.bot".contains(q) || q.contains("zagl")
+                || q.contains("زاجل");
+    }
+
+    private void addBotFatherResult() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(round(card, dp(14)));
+
+        FrameLayout avatar = new FrameLayout(this);
+        avatar.setBackground(round(input, dp(26)));
+        TextView initial = text("Z", 20, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        avatar.addView(initial, new FrameLayout.LayoutParams(-1, -1));
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(10), 0, dp(8), 0);
+        details.addView(text("Zagl.bot", 15, ink, true));
+        details.addView(text("@Zagl.bot • بوت إنشاء البوتات", 12, muted, false));
+        row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView open = text("فتح", 13, accentText, true);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(dp(12), dp(9), dp(12), dp(9));
+        open.setBackground(round(accent, dp(10)));
+        row.addView(open, new LinearLayout.LayoutParams(-2, -2));
+
+        View.OnClickListener go = v ->
+                startActivity(BotChatActivity.botFather(this));
+        open.setOnClickListener(go);
+        row.setOnClickListener(go);
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8);
+        searchResults.addView(row, params);
+    }
+    
+    private String directChatErrorMessage(Exception error) {
+        if (!NetworkStatus.isOnline(this)) {
+            return "لا يوجد اتصال بالإنترنت.";
+        }
+        String text = error == null || error.getMessage() == null
+                ? "" : error.getMessage();
+        if (text.contains("not allowed") || text.contains("user_blocks")) {
+            return "لا يمكن مراسلة هذا المستخدم.";
+        }
+        if (text.contains("Authentication") || text.contains("JWT")
+                || text.contains("Not signed in") || text.contains("401")) {
+            return "انتهت الجلسة. سجّل الدخول مجددًا.";
+        }
+        return "تعذر فتح المحادثة الآن. حاول بعد قليل.";
     }
 
     @Override
@@ -550,7 +618,7 @@ public final class MainActivity extends BaseActivity {
         homeSearchHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
-
+    
     private final class HeaderIconView extends View {
 
         private final Paint paint =
@@ -560,7 +628,7 @@ public final class MainActivity extends BaseActivity {
         HeaderIconView(String type, String description) {
             super(MainActivity.this);
             iconType = type;
-                        setContentDescription(description);
+            setContentDescription(description);
             setFocusable(true);
             setClickable(true);
             setBackground(round(surface, dp(12)));
@@ -647,8 +715,9 @@ public final class MainActivity extends BaseActivity {
 
             paint.setStyle(Paint.Style.FILL);
         }
-}
-        private void loadConversations() {
+    }
+
+    private void loadConversations() {
         if (loadingConversations || conversationsList == null) {
             return;
         }
@@ -855,7 +924,7 @@ public final class MainActivity extends BaseActivity {
             }
         }
     }
-
+    
     private void buildDrawer(FrameLayout screen) {
         drawerWidth = (int) (
                 getResources().getDisplayMetrics().widthPixels * 0.8f);
@@ -1070,7 +1139,6 @@ public final class MainActivity extends BaseActivity {
     private void showCreateMenu() {
         String[] choices = {
                 "إنشاء مجموعة",
-                "إنشاء غرفة",
                 "إنشاء قناة",
                 "إنشاء بوت"
         };
@@ -1080,10 +1148,9 @@ public final class MainActivity extends BaseActivity {
                 choices,
                 new Runnable[] {
                         () -> open(GroupsActivity.class),
-                        () -> showNotice(
-                                "إنشاء الغرف غير متاح بعد."),
                         () -> open(ChannelsActivity.class),
-                        () -> open(BotCreatorActivity.class)
+                        () -> startActivity(
+                                BotChatActivity.botFather(this))
                 });
     }
 
@@ -1171,7 +1238,7 @@ public final class MainActivity extends BaseActivity {
 
         return value.trim();
     }
-    
+
     private TextView text(
             String value,
             float size,
