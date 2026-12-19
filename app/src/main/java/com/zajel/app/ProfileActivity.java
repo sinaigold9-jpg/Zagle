@@ -22,10 +22,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.ShareLinks;
 import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.CallPicker;
 import com.zajel.app.ui.ChatIcons;
 
 import java.io.File;
@@ -386,7 +388,7 @@ public final class ProfileActivity extends BaseActivity {
 
         return row;
     }
-
+    
     // ───────────── بيانات الملف الشخصي ─────────────
 
     /** يعرض النسخة المحفوظة فورًا، حتى بدون إنترنت. */
@@ -502,16 +504,30 @@ public final class ProfileActivity extends BaseActivity {
                 .show();
     }
 
+    /** يشارك رابط الملف الشخصي (يفتح التطبيق مباشرة) مع الاسم. */
     private void shareProfile() {
         String usernameText = currentProfile == null
                 ? "" : currentProfile.username;
+        String link = ShareLinks.buildUser(usernameText);
+
+        if (link == null) {
+            Toast.makeText(
+                    this,
+                    "حدّد اسم مستخدم من صفحة الحساب أولًا "
+                            + "لإنشاء رابط ملفك الشخصي.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
         String name = currentProfile == null
                 ? "ملفي الشخصي" : nonEmpty(
                         currentProfile.displayName,
                         "ملفي الشخصي");
+
         String text = name
-                + (usernameText.isEmpty()
-                        ? "" : "\n@" + usernameText);
+                + "\n@" + usernameText.replaceFirst("^@+", "")
+                + "\n\nتواصل معي على زاجل:\n"
+                + link;
 
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
@@ -520,14 +536,9 @@ public final class ProfileActivity extends BaseActivity {
         startActivity(Intent.createChooser(intent, "مشاركة الملف الشخصي"));
     }
 
+    /** يعرض محادثاتك المباشرة داخل زاجل ويبدأ المكالمة عبر الخلفية. */
     private void chooseCall(boolean video) {
-        Toast.makeText(
-                this,
-                video
-                        ? "اختر جهات الاتصال لبدء مكالمة فيديو"
-                        : "اختر جهات الاتصال لبدء مكالمة صوتية",
-                Toast.LENGTH_SHORT).show();
-        startActivity(new Intent(this, ContactsActivity.class));
+        CallPicker.show(this, container, video);
     }
 
     private void applyProfile(Profile profile) {
@@ -876,4 +887,4 @@ public final class ProfileActivity extends BaseActivity {
         drawable.setCornerRadius(radius);
         return drawable;
     }
-            }
+}
