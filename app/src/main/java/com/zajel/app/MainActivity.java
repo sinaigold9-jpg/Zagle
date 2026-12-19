@@ -36,6 +36,7 @@ import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ExploreRepository;
 import com.zajel.app.data.CallRepository;
 import com.zajel.app.domain.CallInfo;
+import com.zajel.app.domain.CallMessage;
 import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.Profile;
@@ -558,7 +559,7 @@ public final class MainActivity extends BaseActivity {
         };
         homeSearchHandler.postDelayed(pendingHomeSearch, HOME_SEARCH_DEBOUNCE_MS);
     }
-
+    
     private void addHomeUserResult(ExploreItem item) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -618,7 +619,7 @@ public final class MainActivity extends BaseActivity {
         params.bottomMargin = dp(8);
         searchResults.addView(row, params);
     }
-
+    
     private String homeSearchTypeLabel(String type) {
         if (type == null) return "محتوى عام";
         switch (type.toLowerCase(Locale.ROOT)) {
@@ -673,7 +674,7 @@ public final class MainActivity extends BaseActivity {
         return "zagl.bot".contains(q) || q.contains("zagl")
                 || q.contains("زاجل");
     }
-
+    
     private void addBotFatherResult() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -736,7 +737,7 @@ public final class MainActivity extends BaseActivity {
             homeSearchHandler.removeCallbacks(pendingHomeSearch);
             pendingHomeSearch = null;
         }
-        homeSearchHandler.removeCallbacksAndMessages(null);
+                homeSearchHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
     
@@ -754,7 +755,7 @@ public final class MainActivity extends BaseActivity {
             setClickable(true);
             setBackground(round(surface, dp(12)));
         }
-
+        
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -772,7 +773,7 @@ public final class MainActivity extends BaseActivity {
             Path path = new Path();
 
             switch (iconType) {
-                case "bell":
+                                    case "bell":
                     path.moveTo(cx - r * 0.78f, cy + r * 0.52f);
                     path.lineTo(cx - r * 0.62f, cy + r * 0.25f);
                     path.lineTo(cx - r * 0.62f, cy - r * 0.18f);
@@ -833,11 +834,11 @@ public final class MainActivity extends BaseActivity {
                     canvas.drawCircle(cx, cy, r * 0.65f, paint);
                     break;
             }
-
+            
             paint.setStyle(Paint.Style.FILL);
         }
     }
-
+    
     private void stopHomeRefreshing() {
         if (homeSwipeRefresh != null) {
             homeSwipeRefresh.setRefreshing(false);
@@ -1002,6 +1003,13 @@ public final class MainActivity extends BaseActivity {
             preview = conversation.direct
                     ? "محادثة خاصة"
                     : "محادثة جماعية";
+        }
+
+        // سجل مكالمة: نعرض ملخصًا مقروءًا بدل النص الخام.
+        CallMessage callPreview = CallMessage.parse(preview);
+
+        if (callPreview != null) {
+            preview = callPreview.preview();
         }
 
         TextView sub = text(preview, 13, muted, false);
