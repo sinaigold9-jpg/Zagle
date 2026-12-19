@@ -73,6 +73,21 @@
                 <data android:pathPrefix="/b/" />
             </intent-filter>
         </activity>
+
+        <!-- رابط ملف مستخدم: https://zagle.pages.dev/u/username -->
+        <activity
+            android:name=".UserLinkActivity"
+            android:exported="true">
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="zagle.pages.dev" />
+                <data android:pathPrefix="/u/" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:exported="false" />
