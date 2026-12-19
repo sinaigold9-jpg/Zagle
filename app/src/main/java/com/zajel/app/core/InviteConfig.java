@@ -1,9 +1,12 @@
 package com.zajel.app.core;
 
-/** Centralized configurable links used by user-facing invitations. */
+/** Centralized links used by user-facing invitations and sharing. */
 public final class InviteConfig {
     private InviteConfig() { }
 
-    /** Replace this placeholder with the Play Store or production invitation URL. */
-    public static final String ZAJEL_INVITE_URL = "https://example.com/zajel-invite-placeholder";
+    /** الرابط الرئيسي للتطبيق، وتتفرع منه روابط المشاركة. */
+    public static final String ZAJEL_BASE_URL = "https://zagle.pages.dev";
+
+    /** رابط الدعوة العام. */
+    public static final String ZAJEL_INVITE_URL = ZAJEL_BASE_URL + "/";
 }
