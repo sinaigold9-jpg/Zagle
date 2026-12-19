@@ -15,6 +15,7 @@ create table if not exists public.profiles (
   last_name text,
   phone text,
   auth_method text,
+  bio text,
   is_discoverable boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -27,6 +28,7 @@ alter table public.profiles add column if not exists first_name text;
 alter table public.profiles add column if not exists last_name text;
 alter table public.profiles add column if not exists phone text;
 alter table public.profiles add column if not exists auth_method text;
+alter table public.profiles add column if not exists bio text;
 alter table public.profiles add column if not exists is_discoverable boolean not null default true;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();

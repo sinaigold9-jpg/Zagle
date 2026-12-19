@@ -28,6 +28,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
@@ -51,6 +52,7 @@ public final class MainActivity extends BaseActivity {
     private TextView conversationsStatus;
     private EditText searchInput;
     private TextView clearSearch;
+    private SwipeRefreshLayout homeSwipeRefresh;
     private LinearLayout iconsRow;
     private LinearLayout searchRow;
     private LinearLayout searchResults;
@@ -199,7 +201,7 @@ public final class MainActivity extends BaseActivity {
                 searchInput,
                 new LinearLayout.LayoutParams(0, dp(42), 1f));
 
-        clearSearch = text("إغلاق", 13, accent, true);
+        clearSearch = text("حذف", 13, accent, true);
         clearSearch.setGravity(Gravity.CENTER);
         clearSearch.setSingleLine(true);
         clearSearch.setPadding(dp(12), 0, dp(12), 0);
@@ -209,11 +211,7 @@ public final class MainActivity extends BaseActivity {
                 new LinearLayout.LayoutParams(-2, dp(42)));
 
         clearSearch.setOnClickListener(v -> {
-            if (searchInput.getText().length() > 0) {
-                searchInput.setText("");
-            } else {
-                closeSearch();
-            }
+            closeSearch();
         });
 
         searchInput.addTextChangedListener(new TextWatcher() {
@@ -225,8 +223,7 @@ public final class MainActivity extends BaseActivity {
             @Override
             public void onTextChanged(
                     CharSequence s, int start, int before, int count) {
-                clearSearch.setText(
-                        s.length() == 0 ? "إغلاق" : "مسح");
+                clearSearch.setText("حذف");
                 searchHome(s.toString());
             }
 
@@ -257,8 +254,13 @@ public final class MainActivity extends BaseActivity {
         content.setPadding(0, dp(8), 0, dp(100));
 
         homeScroll.addView(content);
+        homeSwipeRefresh = new SwipeRefreshLayout(this);
+        homeSwipeRefresh.setOnRefreshListener(this::loadConversations);
+        homeSwipeRefresh.setColorSchemeColors(accent);
+        homeSwipeRefresh.setProgressBackgroundColorSchemeColor(surface);
+        homeSwipeRefresh.addView(homeScroll);
         page.addView(
-                homeScroll,
+                homeSwipeRefresh,
                 new LinearLayout.LayoutParams(-1, 0, 1));
 
         searchResults = new LinearLayout(this);
@@ -717,8 +719,15 @@ public final class MainActivity extends BaseActivity {
         }
     }
 
+    private void stopHomeRefreshing() {
+        if (homeSwipeRefresh != null) {
+            homeSwipeRefresh.setRefreshing(false);
+        }
+    }
+
     private void loadConversations() {
         if (loadingConversations || conversationsList == null) {
+            stopHomeRefreshing();
             return;
         }
 
@@ -732,6 +741,7 @@ public final class MainActivity extends BaseActivity {
                     public void success(List<Conversation> rows) {
                         runOnUiThread(() -> {
                             loadingConversations = false;
+                            stopHomeRefreshing();
 
                             if (isFinishing() || isDestroyed()) {
                                 return;
@@ -745,6 +755,7 @@ public final class MainActivity extends BaseActivity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             loadingConversations = false;
+                            stopHomeRefreshing();
 
                             if (isFinishing() || isDestroyed()) {
                                 return;

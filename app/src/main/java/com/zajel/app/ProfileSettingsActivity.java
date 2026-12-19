@@ -125,6 +125,13 @@ public final class ProfileSettingsActivity extends BaseActivity {
                         PrivacySecurityActivity.class),
                 new LinearLayout.LayoutParams(-1, -2));
 
+        content.addView(
+                navigationRow(
+                        "الإشعارات",
+                        "الرسائل والمجموعات والغرف والتنبيهات العامة",
+                        NotificationSettingsActivity.class),
+                new LinearLayout.LayoutParams(-1, -2));
+
         // تسجيل الخروج
         content.addView(sectionTitle("الجلسة"));
 

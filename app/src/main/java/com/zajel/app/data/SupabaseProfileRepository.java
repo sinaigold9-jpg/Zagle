@@ -45,7 +45,7 @@ public final class SupabaseProfileRepository
     private static final String PROFILE_COLUMNS =
             "id,username,display_name,avatar_url,"
                     + "display_name_changed_at,username_changed_at,"
-                    + "backup_email,backup_phone";
+                    + "backup_email,backup_phone,bio";
 
     private final Context appContext;
     private final SupabaseClient api;
@@ -221,6 +221,36 @@ public final class SupabaseProfileRepository
                 cache.save(session.userId, saved);
                 callback.success(saved);
 
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void updateBio(String bio, Callback<Profile> callback) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+
+                if (!NetworkStatus.isOnline(appContext)) {
+                    throw new IOException(
+                            "لا يوجد اتصال بالإنترنت. "
+                                    + "لا يمكن حفظ النبذة الآن.");
+                }
+
+                JSONObject body = new JSONObject();
+                body.put("bio", isBlank(bio) ? JSONObject.NULL : bio.trim());
+
+                api.request(
+                        "PATCH",
+                        profilePath(session),
+                        session.accessToken,
+                        body);
+
+                Profile saved = fetch(session);
+                cache.save(session.userId, saved);
+                callback.success(saved);
             } catch (Exception error) {
                 callback.error(error);
             }
@@ -624,7 +654,8 @@ public final class SupabaseProfileRepository
                 nullableString(row, "display_name_changed_at"),
                 nullableString(row, "username_changed_at"),
                 nullableString(row, "backup_email"),
-                nullableString(row, "backup_phone")
+                nullableString(row, "backup_phone"),
+                nullableString(row, "bio")
         );
     }
 

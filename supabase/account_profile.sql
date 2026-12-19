@@ -23,6 +23,9 @@ alter table public.profiles
 alter table public.profiles
   add column if not exists backup_phone text;
 
+alter table public.profiles
+  add column if not exists bio text;
+
 -- 2. Unique usernames (case-insensitive).
 -- If old data already contains duplicates, the index is skipped
 -- with a notice instead of failing the whole file.

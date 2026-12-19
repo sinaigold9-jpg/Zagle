@@ -12,7 +12,9 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -24,6 +26,7 @@ import com.zajel.app.data.AccountRepository;
 import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.ChatIcons;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -46,6 +49,8 @@ public final class ProfileActivity extends BaseActivity {
     private TextView avatarAction;
     private TextView profileName;
     private TextView username;
+    private TextView bioView;
+    private LinearLayout profileActions;
     private TextView profileStatus;
     private LinearLayout contactBox;
     private FrameLayout avatarFrame;
@@ -198,6 +203,29 @@ public final class ProfileActivity extends BaseActivity {
         username.setPadding(0, dp(2), 0, dp(12));
         username.setVisibility(View.GONE);
         content.addView(username);
+
+        bioView = text("أضف نبذة عنك", 15, muted, false);
+        bioView.setGravity(Gravity.CENTER);
+        bioView.setMaxWidth(dp(300));
+        bioView.setPadding(dp(12), dp(4), dp(12), dp(14));
+        bioView.setClickable(true);
+        bioView.setFocusable(true);
+        bioView.setOnClickListener(v -> editBio());
+        content.addView(bioView);
+
+        profileActions = new LinearLayout(this);
+        profileActions.setOrientation(LinearLayout.HORIZONTAL);
+        profileActions.setGravity(Gravity.CENTER);
+        profileActions.setPadding(0, dp(4), 0, dp(8));
+
+        profileActions.addView(actionButton("مشاركة", R.drawable.ic_share));
+        profileActions.addView(actionButton("مكالمة صوتية", R.drawable.ic_call));
+        profileActions.addView(actionButton("مكالمة فيديو", R.drawable.ic_videocam));
+
+        profileActions.getChildAt(0).setOnClickListener(v -> shareProfile());
+        profileActions.getChildAt(1).setOnClickListener(v -> chooseCall(false));
+        profileActions.getChildAt(2).setOnClickListener(v -> chooseCall(true));
+        content.addView(profileActions);
 
         // الفاصل
         View separator = new View(this);
@@ -409,6 +437,99 @@ public final class ProfileActivity extends BaseActivity {
                 });
     }
 
+    private ImageButton actionButton(String description, int iconRes) {
+        ImageButton button = ChatIcons.filled(
+                this,
+                iconRes,
+                description,
+                accent,
+                input);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams params =
+                ChatIcons.box(this, 52, 8);
+        params.gravity = Gravity.CENTER;
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    private void editBio() {
+        String existing = currentProfile == null
+                ? "" : currentProfile.bio;
+        EditText inputView = new EditText(this);
+        inputView.setText(existing);
+        inputView.setHint("نبذة قصيرة عنك");
+        inputView.setMaxLines(4);
+        inputView.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        inputView.setPadding(dp(18), dp(12), dp(18), dp(12));
+
+        new AlertDialog.Builder(this)
+                .setTitle("نبذة الملف الشخصي")
+                .setView(inputView)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    String bio = inputView.getText().toString().trim();
+                    if (bio.length() > 160) {
+                        bio = bio.substring(0, 160);
+                    }
+
+                    setBusy(true);
+                    setStatus("جارٍ حفظ النبذة...");
+                    container.profiles.updateBio(
+                            bio,
+                            new ProfileRepository.Callback<Profile>() {
+                                @Override
+                                public void success(Profile profile) {
+                                    runOnUiThread(() -> {
+                                        setBusy(false);
+                                        setStatus("");
+                                        applyProfile(profile);
+                                        Toast.makeText(
+                                                ProfileActivity.this,
+                                                "تم حفظ النبذة",
+                                                Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() -> {
+                                        setBusy(false);
+                                        setStatus("تعذر حفظ النبذة.");
+                                    });
+                                }
+                            });
+                })
+                .show();
+    }
+
+    private void shareProfile() {
+        String usernameText = currentProfile == null
+                ? "" : currentProfile.username;
+        String name = currentProfile == null
+                ? "ملفي الشخصي" : nonEmpty(
+                        currentProfile.displayName,
+                        "ملفي الشخصي");
+        String text = name
+                + (usernameText.isEmpty()
+                        ? "" : "\n@" + usernameText);
+
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_SUBJECT, name);
+        intent.putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(intent, "مشاركة الملف الشخصي"));
+    }
+
+    private void chooseCall(boolean video) {
+        Toast.makeText(
+                this,
+                video
+                        ? "اختر جهات الاتصال لبدء مكالمة فيديو"
+                        : "اختر جهات الاتصال لبدء مكالمة صوتية",
+                Toast.LENGTH_SHORT).show();
+        startActivity(new Intent(this, ContactsActivity.class));
+    }
+
     private void applyProfile(Profile profile) {
         currentProfile = profile;
         profileLoaded = true;
@@ -417,6 +538,10 @@ public final class ProfileActivity extends BaseActivity {
                 nonEmpty(profile.displayName, "مستخدم زاجل"));
 
         renderUsername();
+        if (bioView != null) {
+            String bio = profile.bio == null ? "" : profile.bio.trim();
+            bioView.setText(bio.isEmpty() ? "أضف نبذة عنك" : bio);
+        }
         updateInitial();
     }
 

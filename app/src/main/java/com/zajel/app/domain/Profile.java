@@ -13,10 +13,11 @@ public final class Profile {
 
     public final String backupEmail;
     public final String backupPhone;
+    public final String bio;
 
     // للحفاظ على توافق الملفات الحالية.
     public Profile(String i, String u, String d, String a) {
-        this(i, u, d, a, "", "", "", "");
+        this(i, u, d, a, "", "", "", "", "");
     }
 
     public Profile(
@@ -27,7 +28,8 @@ public final class Profile {
             String displayNameChangedAt,
             String usernameChangedAt,
             String backupEmail,
-            String backupPhone
+            String backupPhone,
+            String bio
     ) {
         this.id = nz(id);
         this.username = nz(username);
@@ -37,6 +39,7 @@ public final class Profile {
         this.usernameChangedAt = nz(usernameChangedAt);
         this.backupEmail = nz(backupEmail);
         this.backupPhone = nz(backupPhone);
+        this.bio = nz(bio);
     }
 
     private static String nz(String value) {

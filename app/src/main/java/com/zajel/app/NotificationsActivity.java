@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.domain.AppNotification;
@@ -28,6 +29,7 @@ public final class NotificationsActivity extends Activity {
     private LinearLayout root;
     private LinearLayout notificationsList;
     private TextView status;
+    private SwipeRefreshLayout swipeRefresh;
 
     private int ink;
     private int muted;
@@ -88,8 +90,6 @@ public final class NotificationsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        setContentView(scroll);
-
         TextView title = text("الإشعارات", 27, ink, true);
         title.setPadding(0, dp(8), 0, dp(8));
         root.addView(title);
@@ -102,33 +102,9 @@ public final class NotificationsActivity extends Activity {
         );
         root.addView(subtitle);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(0, dp(12), 0, dp(12));
-
-        Button refreshButton = button("تحديث");
-        actions.addView(
-                refreshButton,
-                new LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1
-                )
-        );
-
-        refreshButton.setOnClickListener(v -> load());
-
         Button settingsButton = button("الإعدادات");
-        LinearLayout.LayoutParams settingsParams =
-                new LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1
-                );
-        settingsParams.setMargins(dp(8), 0, 0, 0);
-
-        actions.addView(settingsButton, settingsParams);
+        settingsButton.setLayoutParams(
+                new LinearLayout.LayoutParams(-1, -2));
 
         settingsButton.setOnClickListener(v ->
                 startActivity(new Intent(
@@ -137,7 +113,7 @@ public final class NotificationsActivity extends Activity {
                 ))
         );
 
-        root.addView(actions);
+        root.addView(settingsButton);
 
         View separator = new View(this);
         separator.setBackgroundColor(divider);
@@ -156,6 +132,19 @@ public final class NotificationsActivity extends Activity {
         notificationsList.setOrientation(LinearLayout.VERTICAL);
 
         root.addView(notificationsList);
+
+        swipeRefresh = new SwipeRefreshLayout(this);
+        swipeRefresh.setOnRefreshListener(this::load);
+        swipeRefresh.setColorSchemeColors(accent);
+        swipeRefresh.setProgressBackgroundColorSchemeColor(cardColor);
+        swipeRefresh.addView(scroll);
+        setContentView(swipeRefresh);
+    }
+
+    private void stopRefreshing() {
+        if (swipeRefresh != null) {
+            swipeRefresh.setRefreshing(false);
+        }
     }
 
     private void load() {
@@ -177,6 +166,7 @@ public final class NotificationsActivity extends Activity {
                     public void success(List<AppNotification> rows) {
                         runOnUiThread(() -> {
                             loading = false;
+                            stopRefreshing();
                             notificationsList.removeAllViews();
 
                             if (rows == null || rows.isEmpty()) {
@@ -208,6 +198,7 @@ public final class NotificationsActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             loading = false;
+                            stopRefreshing();
                             notificationsList.removeAllViews();
 
                             status.setVisibility(View.VISIBLE);

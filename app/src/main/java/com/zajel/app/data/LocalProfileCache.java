@@ -51,6 +51,7 @@ public final class LocalProfileCache {
                             nz(profile.usernameChangedAt))
                     .put("backup_email", nz(profile.backupEmail))
                     .put("backup_phone", nz(profile.backupPhone));
+                    .put("bio", nz(profile.bio));
 
             prefs.edit()
                     .putString(profileKey(userId), value.toString())
@@ -83,7 +84,8 @@ public final class LocalProfileCache {
                     value.optString("display_name_changed_at", ""),
                     value.optString("username_changed_at", ""),
                     value.optString("backup_email", ""),
-                    value.optString("backup_phone", "")
+                    value.optString("backup_phone", ""),
+                    value.optString("bio", "")
             );
         } catch (Exception error) {
             return null;
