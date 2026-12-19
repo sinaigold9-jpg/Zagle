@@ -50,7 +50,7 @@ public final class LocalProfileCache {
                     .put("username_changed_at",
                             nz(profile.usernameChangedAt))
                     .put("backup_email", nz(profile.backupEmail))
-                    .put("backup_phone", nz(profile.backupPhone));
+                    .put("backup_phone", nz(profile.backupPhone))
                     .put("bio", nz(profile.bio));
 
             prefs.edit()
