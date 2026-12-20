@@ -46,11 +46,8 @@ public final class FriendRequestsActivity extends BaseActivity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView back = text("‹", 32, ink, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(4), 0, dp(12), 0);
+        android.widget.ImageButton back = createBackButton(ink);
         header.addView(back);
-        back.setOnClickListener(v -> finish());
 
         TextView title = text("التواصل", 24, ink, true);
         header.addView(title,

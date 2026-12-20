@@ -142,9 +142,8 @@ public final class BotChatActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), dp(14), dp(18), dp(14));
         header.setBackgroundColor(getColor(R.color.zajel_surface));
-        TextView back = text("‹", 30, accent, true);
+        android.widget.ImageButton back = createBackButton(accent);
         header.addView(back, new LinearLayout.LayoutParams(dp(42), -2));
-        back.setOnClickListener(v -> finish());
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.addView(text(safe(botTitle, "بوت"), 18, ink, true));

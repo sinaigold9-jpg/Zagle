@@ -284,12 +284,7 @@ public final class ChatActivity extends BaseActivity {
         header.setPadding(dp(8), dp(8), dp(8), dp(8));
         header.setBackgroundColor(surface);
 
-        ImageButton back = ChatIcons.plain(
-                this,
-                R.drawable.ic_arrow_back,
-                "رجوع",
-                ink);
-        back.setOnClickListener(v -> finish());
+        ImageButton back = createBackButton(ink);
         header.addView(back, ChatIcons.box(this, 40, 0));
 
         TextView title = text(conversationTitle, 18, ink, true);

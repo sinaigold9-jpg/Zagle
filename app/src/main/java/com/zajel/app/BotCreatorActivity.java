@@ -60,9 +60,8 @@ public final class BotCreatorActivity extends Activity {
         scroll.addView(page);
         setContentView(scroll);
 
-        TextView back = text("‹  رجوع", 16, accent, true);
+        android.widget.ImageButton back = createBackButton(accent);
         page.addView(back);
-        back.setOnClickListener(v -> finish());
         page.addView(text("إنشاء بوت", 27, ink, true));
         addLabel(page, "اسم العرض");
         nameInput = field("مساعد الطقس", false);
