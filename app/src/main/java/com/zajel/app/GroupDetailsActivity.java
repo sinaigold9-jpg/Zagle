@@ -76,9 +76,7 @@ public final class GroupDetailsActivity extends BaseActivity {
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(surface);
 
-        TextView back = text("رجوع", 14, accent, true);
-        back.setPadding(dp(8), dp(10), dp(16), dp(10));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
 
         String title = getIntent().getStringExtra(EXTRA_GROUP_TITLE);
@@ -297,10 +295,7 @@ public final class GroupDetailsActivity extends BaseActivity {
                 15, ink, false);
         root.addView(message);
 
-        TextView back = text("رجوع", 15, accent, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(20), dp(18), dp(20), dp(18));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         root.addView(back);
 
         setContentView(root);

@@ -126,9 +126,7 @@ public final class GroupSettingsActivity extends BaseActivity {
         header.setPadding(dp(16), dp(14), dp(16), dp(14));
         header.setBackgroundColor(surface);
 
-        TextView back = text("رجوع", 14, accent, true);
-        back.setPadding(dp(4), dp(10), dp(14), dp(10));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
 
         LinearLayout titles = new LinearLayout(this);

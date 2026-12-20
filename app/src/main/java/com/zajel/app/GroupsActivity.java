@@ -81,9 +81,7 @@ public final class GroupsActivity extends BaseActivity {
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(surface);
 
-        TextView back = text("رجوع", 14, accent, true);
-        back.setPadding(dp(8), dp(8), dp(12), dp(8));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
 
         TextView title = text("المجموعات", 21, ink, true);

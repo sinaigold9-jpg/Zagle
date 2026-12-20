@@ -112,9 +112,7 @@ public final class GroupInviteActivity extends BaseActivity {
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(surface);
 
-        TextView back = text("رجوع", 14, accent, true);
-        back.setPadding(dp(4), dp(10), dp(12), dp(10));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
 
         LinearLayout titles = new LinearLayout(this);
@@ -637,10 +635,7 @@ public final class GroupInviteActivity extends BaseActivity {
                 "تعذّر فتح صفحة إضافة الأعضاء.",
                 16, ink, true));
 
-        TextView back = text("رجوع", 15, accent, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(20), dp(18), dp(20), dp(18));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         root.addView(back);
 
         setContentView(root);

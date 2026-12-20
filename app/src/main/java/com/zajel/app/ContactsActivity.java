@@ -83,15 +83,8 @@ public final class ContactsActivity extends Activity {
         header.setPadding(dp(18), dp(14), dp(18), dp(14));
         header.setBackgroundColor(surface);
 
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(34);
-        back.setTextColor(ink);
-        back.setGravity(Gravity.CENTER);
-        header.addView(
-                back,
-                new LinearLayout.LayoutParams(dp(42), dp(48)));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(ink);
+        header.addView(back);
 
         TextView title = new TextView(this);
         title.setText("جهات الاتصال");

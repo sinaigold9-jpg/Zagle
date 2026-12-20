@@ -78,9 +78,7 @@ public final class PrivacySecurityActivity extends BaseActivity {
 
         setContentView(scroll);
 
-        TextView back = text("‹  رجوع", 17, accent, true);
-        back.setPadding(0, dp(8), 0, dp(12));
-        back.setOnClickListener(v -> finish());
+        android.widget.ImageButton back = createBackButton(accent);
         root.addView(back);
 
         TextView title = text("الخصوصية والأمان", 26, ink, true);

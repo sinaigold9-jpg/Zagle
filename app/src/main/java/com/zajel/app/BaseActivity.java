@@ -2,8 +2,11 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 
 import com.zajel.app.core.ThemeManager;
+import com.zajel.app.ui.ChatIcons;
 
 /**
  * Base class for all screens.
@@ -29,5 +32,19 @@ public abstract class BaseActivity extends Activity {
         if (ThemeManager.getMode(this) != appliedThemeMode) {
             recreate();
         }
+    }
+
+    /** A consistent top-bar back button used by every navigable screen. */
+    protected ImageButton createBackButton(int tint) {
+        ImageButton back = ChatIcons.plain(
+                this,
+                R.drawable.ic_arrow_back,
+                getString(R.string.content_description_back),
+                tint);
+        back.setOnClickListener(v -> finish());
+
+        int size = (int) (44 * getResources().getDisplayMetrics().density + 0.5f);
+        back.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        return back;
     }
 }

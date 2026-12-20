@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -67,9 +68,7 @@ public final class ProfileSettingsActivity extends BaseActivity {
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(surface);
 
-        TextView back = text("رجوع", 14, accent, true);
-        back.setPadding(dp(4), dp(10), dp(14), dp(10));
-        back.setOnClickListener(v -> finish());
+        ImageButton back = createBackButton(accent);
         header.addView(back);
 
         TextView title = text("الإعدادات", 19, ink, true);

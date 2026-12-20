@@ -258,23 +258,12 @@ public final class ProfileActivity extends BaseActivity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        // الاتجاه ثابت LTR ليبقى زر الإعدادات أعلى اليمين دائمًا.
+        // LTR keeps settings on the top left and back on the top right.
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setPadding(dp(12), dp(8), dp(12), dp(8));
         header.setBackgroundColor(surface);
 
-        TextView back = text("‹  رجوع", 16, accent, true);
-        back.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        back.setPadding(dp(4), dp(10), dp(8), dp(10));
-        back.setOnClickListener(v -> finish());
-        header.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView title = text("الملف الشخصي", 19, ink, true);
-        title.setGravity(Gravity.CENTER);
-        header.addView(title, new LinearLayout.LayoutParams(-2, -2));
-
         FrameLayout settingsSlot = new FrameLayout(this);
-
         TextView settings = text("⚙", 24, ink, false);
         settings.setGravity(Gravity.CENTER);
         settings.setBackground(round(input, dp(22)));
@@ -284,11 +273,20 @@ public final class ProfileActivity extends BaseActivity {
         settings.setOnClickListener(v ->
                 startActivity(new Intent(
                         this, ProfileSettingsActivity.class)));
-
         settingsSlot.addView(settings, new FrameLayout.LayoutParams(
-                dp(44), dp(44), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
-
+                dp(44), dp(44), Gravity.LEFT | Gravity.CENTER_VERTICAL));
         header.addView(settingsSlot,
+                new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        TextView title = text("الملف الشخصي", 19, ink, true);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LinearLayout.LayoutParams(-2, -2));
+
+        FrameLayout backSlot = new FrameLayout(this);
+        ImageButton back = createBackButton(accent);
+        backSlot.addView(back, new FrameLayout.LayoutParams(
+                dp(44), dp(44), Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        header.addView(backSlot,
                 new LinearLayout.LayoutParams(0, dp(48), 1f));
 
         return header;
