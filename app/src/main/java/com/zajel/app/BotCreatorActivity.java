@@ -19,7 +19,7 @@ import com.zajel.app.domain.BotCommand;
 
 import java.util.List;
 
-public final class BotCreatorActivity extends Activity {
+public final class BotCreatorActivity extends BaseActivity {
     private EditText nameInput;
     private EditText usernameInput;
     private EditText descriptionInput;
