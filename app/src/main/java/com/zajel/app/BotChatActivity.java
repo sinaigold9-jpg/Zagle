@@ -38,7 +38,7 @@ import java.util.concurrent.Executors;
  * Chat with a bot. Zagl.bot (the bot manager) runs BotFatherFlow; other bots
  * exchange messages directly with their owner's server (webhook).
  */
-public final class BotChatActivity extends Activity {
+public final class BotChatActivity extends BaseActivity {
     public static final String EXTRA_BOT_ID = "bot_id";
     public static final String EXTRA_BOT_TITLE = "bot_title";
     public static final String EXTRA_BOT_USERNAME = "bot_username";
