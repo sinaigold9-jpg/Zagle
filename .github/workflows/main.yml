@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Android APK
+    name: Build Signed Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -29,25 +29,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare Gradle Wrapper
-        run: chmod +x ./gradlew
-
-      - name: Build Debug APK
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "Missing GitHub Secrets: SUPABASE_URL or SUPABASE_ANON_KEY"
-            exit 1
-          fi
+          chmod +x ./gradlew
 
           sed -i 's/compileSdk[[:space:]]*=[[:space:]]*33/compileSdk = 34/g' app/build.gradle
           sed -i 's/compileSdk[[:space:]]*33/compileSdk 34/g' app/build.gradle
-
-          ./gradlew assembleDebug \
-            -PzajelSupabaseUrl="$SUPABASE_URL" \
-            -PzajelSupabaseAnonKey="$SUPABASE_ANON_KEY" \
-            --stacktrace
 
       - name: Prepare Release Signing Key
         id: signing
@@ -61,10 +47,8 @@ jobs:
              [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
              [ -z "$ANDROID_KEY_ALIAS" ] || \
              [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Release signing secrets are not configured."
-            echo "The Debug APK will still be available."
-            echo "release_signing_ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Release signing secrets are missing."
+            exit 1
           fi
 
           KEYSTORE_PATH="$RUNNER_TEMP/zajel-release.jks"
@@ -72,7 +56,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           if [ ! -s "$KEYSTORE_PATH" ]; then
-            echo "The decoded keystore is empty."
+            echo "::error::The decoded keystore is empty."
             exit 1
           fi
 
@@ -82,11 +66,11 @@ jobs:
             -keystore "$KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             > "$RUNNER_TEMP/keystore-info.txt" 2> "$RUNNER_TEMP/keystore-error.txt"; then
-            echo "Could not inspect the keystore. Check the keystore password and file."
+            echo "::error::Could not inspect the keystore. Check its password and file."
             exit 1
           fi
 
-          awk -F': ' '
+          if ! awk -F': ' '
             /^[[:space:]]*Alias name:/ {
               alias = $2
             }
@@ -102,7 +86,9 @@ jobs:
                 exit 1
               }
             }
-          ' "$RUNNER_TEMP/keystore-info.txt"
+          ' "$RUNNER_TEMP/keystore-info.txt"; then
+            exit 1
+          fi
 
           echo "release_signing_ready=true" >> "$GITHUB_OUTPUT"
 
@@ -116,20 +102,17 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY secret."
+            exit 1
+          fi
+
           ./gradlew assembleRelease \
             -PzajelSupabaseUrl="$SUPABASE_URL" \
             -PzajelSupabaseAnonKey="$SUPABASE_ANON_KEY" \
             --stacktrace
 
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Zajel-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
       - name: Upload Signed Release APK
-        if: steps.signing.outputs.release_signing_ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Zajel-Signed-Release-APK
