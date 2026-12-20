@@ -19,6 +19,9 @@ import java.util.List;
 /** Native channel list and channel actions. External URL sharing is intentionally not used. */
 public final class ChannelsActivity extends BaseActivity {
 
+    public static final String EXTRA_OPEN_CREATE =
+            "com.zajel.app.extra.OPEN_CHANNEL_CREATE";
+
     private AppContainer container;
     private LinearLayout list;
     private TextView status;
@@ -43,6 +46,11 @@ public final class ChannelsActivity extends BaseActivity {
 
         render();
         load();
+
+        if (getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_OPEN_CREATE, false)) {
+            getWindow().getDecorView().post(this::createChannel);
+        }
     }
 
     private void render() {

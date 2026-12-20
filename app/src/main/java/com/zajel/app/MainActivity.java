@@ -596,6 +596,8 @@ public final class MainActivity extends BaseActivity {
         message.setBackground(round(accent, dp(10)));
         row.addView(message, new LinearLayout.LayoutParams(-2, -2));
         message.setOnClickListener(v -> openHomeDirectChat(item, message));
+        row.setOnClickListener(v ->
+                startActivity(ProfileActivity.forUser(this, item)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(8);
@@ -1178,7 +1180,6 @@ public final class MainActivity extends BaseActivity {
 
         addDrawerItem(items, "المحادثات", MainActivity.class);
         addDrawerItem(items, "جهات الاتصال", ContactsActivity.class);
-        addDrawerItem(items, "الإشعارات", NotificationsActivity.class);
         addDrawerItem(items, "الملف الشخصي", ProfileActivity.class);
         addDrawerItem(items, "القنوات", ChannelsActivity.class);
         addDrawerItem(items, "المجموعات", GroupsActivity.class);
@@ -1318,10 +1319,23 @@ public final class MainActivity extends BaseActivity {
                 "إنشاء جديد",
                 choices,
                 new Runnable[] {
-                        () -> open(GroupsActivity.class),
-                        () -> open(ChannelsActivity.class),
-                        () -> startActivity(
-                                BotChatActivity.botFather(this))
+                        () -> {
+                            Intent intent = new Intent(
+                                    this, GroupsActivity.class);
+                            intent.putExtra(
+                                    GroupsActivity.EXTRA_OPEN_CREATE,
+                                    true);
+                            startActivity(intent);
+                        },
+                        () -> {
+                            Intent intent = new Intent(
+                                    this, ChannelsActivity.class);
+                            intent.putExtra(
+                                    ChannelsActivity.EXTRA_OPEN_CREATE,
+                                    true);
+                            startActivity(intent);
+                        },
+                        () -> open(BotCreatorActivity.class)
                 });
     }
 

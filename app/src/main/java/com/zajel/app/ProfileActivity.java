@@ -24,8 +24,12 @@ import android.widget.Toast;
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.ShareLinks;
 import com.zajel.app.data.AccountRepository;
+import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ProfileRepository;
+import com.zajel.app.domain.Conversation;
+import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.Profile;
+import com.zajel.app.domain.ProfileIdentity;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.CallPicker;
 import com.zajel.app.ui.ChatIcons;
@@ -40,6 +44,15 @@ import java.util.concurrent.Executors;
  * يتم من صفحة "الحساب" (AccountActivity).
  */
 public final class ProfileActivity extends BaseActivity {
+
+    public static final String EXTRA_PROFILE_USER_ID =
+            "com.zajel.app.extra.PROFILE_USER_ID";
+    public static final String EXTRA_PROFILE_NAME =
+            "com.zajel.app.extra.PROFILE_NAME";
+    public static final String EXTRA_PROFILE_USERNAME =
+            "com.zajel.app.extra.PROFILE_USERNAME";
+    public static final String EXTRA_PROFILE_AVATAR =
+            "com.zajel.app.extra.PROFILE_AVATAR";
 
     private static final int REQUEST_PICK_AVATAR = 7411;
     private static final int AVATAR_DECODE_SIDE = 512;
@@ -66,6 +79,8 @@ public final class ProfileActivity extends BaseActivity {
     private String emailText = "";
     private String phoneText = "";
     private boolean contactsKnown;
+    private String targetUserId = "";
+    private boolean ownProfile = true;
 
     private final ExecutorService decoder =
             Executors.newSingleThreadExecutor();
@@ -81,6 +96,35 @@ public final class ProfileActivity extends BaseActivity {
     private int dp(float value) {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
+    }
+
+    public static Intent forUser(
+            android.content.Context context,
+            ExploreItem user
+    ) {
+        Intent intent = new Intent(context, ProfileActivity.class);
+        if (user != null) {
+            String profileId = user.ownerId == null
+                    ? user.id
+                    : user.ownerId.trim();
+            if (profileId.isEmpty()) {
+                profileId = user.id;
+            }
+            intent.putExtra(EXTRA_PROFILE_USER_ID, profileId);
+            intent.putExtra(EXTRA_PROFILE_NAME, user.title);
+            intent.putExtra(EXTRA_PROFILE_USERNAME, user.description);
+            intent.putExtra(EXTRA_PROFILE_AVATAR, user.avatarUrl);
+        }
+        return intent;
+    }
+
+    public static boolean isOwnProfileId(
+            String currentUserId,
+            String profileUserId
+    ) {
+        return ProfileIdentity.isOwnProfile(
+                currentUserId,
+                profileUserId);
     }
 
     @Override
@@ -103,11 +147,28 @@ public final class ProfileActivity extends BaseActivity {
             return;
         }
 
+        targetUserId = getIntent() == null
+                ? ""
+                : getIntent().getStringExtra(EXTRA_PROFILE_USER_ID);
+        targetUserId = targetUserId == null ? "" : targetUserId.trim();
+        ownProfile = isOwnProfileId(session.userId, targetUserId);
+
         buildScreen();
-        seedContactsFromSession(session);
-        showSavedProfile();
-        loadProfile();
-        loadContacts();
+
+        if (ownProfile) {
+            targetUserId = session.userId;
+            seedContactsFromSession(session);
+            showSavedProfile();
+            loadProfile();
+            loadContacts();
+            configureOwnProfileActions();
+        } else {
+            contactBox.setVisibility(View.GONE);
+            configureOtherProfileActions();
+            showTargetProfileFromIntent();
+            showSavedProfileFor(targetUserId);
+            loadProfile();
+        }
     }
 
     @Override
@@ -115,7 +176,7 @@ public final class ProfileActivity extends BaseActivity {
         super.onResume();
 
         // عند العودة من صفحة الحساب نحدّث الاسم والبريد والهاتف.
-        if (resumedBefore && profileLoaded) {
+        if (resumedBefore && profileLoaded && ownProfile) {
             loadProfile();
             loadContacts();
         }
@@ -219,14 +280,6 @@ public final class ProfileActivity extends BaseActivity {
         profileActions.setOrientation(LinearLayout.HORIZONTAL);
         profileActions.setGravity(Gravity.CENTER);
         profileActions.setPadding(0, dp(4), 0, dp(8));
-
-        profileActions.addView(actionButton("مشاركة", R.drawable.ic_share));
-        profileActions.addView(actionButton("مكالمة صوتية", R.drawable.ic_call));
-        profileActions.addView(actionButton("مكالمة فيديو", R.drawable.ic_videocam));
-
-        profileActions.getChildAt(0).setOnClickListener(v -> shareProfile());
-        profileActions.getChildAt(1).setOnClickListener(v -> chooseCall(false));
-        profileActions.getChildAt(2).setOnClickListener(v -> chooseCall(true));
         content.addView(profileActions);
 
         // الفاصل
@@ -263,20 +316,25 @@ public final class ProfileActivity extends BaseActivity {
         header.setPadding(dp(12), dp(8), dp(12), dp(8));
         header.setBackgroundColor(surface);
 
-        FrameLayout settingsSlot = new FrameLayout(this);
-        TextView settings = text("⚙", 24, ink, false);
-        settings.setGravity(Gravity.CENTER);
-        settings.setBackground(round(input, dp(22)));
-        settings.setContentDescription("الإعدادات");
-        settings.setClickable(true);
-        settings.setFocusable(true);
-        settings.setOnClickListener(v ->
-                startActivity(new Intent(
-                        this, ProfileSettingsActivity.class)));
-        settingsSlot.addView(settings, new FrameLayout.LayoutParams(
-                dp(44), dp(44), Gravity.LEFT | Gravity.CENTER_VERTICAL));
-        header.addView(settingsSlot,
-                new LinearLayout.LayoutParams(0, dp(48), 1f));
+        if (ownProfile) {
+            FrameLayout settingsSlot = new FrameLayout(this);
+            TextView settings = text("⚙", 24, ink, false);
+            settings.setGravity(Gravity.CENTER);
+            settings.setBackground(round(input, dp(22)));
+            settings.setContentDescription("الإعدادات");
+            settings.setClickable(true);
+            settings.setFocusable(true);
+            settings.setOnClickListener(v ->
+                    startActivity(new Intent(
+                            this, ProfileSettingsActivity.class)));
+            settingsSlot.addView(settings, new FrameLayout.LayoutParams(
+                    dp(44), dp(44), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            header.addView(settingsSlot,
+                    new LinearLayout.LayoutParams(0, dp(48), 1f));
+        } else {
+            header.addView(new View(this),
+                    new LinearLayout.LayoutParams(0, dp(48), 1f));
+        }
 
         TextView title = text("الملف الشخصي", 19, ink, true);
         title.setGravity(Gravity.CENTER);
@@ -400,7 +458,82 @@ public final class ProfileActivity extends BaseActivity {
         showAvatarFromDisk();
     }
 
+    private void showSavedProfileFor(String userId) {
+        Profile saved = container.profiles.cached(userId);
+        if (saved != null && userId.equals(saved.id)) {
+            applyProfile(saved);
+        }
+
+        File file = container.profiles.cachedAvatarFile(userId);
+        if (file != null) {
+            decoder.execute(() -> {
+                Bitmap bitmap = decode(file);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        setAvatarBitmap(bitmap);
+                    }
+                });
+            });
+        }
+    }
+
+    private void showTargetProfileFromIntent() {
+        Intent intent = getIntent();
+        if (intent == null) {
+            return;
+        }
+
+        String name = intent.getStringExtra(EXTRA_PROFILE_NAME);
+        String username = intent.getStringExtra(EXTRA_PROFILE_USERNAME);
+        String avatar = intent.getStringExtra(EXTRA_PROFILE_AVATAR);
+
+        if ((name == null || name.trim().isEmpty())
+                && (username == null || username.trim().isEmpty())) {
+            return;
+        }
+
+        Profile preview = new Profile(
+                targetUserId,
+                username,
+                name,
+                avatar);
+        applyProfile(preview);
+    }
+
     private void loadProfile() {
+        if (!ownProfile) {
+            container.profiles.getById(
+                    targetUserId,
+                    new ProfileRepository.Callback<Profile>() {
+                        @Override
+                        public void success(Profile profile) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+                                if (profile == null) {
+                                    showLoadFailure();
+                                    return;
+                                }
+                                applyProfile(profile);
+                                setStatus("");
+                                syncAvatarForProfile(profile);
+                            });
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            runOnUiThread(() -> {
+                                if (!isFinishing() && !isDestroyed()
+                                        && !profileLoaded) {
+                                    showLoadFailure();
+                                }
+                            });
+                        }
+                    });
+            return;
+        }
+
         container.profiles.get(
                 new ProfileRepository.Callback<Profile>() {
                     @Override
@@ -453,6 +586,9 @@ public final class ProfileActivity extends BaseActivity {
     }
 
     private void editBio() {
+        if (!ownProfile) {
+            return;
+        }
         String existing = currentProfile == null
                 ? "" : currentProfile.bio;
         EditText inputView = new EditText(this);
@@ -536,7 +672,146 @@ public final class ProfileActivity extends BaseActivity {
 
     /** يعرض محادثاتك المباشرة داخل زاجل ويبدأ المكالمة عبر الخلفية. */
     private void chooseCall(boolean video) {
-        CallPicker.show(this, container, video);
+        if (ownProfile) {
+            CallPicker.show(this, container, video);
+        } else {
+            startTargetCall(video);
+        }
+    }
+
+    private void configureOwnProfileActions() {
+        profileActions.removeAllViews();
+        ImageButton share = actionButton("مشاركة", R.drawable.ic_share);
+        share.setOnClickListener(v -> shareProfile());
+        profileActions.addView(share);
+    }
+
+    private void configureOtherProfileActions() {
+        profileActions.removeAllViews();
+
+        avatarAction.setVisibility(View.GONE);
+        avatarFrame.setClickable(false);
+        avatarFrame.setFocusable(false);
+        avatarFrame.setOnClickListener(null);
+        bioView.setClickable(false);
+        bioView.setFocusable(false);
+        bioView.setText(currentProfile == null
+                ? "لا توجد نبذة متاحة"
+                : currentProfile.bio);
+        bioView.setOnClickListener(null);
+
+        ImageButton message = actionButton("مراسلة", R.drawable.ic_send);
+        message.setOnClickListener(v -> openTargetConversation());
+        profileActions.addView(message);
+
+        ImageButton voice = actionButton("مكالمة صوتية", R.drawable.ic_call);
+        voice.setOnClickListener(v -> startTargetCall(false));
+        profileActions.addView(voice);
+
+        ImageButton video = actionButton("مكالمة فيديو", R.drawable.ic_videocam);
+        video.setOnClickListener(v -> startTargetCall(true));
+        profileActions.addView(video);
+
+        ImageButton share = actionButton("مشاركة", R.drawable.ic_share);
+        share.setOnClickListener(v -> shareProfile());
+        profileActions.addView(share);
+    }
+
+    private void openTargetConversation() {
+        if (targetUserId.isEmpty() || ownProfile) {
+            Toast.makeText(this, "تعذر تحديد المستخدم.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        container.chats.openDirectConversation(
+                targetUserId,
+                new ChatRepository.Callback<Conversation>() {
+                    @Override
+                    public void success(Conversation conversation) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (conversation == null
+                                    || conversation.id == null
+                                    || conversation.id.trim().isEmpty()) {
+                                Toast.makeText(
+                                        ProfileActivity.this,
+                                        "تعذر فتح المحادثة.",
+                                        Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            Intent intent = new Intent(
+                                    ProfileActivity.this,
+                                    ChatActivity.class);
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_ID,
+                                    conversation.id);
+                            intent.putExtra(
+                                    ChatActivity.EXTRA_CONVERSATION_TITLE,
+                                    nonEmpty(currentProfile == null
+                                                    ? "" : currentProfile.displayName,
+                                            "محادثة"));
+                            startActivity(intent);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() ->
+                                Toast.makeText(
+                                        ProfileActivity.this,
+                                        "تعذر فتح المحادثة.",
+                                        Toast.LENGTH_SHORT).show());
+                    }
+                });
+    }
+
+    private void startTargetCall(boolean video) {
+        if (targetUserId.isEmpty() || ownProfile) {
+            Toast.makeText(this, "تعذر تحديد المستخدم.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        container.chats.openDirectConversation(
+                targetUserId,
+                new ChatRepository.Callback<Conversation>() {
+                    @Override
+                    public void success(Conversation conversation) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (conversation == null
+                                    || conversation.id == null
+                                    || conversation.id.trim().isEmpty()) {
+                                Toast.makeText(
+                                        ProfileActivity.this,
+                                        "تعذر بدء المحادثة للمكالمة.",
+                                        Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            startActivity(CallActivity.outgoing(
+                                    ProfileActivity.this,
+                                    conversation.id,
+                                    nonEmpty(currentProfile == null
+                                                    ? "" : currentProfile.displayName,
+                                            "مكالمة"),
+                                    video));
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() ->
+                                Toast.makeText(
+                                        ProfileActivity.this,
+                                        "تعذر بدء المكالمة.",
+                                        Toast.LENGTH_SHORT).show());
+                    }
+                });
     }
 
     private void applyProfile(Profile profile) {
@@ -549,7 +824,9 @@ public final class ProfileActivity extends BaseActivity {
         renderUsername();
         if (bioView != null) {
             String bio = profile.bio == null ? "" : profile.bio.trim();
-            bioView.setText(bio.isEmpty() ? "أضف نبذة عنك" : bio);
+            bioView.setText(bio.isEmpty()
+                    ? (ownProfile ? "أضف نبذة عنك" : "لا توجد نبذة")
+                    : bio);
         }
         updateInitial();
     }
@@ -623,6 +900,43 @@ public final class ProfileActivity extends BaseActivity {
                 });
     }
 
+    private void syncAvatarForProfile(Profile profile) {
+        if (profile == null) {
+            return;
+        }
+        container.profiles.loadAvatar(
+                targetUserId,
+                profile.avatarUrl,
+                new ProfileRepository.Callback<File>() {
+                    @Override
+                    public void success(File file) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (file == null) {
+                                setAvatarBitmap(null);
+                            } else {
+                                decoder.execute(() -> {
+                                    Bitmap bitmap = decode(file);
+                                    runOnUiThread(() -> {
+                                        if (!isFinishing()
+                                                && !isDestroyed()) {
+                                            setAvatarBitmap(bitmap);
+                                        }
+                                    });
+                                });
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // A cached or fallback avatar is already retained.
+                    }
+                });
+    }
+
     private void setAvatarBitmap(Bitmap bitmap) {
         avatarShown = bitmap != null;
 
@@ -671,7 +985,7 @@ public final class ProfileActivity extends BaseActivity {
     }
 
     private void showAvatarMenu() {
-        if (busy) {
+        if (busy || !ownProfile) {
             return;
         }
 

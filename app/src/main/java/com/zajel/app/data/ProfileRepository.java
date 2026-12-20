@@ -14,6 +14,9 @@ public interface ProfileRepository {
      */
     void get(Callback<Profile> cb);
 
+    /** Loads another user's public profile by its stable account id. */
+    void getById(String userId, Callback<Profile> cb);
+
     void update(
             String username,
             String displayName,
@@ -40,8 +43,18 @@ public interface ProfileRepository {
     /** The profile saved on this device, or null. Safe on the UI thread. */
     Profile cached();
 
+    /** A cached profile for a specific account id. */
+    default Profile cached(String userId) {
+        return null;
+    }
+
     /** The local avatar image, or null if none is saved. */
     File cachedAvatarFile();
+
+    /** Local avatar copy for a profile account, or null if none is cached. */
+    default File cachedAvatarFile(String userId) {
+        return null;
+    }
 
     /**
      * Makes sure the current avatar is on the device (downloads it from
@@ -49,6 +62,17 @@ public interface ProfileRepository {
      * profile has no avatar.
      */
     void loadAvatar(Callback<File> cb);
+
+    /** Downloads or resolves the avatar for a specific profile. */
+    default void loadAvatar(
+            String userId,
+            String mediaId,
+            Callback<File> cb
+    ) {
+        cb.error(
+                new UnsupportedOperationException(
+                        "Loading another user's avatar is not implemented."));
+    }
 
     /** Resizes the picked image, uploads it to Backblaze and saves its ID. */
     void updateAvatar(Uri source, Callback<Profile> cb);
