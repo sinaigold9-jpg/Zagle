@@ -23,7 +23,7 @@ import com.zajel.app.domain.ContactEntry;
 
 import java.util.List;
 
-public final class ContactsActivity extends Activity {
+public final class ContactsActivity extends BaseActivity {
 
     private static final int CONTACTS_PERMISSION = 42;
 
