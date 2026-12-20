@@ -3,7 +3,6 @@ package com.zajel.app;
 import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -127,19 +126,6 @@ public final class NotificationsActivity extends Activity {
                 false
         );
         root.addView(subtitle);
-
-        Button settingsButton = button("الإعدادات");
-        settingsButton.setLayoutParams(
-                new LinearLayout.LayoutParams(-1, -2));
-
-        settingsButton.setOnClickListener(v ->
-                startActivity(new Intent(
-                        this,
-                        NotificationSettingsActivity.class
-                ))
-        );
-
-        root.addView(settingsButton);
 
         View separator = new View(this);
         separator.setBackgroundColor(divider);

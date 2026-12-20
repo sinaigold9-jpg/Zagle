@@ -15,9 +15,7 @@ import android.widget.TextView;
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.core.ShareLinks;
-import com.zajel.app.data.ChatRepository;
 import com.zajel.app.data.ExploreRepository;
-import com.zajel.app.domain.Conversation;
 import com.zajel.app.domain.ExploreItem;
 import com.zajel.app.domain.UserSession;
 import com.zajel.app.ui.BiometricHelper;
@@ -141,60 +139,15 @@ public final class UserLinkActivity extends BaseActivity {
                             }
 
                             UserSession me = container.auth.current();
-
-                            if (me != null
-                                    && match.ownerId.equals(me.userId)) {
+                            if (me == null) {
                                 goHome();
                                 return;
                             }
 
-                            openChat(match);
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> {
-                            if (!dead()) {
-                                showFailure();
-                            }
-                        });
-                    }
-                });
-    }
-
-    private void openChat(ExploreItem user) {
-        container.chats.openDirectConversation(
-                user.ownerId,
-                new ChatRepository.Callback<Conversation>() {
-                    @Override
-                    public void success(Conversation conversation) {
-                        runOnUiThread(() -> {
-                            if (dead()) {
-                                return;
-                            }
-
-                            if (conversation == null
-                                    || conversation.id == null
-                                    || conversation.id.trim().isEmpty()) {
-                                showFailure();
-                                return;
-                            }
-
-                            Intent intent = new Intent(
-                                    UserLinkActivity.this,
-                                    ChatActivity.class);
-
-                            intent.putExtra(
-                                    ChatActivity.EXTRA_CONVERSATION_ID,
-                                    conversation.id);
-                            intent.putExtra(
-                                    ChatActivity.EXTRA_CONVERSATION_TITLE,
-                                    user.title.isEmpty()
-                                            ? "محادثة"
-                                            : user.title);
-
-                            startActivity(intent);
+                            startActivity(
+                                    ProfileActivity.forUser(
+                                            UserLinkActivity.this,
+                                            match));
                             finish();
                         });
                     }
@@ -202,22 +155,7 @@ public final class UserLinkActivity extends BaseActivity {
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
-                            if (dead()) {
-                                return;
-                            }
-
-                            String text = error == null
-                                    || error.getMessage() == null
-                                    ? "" : error.getMessage();
-
-                            if (text.contains("not allowed")
-                                    || text.contains("user_blocks")) {
-                                showCard(
-                                        "تعذر فتح المحادثة",
-                                        "لا يمكن مراسلة هذا المستخدم.",
-                                        null,
-                                        null);
-                            } else {
+                            if (!dead()) {
                                 showFailure();
                             }
                         });

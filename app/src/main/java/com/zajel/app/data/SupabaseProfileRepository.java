@@ -104,6 +104,57 @@ public final class SupabaseProfileRepository
     }
 
     @Override
+    public void getById(String userId, Callback<Profile> callback) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+                String id = userId == null ? "" : userId.trim();
+
+                if (id.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "معرّف المستخدم غير صالح.");
+                }
+
+                JSONObject response = api.request(
+                        "GET",
+                        "/rest/v1/profiles?id=eq." + id
+                                + "&select=" + PROFILE_COLUMNS
+                                + "&limit=1",
+                        session.accessToken,
+                        null
+                );
+
+                JSONArray rows = response.optJSONArray("rows");
+                JSONObject row = rows == null
+                        ? null
+                        : rows.optJSONObject(0);
+
+                if (row == null) {
+                    throw new IllegalStateException(
+                            "لم يتم العثور على بيانات المستخدم.");
+                }
+
+                Profile profile = new Profile(
+                        id,
+                        nullableString(row, "username"),
+                        nullableString(row, "display_name"),
+                        nullableString(row, "avatar_url"),
+                        nullableString(row, "display_name_changed_at"),
+                        nullableString(row, "username_changed_at"),
+                        nullableString(row, "backup_email"),
+                        nullableString(row, "backup_phone"),
+                        nullableString(row, "bio")
+                );
+
+                cache.save(id, profile);
+                callback.success(profile);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
     public void update(
             String username,
             String displayName,
@@ -270,7 +321,12 @@ public final class SupabaseProfileRepository
         } catch (Exception error) {
             return null;
         }
-            }
+    }
+
+    @Override
+    public Profile cached(String userId) {
+        return isBlank(userId) ? null : cache.load(userId);
+    }
                 
     // ───────────── avatar ─────────────
 
@@ -288,6 +344,14 @@ public final class SupabaseProfileRepository
         } catch (Exception error) {
             return null;
         }
+    }
+
+    @Override
+    public File cachedAvatarFile(String userId) {
+        if (isBlank(userId) || !cache.hasAvatar(userId)) {
+            return null;
+        }
+        return cache.avatarFile(userId);
     }
 
     @Override
@@ -333,6 +397,43 @@ public final class SupabaseProfileRepository
 
             } catch (Exception error) {
                 callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void loadAvatar(
+            String userId,
+            String mediaId,
+            Callback<File> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+                String id = userId == null ? "" : userId.trim();
+                String path = mediaId == null ? "" : mediaId.trim();
+
+                if (isBlank(id) || isBlank(path)) {
+                    callback.success(null);
+                    return;
+                }
+
+                File target = cache.avatarFile(id);
+                if (cache.hasAvatar(id)
+                        && path.equals(downloadedAvatarId(id))) {
+                    callback.success(target);
+                    return;
+                }
+
+                media.download(session.accessToken, path, target);
+                markAvatar(id, path);
+                callback.success(target);
+            } catch (Exception error) {
+                if (!isBlank(userId) && cache.hasAvatar(userId)) {
+                    callback.success(cache.avatarFile(userId));
+                } else {
+                    callback.error(error);
+                }
             }
         });
     }
