@@ -76,6 +76,34 @@ jobs:
             exit 1
           fi
 
+          echo "Checking private-key aliases in the keystore..."
+
+          if ! keytool -list -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            > "$RUNNER_TEMP/keystore-info.txt" 2> "$RUNNER_TEMP/keystore-error.txt"; then
+            echo "Could not inspect the keystore. Check the keystore password and file."
+            exit 1
+          fi
+
+          awk -F': ' '
+            /^[[:space:]]*Alias name:/ {
+              alias = $2
+            }
+            /^[[:space:]]*Entry type:/ {
+              if ($2 == "PrivateKeyEntry") {
+                print "Private key alias: " alias
+                found = 1
+              }
+            }
+            END {
+              if (!found) {
+                print "No PrivateKeyEntry was found in the keystore."
+                exit 1
+              }
+            }
+          ' "$RUNNER_TEMP/keystore-info.txt"
+
           echo "release_signing_ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Build Signed Release APK
