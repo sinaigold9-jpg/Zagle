@@ -13,7 +13,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
-import com.zajel.app.core.ThemeManager;
 
 /**
  * إعدادات الملف الشخصي: المظهر، الحساب، الخصوصية والأمان، تسجيل الخروج.
@@ -29,7 +28,6 @@ public final class ProfileSettingsActivity extends BaseActivity {
     private int background;
     private int surface;
     private int card;
-    private int input;
     private int divider;
 
     @Override
@@ -43,7 +41,6 @@ public final class ProfileSettingsActivity extends BaseActivity {
         background = getColor(R.color.zajel_background);
         surface = getColor(R.color.zajel_surface);
         card = getColor(R.color.zajel_card);
-        input = getColor(R.color.zajel_input);
         divider = getColor(R.color.zajel_divider);
 
         container = ((ZajelApplication) getApplication()).container();
@@ -95,14 +92,12 @@ public final class ProfileSettingsActivity extends BaseActivity {
 
         // قسم المظهر
         content.addView(sectionTitle("المظهر"));
-
-        LinearLayout themeCard = new LinearLayout(this);
-        themeCard.setOrientation(LinearLayout.VERTICAL);
-        themeCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        themeCard.setBackground(round(card, dp(16), true));
-        themeCard.addView(buildThemeSelector());
-
-        content.addView(themeCard, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(
+                navigationRow(
+                        "المظهر",
+                        "حسب النظام أو فاتح أو داكن",
+                        AppearanceActivity.class),
+                new LinearLayout.LayoutParams(-1, -2));
 
         // قسم الحساب (جديد)
         content.addView(sectionTitle("الحساب"));
@@ -175,53 +170,6 @@ public final class ProfileSettingsActivity extends BaseActivity {
 
         row.setOnClickListener(v ->
                 startActivity(new Intent(this, destination)));
-
-        return row;
-    }
-
-    /** اختيار المظهر: حسب النظام / فاتح / داكن. */
-    private View buildThemeSelector() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        final int current = ThemeManager.getMode(this);
-
-        int[] modes = {
-                ThemeManager.MODE_SYSTEM,
-                ThemeManager.MODE_LIGHT,
-                ThemeManager.MODE_DARK
-        };
-
-        for (int i = 0; i < modes.length; i++) {
-            final int mode = modes[i];
-            boolean selected = mode == current;
-
-            TextView chip = text(
-                    ThemeManager.label(mode),
-                    14,
-                    selected ? accentText : ink,
-                    true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(6), dp(11), dp(6), dp(11));
-            chip.setBackground(
-                    round(selected ? accent : input, dp(12), false));
-
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(0, -2, 1);
-            params.setMargins(dp(3), 0, dp(3), 0);
-            row.addView(chip, params);
-
-            chip.setOnClickListener(v -> {
-                if (mode == ThemeManager.getMode(this)) {
-                    return;
-                }
-
-                ThemeManager.setMode(this, mode);
-                recreate();
-            });
-        }
 
         return row;
     }
