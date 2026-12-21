@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import com.zajel.app.domain.Profile;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.io.File;
 import java.util.ArrayList;
