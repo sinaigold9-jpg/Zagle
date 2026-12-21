@@ -410,9 +410,10 @@ public final class TwoFactorActivity extends BaseActivity {
     private String message(Exception error) {
         String value = error == null ? null : error.getMessage();
 
-        return value == null || value.trim().isEmpty()
-                ? GENERIC
-                : value;
+        if (value != null && value.contains("Invalid TOTP")) {
+            return "رمز التحقق غير صحيح. راجع الرمز وحاول مرة أخرى.";
+        }
+        return GENERIC;
     }
 
     private void toast(String value) {

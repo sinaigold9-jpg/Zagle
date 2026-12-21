@@ -572,7 +572,7 @@ public final class MainActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(round(card, dp(14)));
+        row.setBackgroundColor(card);
 
         FrameLayout avatar = new FrameLayout(this);
         avatar.setBackground(round(input, dp(26)));
@@ -615,7 +615,7 @@ public final class MainActivity extends BaseActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(round(card, dp(14)));
+        row.setBackgroundColor(card);
         String title = safeTitle(item.title);
         row.addView(text(title, 15, ink, true));
         row.addView(text(homeSearchTypeLabel(item.type), 12, accent, true));
@@ -689,7 +689,7 @@ public final class MainActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(round(card, dp(14)));
+        row.setBackgroundColor(card);
 
         FrameLayout avatar = new FrameLayout(this);
         avatar.setBackground(round(input, dp(26)));
@@ -1389,7 +1389,7 @@ public final class MainActivity extends BaseActivity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(18), dp(18), dp(18), dp(12));
-        panel.setBackground(round(surface, dp(24)));
+        panel.setBackgroundColor(surface);
 
         TextView heading = text(title, 20, ink, true);
         heading.setPadding(dp(4), dp(4), dp(4), dp(12));

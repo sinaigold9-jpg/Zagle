@@ -230,7 +230,7 @@ public final class UserLinkActivity extends BaseActivity {
     ) {
         ensureRoot();
         card.removeAllViews();
-        card.setBackground(round(surface, dp(16)));
+        card.setBackgroundColor(surface);
 
         TextView heading = text(title, 20, ink, true);
         heading.setGravity(Gravity.CENTER);

@@ -397,9 +397,8 @@ public final class GroupSettingsActivity extends BaseActivity {
             content.addView(settingCard(
                     "صلاحيات المجموعة",
                     "إعدادات الرسائل والدعوات وتعديل المعلومات",
-                    "عرض الإعدادات المحفوظة وتعديلها من شاشة "
-                            + "الصلاحيات. قد يعتمد نجاح الحفظ على "
-                            + "توافق دوال قاعدة البيانات.",
+                    "عدّل صلاحيات المجموعة من الشاشة التالية. "
+                            + "إذا تعذر الحفظ، حاول مرة أخرى لاحقًا.",
                     () -> openActivity(
                             GroupPermissionsActivity.class
                     )
@@ -423,10 +422,7 @@ public final class GroupSettingsActivity extends BaseActivity {
         }
 
         TextView notice = text(
-                "تُعرض هنا معلومات المجموعة وأدواتها. صلاحيات "
-                        + "الرسائل والدعوات وتعديل المعلومات يجب "
-                        + "أن تُفرض من قاعدة البيانات والخدمات "
-                        + "الخلفية، وليس من الواجهة وحدها.",
+                "تختلف الخيارات المتاحة حسب دورك في المجموعة.",
                 13, muted, false
         );
         notice.setPadding(dp(4), dp(20), dp(4), dp(8));
@@ -442,7 +438,7 @@ public final class GroupSettingsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
 
         card.addView(text(title, 15, ink, true));
 
@@ -600,13 +596,7 @@ public final class GroupSettingsActivity extends BaseActivity {
     }
     
     private String errorMessage(Exception error) {
-        if (error == null
-                || error.getMessage() == null
-                || error.getMessage().trim().isEmpty()) {
-            return "حدث خطأ أثناء الاتصال بالخدمة. حاول مرة أخرى.";
-        }
-
-        return error.getMessage();
+        return "تعذر حفظ الإعدادات. تحقق من اتصالك وحاول مرة أخرى.";
     }
     
     private View separator() {

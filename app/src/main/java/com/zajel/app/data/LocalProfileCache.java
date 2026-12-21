@@ -8,6 +8,8 @@ import com.zajel.app.domain.Profile;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Local (on-device) cache for the signed-in user's profile.
@@ -49,8 +51,9 @@ public final class LocalProfileCache {
                             nz(profile.displayNameChangedAt))
                     .put("username_changed_at",
                             nz(profile.usernameChangedAt))
-                    .put("backup_email", nz(profile.backupEmail))
-                    .put("backup_phone", nz(profile.backupPhone))
+                    .put("additional_emails", toJson(profile.additionalEmails))
+                    .put("additional_phones", toJson(profile.additionalPhones))
+                    .put("birth_date", nz(profile.birthDate))
                     .put("bio", nz(profile.bio));
 
             prefs.edit()
@@ -75,6 +78,16 @@ public final class LocalProfileCache {
 
         try {
             JSONObject value = new JSONObject(raw);
+            List<String> emails = readArray(value, "additional_emails");
+            List<String> phones = readArray(value, "additional_phones");
+            String legacyEmail = value.optString("backup_email", "");
+            String legacyPhone = value.optString("backup_phone", "");
+            if (emails.isEmpty() && !legacyEmail.isEmpty()) {
+                emails.add(legacyEmail);
+            }
+            if (phones.isEmpty() && !legacyPhone.isEmpty()) {
+                phones.add(legacyPhone);
+            }
 
             return new Profile(
                     userId,
@@ -83,8 +96,9 @@ public final class LocalProfileCache {
                     value.optString("avatar_url", ""),
                     value.optString("display_name_changed_at", ""),
                     value.optString("username_changed_at", ""),
-                    value.optString("backup_email", ""),
-                    value.optString("backup_phone", ""),
+                    emails,
+                    phones,
+                    value.optString("birth_date", ""),
                     value.optString("bio", "")
             );
         } catch (Exception error) {
@@ -138,5 +152,32 @@ public final class LocalProfileCache {
 
     private static String nz(String value) {
         return value == null ? "" : value;
+    }
+
+    private static JSONArray toJson(List<String> values) {
+        JSONArray array = new JSONArray();
+        if (values != null) {
+            for (String value : values) {
+                if (value != null && !value.trim().isEmpty()) {
+                    array.put(value.trim());
+                }
+            }
+        }
+        return array;
+    }
+
+    private static List<String> readArray(JSONObject value, String key) {
+        List<String> result = new ArrayList<>();
+        JSONArray array = value.optJSONArray(key);
+        if (array == null) {
+            return result;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            String item = array.optString(i, "").trim();
+            if (!item.isEmpty()) {
+                result.add(item);
+            }
+        }
+        return result;
     }
 }

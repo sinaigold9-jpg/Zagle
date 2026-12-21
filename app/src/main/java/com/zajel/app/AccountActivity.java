@@ -1,6 +1,7 @@
 package com.zajel.app;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -8,6 +9,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -30,9 +32,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * صفحة الحساب: الاسم، اسم المستخدم، البريد والهاتف، البيانات الاحتياطية،
+ * صفحة الحساب: الاسم، اسم المستخدم، البريد والهاتف، بيانات التواصل الإضافية،
  * والأمان (المصادقة الثنائية والبصمة). تغيير الاسم أو اسم المستخدم
  * يتطلب رمز تطبيق المصادقة، وقاعدة البيانات تفرض ذلك أيضًا.
  */
@@ -63,9 +67,11 @@ public final class AccountActivity extends BaseActivity {
     private TextView phonePending;
     private Button phoneButton;
 
-    private EditText backupEmailField;
-    private EditText backupPhoneField;
-    private Button saveBackupButton;
+    private EditText additionalEmailsField;
+    private EditText additionalPhonesField;
+    private TextView birthDateValue;
+    private Button saveDetailsButton;
+    private String birthDate = "";
 
     private TextView twoFactorValue;
     private Switch biometricSwitch;
@@ -178,7 +184,7 @@ public final class AccountActivity extends BaseActivity {
         buildNameCard();
         buildUsernameCard();
         buildPrimaryCard();
-        buildBackupCard();
+        buildAdditionalDetailsCard();
         buildSecurityCard();
 
         setContentView(root);
@@ -274,31 +280,48 @@ public final class AccountActivity extends BaseActivity {
                 new LinearLayout.LayoutParams(-1, dp(46)));
     }
 
-    private void buildBackupCard() {
-        LinearLayout box = section("بيانات احتياطية");
+    private void buildAdditionalDetailsCard() {
+        LinearLayout box = section("بيانات إضافية");
 
-        backupEmailField = field("بريد إلكتروني احتياطي");
-        backupEmailField.setInputType(
+        additionalEmailsField = multilineField(
+                "أدخل بريدًا أو أكثر، وافصل بينها بفاصلة أو سطر جديد");
+        additionalEmailsField.setInputType(
                 InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        box.addView(backupEmailField,
-                new LinearLayout.LayoutParams(-1, -2));
+                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        box.addView(additionalEmailsField,
+                new LinearLayout.LayoutParams(-1, dp(96)));
 
-        backupPhoneField = field("رقم هاتف احتياطي (+201001234567)");
-        backupPhoneField.setInputType(InputType.TYPE_CLASS_PHONE);
+        additionalPhonesField = multilineField(
+                "أدخل رقمًا أو أكثر، وافصل بينها بفاصلة أو سطر جديد");
+        additionalPhonesField.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
         LinearLayout.LayoutParams phoneParams =
-                new LinearLayout.LayoutParams(-1, -2);
+                new LinearLayout.LayoutParams(-1, dp(96));
         phoneParams.topMargin = dp(10);
-        box.addView(backupPhoneField, phoneParams);
+        box.addView(additionalPhonesField, phoneParams);
 
-        saveBackupButton = button("حفظ");
-        saveBackupButton.setOnClickListener(v -> saveBackup());
+        TextView birthdayLabel = text("تاريخ الميلاد", 13, muted, false);
+        birthdayLabel.setPadding(0, dp(14), 0, dp(6));
+        box.addView(birthdayLabel);
 
+        birthDateValue = text("لم يتم تحديد تاريخ الميلاد", 15, ink, false);
+        birthDateValue.setPadding(0, 0, 0, dp(8));
+        box.addView(birthDateValue);
+
+        Button chooseBirthDate = button("اختيار تاريخ الميلاد");
+        chooseBirthDate.setOnClickListener(v -> chooseBirthDate());
+        box.addView(chooseBirthDate,
+                new LinearLayout.LayoutParams(-1, dp(46)));
+
+        saveDetailsButton = button("حفظ البيانات الإضافية");
+        saveDetailsButton.setOnClickListener(v -> saveAdditionalDetails());
         LinearLayout.LayoutParams saveParams =
                 new LinearLayout.LayoutParams(-1, dp(46));
         saveParams.topMargin = dp(12);
-        box.addView(saveBackupButton, saveParams);
+        box.addView(saveDetailsButton, saveParams);
     }
 
     private void buildSecurityCard() {
@@ -456,8 +479,13 @@ public final class AccountActivity extends BaseActivity {
 
         nameField.setText(value.displayName);
         usernameField.setText(value.username);
-        backupEmailField.setText(value.backupEmail);
-        backupPhoneField.setText(value.backupPhone);
+        additionalEmailsField.setText(
+                TextUtils.join("\n", value.additionalEmails));
+        additionalPhonesField.setText(
+                TextUtils.join("\n", value.additionalPhones));
+        birthDate = value.birthDate;
+        birthDateValue.setText(birthDate.isEmpty()
+                ? "لم يتم تحديد تاريخ الميلاد" : displayBirthDate(birthDate));
 
         refreshControls();
     }
@@ -529,9 +557,9 @@ public final class AccountActivity extends BaseActivity {
         enable(saveNameButton, ready && !nameLocked);
         enable(usernameField, ready && !userLocked);
         enable(saveUsernameButton, ready && !userLocked);
-        enable(backupEmailField, ready);
-        enable(backupPhoneField, ready);
-        enable(saveBackupButton, ready);
+        enable(additionalEmailsField, ready);
+        enable(additionalPhonesField, ready);
+        enable(saveDetailsButton, ready);
 
         boolean authReady = info != null && !busy;
 
@@ -684,8 +712,7 @@ public final class AccountActivity extends BaseActivity {
         requireTwoFactor(
                 "أدخل رمز التطبيق. بعد الحفظ لن تستطيع تغيير الاسم "
                         + "قبل مرور 45 يومًا.",
-                () -> saveIdentity(
-                        value, null, null, null, "تم حفظ الاسم"));
+                () -> saveIdentity(value, null, "تم حفظ الاسم"));
     }
 
     private void saveUsername() {
@@ -709,45 +736,132 @@ public final class AccountActivity extends BaseActivity {
         requireTwoFactor(
                 "أدخل رمز التطبيق. بعد الحفظ لن تستطيع تغيير اسم "
                         + "المستخدم قبل مرور 14 يومًا.",
-                () -> saveIdentity(
-                        null, value, null, null,
-                        "تم حفظ اسم المستخدم"));
+                () -> saveIdentity(null, value, "تم حفظ اسم المستخدم"));
     }
 
-    private void saveBackup() {
+    private void chooseBirthDate() {
+        java.util.Calendar selected = java.util.Calendar.getInstance();
+        if (!birthDate.isEmpty()) {
+            try {
+                selected.setTime(java.sql.Date.valueOf(birthDate));
+            } catch (IllegalArgumentException ignored) {
+                selected = java.util.Calendar.getInstance();
+            }
+        }
+
+        DatePickerDialog picker = new DatePickerDialog(
+                this,
+                (view, year, month, day) -> {
+                    birthDate = String.format(
+                            Locale.US,
+                            "%04d-%02d-%02d",
+                            year,
+                            month + 1,
+                            day);
+                    birthDateValue.setText(displayBirthDate(birthDate));
+                },
+                selected.get(java.util.Calendar.YEAR),
+                selected.get(java.util.Calendar.MONTH),
+                selected.get(java.util.Calendar.DAY_OF_MONTH));
+        picker.getDatePicker().setMaxDate(System.currentTimeMillis());
+        picker.setButton(
+                DatePickerDialog.BUTTON_NEUTRAL,
+                "مسح",
+                (dialog, which) -> {
+                    birthDate = "";
+                    birthDateValue.setText("لم يتم تحديد تاريخ الميلاد");
+                });
+        picker.show();
+    }
+
+    private void saveAdditionalDetails() {
         if (profile == null || busy) {
             return;
         }
 
-        String email = backupEmailField.getText().toString().trim();
-        String phone = backupPhoneField.getText().toString().trim();
+        List<String> emails = splitValues(
+                additionalEmailsField.getText().toString());
+        List<String> phones = splitValues(
+                additionalPhonesField.getText().toString());
 
-        if (!email.isEmpty()
-                && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            backupEmailField.setError("بريد إلكتروني غير صالح");
-            return;
+        for (String email : emails) {
+            if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                additionalEmailsField.setError(
+                        "تحقق من عناوين البريد الإلكتروني");
+                return;
+            }
         }
 
-        if (!phone.isEmpty() && !phone.replaceAll("[\\s\\-()]", "")
-                .matches("^\\+?[0-9]{7,15}$")) {
-            backupPhoneField.setError("رقم هاتف غير صالح");
-            return;
+        for (String phone : phones) {
+            if (!phone.replaceAll("[\\s\\-()]", "")
+                    .matches("^\\+?[0-9]{7,15}$")) {
+                additionalPhonesField.setError(
+                        "تحقق من أرقام الهاتف");
+                return;
+            }
         }
 
-        saveIdentity(null, null, email, phone, "تم الحفظ");
+        setBusy(true);
+        container.profiles.updateAccountDetails(
+                emails,
+                phones,
+                birthDate,
+                new ProfileRepository.Callback<Profile>() {
+                    @Override
+                    public void success(Profile saved) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+                            setBusy(false);
+                            if (saved != null) {
+                                applyProfile(saved);
+                            }
+                            toast("تم حفظ البيانات الإضافية");
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+                            setBusy(false);
+                            showError("تعذر حفظ البيانات. تحقق من اتصالك وحاول مجددًا.");
+                        });
+                    }
+                });
+    }
+
+    private List<String> splitValues(String raw) {
+        List<String> values = new ArrayList<>();
+        for (String part : raw.split("[,;\\n]+")) {
+            String value = part.trim();
+            if (!value.isEmpty() && !values.contains(value)) {
+                values.add(value);
+            }
+        }
+        return values;
+    }
+
+    private String displayBirthDate(String value) {
+        String[] parts = value.split("-");
+        if (parts.length == 3) {
+            return parts[2] + "/" + parts[1] + "/" + parts[0];
+        }
+        return value;
     }
 
     private void saveIdentity(
             String name,
             String username,
-            String backupEmail,
-            String backupPhone,
             String successMessage) {
 
         setBusy(true);
 
         container.profiles.updateIdentity(
-                name, username, backupEmail, backupPhone,
+                name, username,
                 new ProfileRepository.Callback<Profile>() {
                     @Override
                     public void success(Profile saved) {
@@ -951,12 +1065,16 @@ public final class AccountActivity extends BaseActivity {
                     + "إنجليزيًا أو رقمًا أو _.";
         }
 
-        if (message.contains("invalid_backup_email")) {
-            return "البريد الاحتياطي غير صالح.";
+        if (message.contains("invalid_birth_date")) {
+            return "تاريخ الميلاد غير صالح.";
         }
 
-        if (message.contains("invalid_backup_phone")) {
-            return "الرقم الاحتياطي غير صالح.";
+        if (message.contains("invalid_additional_email")) {
+            return "تحقق من عناوين البريد الإلكتروني.";
+        }
+
+        if (message.contains("invalid_additional_phone")) {
+            return "تحقق من أرقام الهاتف.";
         }
 
         if (message.contains("23505")
@@ -965,10 +1083,8 @@ public final class AccountActivity extends BaseActivity {
             return "اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.";
         }
 
-        // رسائلنا العربية الجاهزة (مثل انقطاع الإنترنت) تُعرض كما هي.
-        if (!message.startsWith("HTTP")
-                && message.matches(".*[\\u0600-\\u06FF].*")) {
-            return message;
+        if (message.contains("لا يوجد اتصال")) {
+            return "لا يوجد اتصال بالإنترنت. تحقق من اتصالك وحاول مجددًا.";
         }
 
         return GENERIC;
@@ -1031,7 +1147,7 @@ public final class AccountActivity extends BaseActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(14), dp(14), dp(14), dp(14));
-        box.setBackground(round(card, dp(16), true));
+        box.setBackgroundColor(card);
 
         content.addView(box, new LinearLayout.LayoutParams(-1, -2));
         return box;
@@ -1046,6 +1162,17 @@ public final class AccountActivity extends BaseActivity {
         view.setHintTextColor(muted);
         view.setPadding(dp(14), dp(10), dp(14), dp(10));
         view.setBackground(round(input, dp(12), false));
+        return view;
+    }
+
+    private EditText multilineField(String hint) {
+        EditText view = field(hint);
+        view.setSingleLine(false);
+        view.setMinLines(2);
+        view.setGravity(Gravity.TOP | Gravity.START);
+        view.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         return view;
     }
 

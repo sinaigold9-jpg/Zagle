@@ -88,7 +88,7 @@ public final class PrivacySecurityActivity extends BaseActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), dp(8));
-        box.setBackground(rounded(card, dp(16)));
+        box.setBackgroundColor(card);
 
         profileVisible = toggle("ظهور ملفي الشخصي في الاستكشاف");
         lastSeenVisible = toggle("إظهار آخر ظهور");

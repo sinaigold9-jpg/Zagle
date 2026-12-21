@@ -205,7 +205,7 @@ public final class GroupDetailsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
 
         String userId = member.userId;
         if (userId == null || userId.trim().isEmpty()) {
@@ -249,7 +249,7 @@ public final class GroupDetailsActivity extends BaseActivity {
     private View messageCard(String message) {
         TextView card = text(message, 14, muted, false);
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
         return card;
     }
 

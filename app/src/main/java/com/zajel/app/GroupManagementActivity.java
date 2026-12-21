@@ -209,7 +209,7 @@ public final class GroupManagementActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
 
         card.addView(text(title, 15, ink, true));
 
@@ -355,7 +355,7 @@ public final class GroupManagementActivity extends BaseActivity {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
 
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
@@ -683,13 +683,7 @@ public final class GroupManagementActivity extends BaseActivity {
     }
     
     private String errorMessage(Exception error) {
-        if (error == null
-                || error.getMessage() == null
-                || error.getMessage().trim().isEmpty()) {
-            return "حدث خطأ أثناء الاتصال بالخدمة.";
-        }
-
-        return error.getMessage();
+        return "تعذر إتمام العملية. تحقق من اتصالك وحاول مرة أخرى.";
     }
     
     private void showMessage(String title, String message) {

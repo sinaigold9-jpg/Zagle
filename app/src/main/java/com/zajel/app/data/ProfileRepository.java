@@ -5,6 +5,7 @@ import android.net.Uri;
 import com.zajel.app.domain.Profile;
 
 import java.io.File;
+import java.util.List;
 
 public interface ProfileRepository {
 
@@ -33,8 +34,13 @@ public interface ProfileRepository {
     void updateIdentity(
             String displayName,
             String username,
-            String backupEmail,
-            String backupPhone,
+            Callback<Profile> cb
+    );
+
+    void updateAccountDetails(
+            List<String> additionalEmails,
+            List<String> additionalPhones,
+            String birthDate,
             Callback<Profile> cb
     );
 

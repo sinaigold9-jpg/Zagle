@@ -1,5 +1,9 @@
 package com.zajel.app.domain;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 public final class Profile {
 
     public final String id;
@@ -11,13 +15,14 @@ public final class Profile {
     public final String displayNameChangedAt;
     public final String usernameChangedAt;
 
-    public final String backupEmail;
-    public final String backupPhone;
+    public final List<String> additionalEmails;
+    public final List<String> additionalPhones;
+    public final String birthDate;
     public final String bio;
 
-    // للحفاظ على توافق الملفات الحالية.
     public Profile(String i, String u, String d, String a) {
-        this(i, u, d, a, "", "", "", "", "");
+        this(i, u, d, a, "", "", Collections.emptyList(),
+                Collections.emptyList(), "", "");
     }
 
     public Profile(
@@ -27,8 +32,9 @@ public final class Profile {
             String avatarUrl,
             String displayNameChangedAt,
             String usernameChangedAt,
-            String backupEmail,
-            String backupPhone,
+            List<String> additionalEmails,
+            List<String> additionalPhones,
+            String birthDate,
             String bio
     ) {
         this.id = nz(id);
@@ -37,9 +43,24 @@ public final class Profile {
         this.avatarUrl = nz(avatarUrl);
         this.displayNameChangedAt = nz(displayNameChangedAt);
         this.usernameChangedAt = nz(usernameChangedAt);
-        this.backupEmail = nz(backupEmail);
-        this.backupPhone = nz(backupPhone);
+        this.additionalEmails = immutableCopy(additionalEmails);
+        this.additionalPhones = immutableCopy(additionalPhones);
+        this.birthDate = nz(birthDate);
         this.bio = nz(bio);
+    }
+
+    private static List<String> immutableCopy(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<String> copy = new ArrayList<>();
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) {
+                copy.add(value.trim());
+            }
+        }
+        return Collections.unmodifiableList(copy);
     }
 
     private static String nz(String value) {

@@ -66,7 +66,7 @@ public final class FriendRequestsActivity extends BaseActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(dp(20), dp(24), dp(20), dp(24));
-        card.setBackground(rounded(surface, dp(16)));
+        card.setBackgroundColor(surface);
 
         TextView heading = text(
                 "تواصل مع أي مستخدم", 20, ink, true);

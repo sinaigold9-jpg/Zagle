@@ -111,8 +111,8 @@ public final class BackupActivity extends BaseActivity {
         root.addView(title);
 
         TextView info = text(
-                "تُصدَّر محادثاتك ورسائلك من Supabase، وتُشفَّر على "
-                        + "جهازك بكلمة سر تختارها، ثم تُرفع إلى مجلد "
+                "تُشفَّر محادثاتك ورسائلك على جهازك بكلمة سر تختارها، "
+                        + "ثم تُرفع إلى مجلد "
                         + "التطبيق الخاص في حساب Google Drive الخاص بك.\n\n"
                         + "كلمة السر لا تُحفظ في أي مكان ولا يمكن "
                         + "استرجاعها. إن نسيتها فلن تُفتح النسخ.\n\n"
@@ -312,7 +312,7 @@ public final class BackupActivity extends BaseActivity {
 
         String userId = currentUserId();
 
-        showStatus("جارٍ جلب المحادثات والرسائل من Supabase...");
+        showStatus("جارٍ تجهيز النسخة الاحتياطية...");
 
         JSONObject backup = new SupabaseBackupExporter(
                 getApplicationContext()).exportCurrentUser();
@@ -671,13 +671,7 @@ public final class BackupActivity extends BaseActivity {
     }
 
     private static String safeMessage(Throwable error) {
-        String message = error == null ? null : error.getMessage();
-
-        if (message == null || message.trim().isEmpty()) {
-            return "خطأ غير معروف";
-        }
-
-        return message;
+        return "تحقق من اتصالك وصلاحياتك وحاول مرة أخرى.";
     }
 
     @Override

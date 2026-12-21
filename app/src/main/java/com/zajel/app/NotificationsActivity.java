@@ -304,7 +304,7 @@ public final class NotificationsActivity extends Activity {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setPadding(dp(16), dp(12), dp(16), dp(12));
-        item.setBackground(rounded(cardColor, dp(14)));
+        item.setBackgroundColor(cardColor);
 
         LinearLayout.LayoutParams itemParams =
                 new LinearLayout.LayoutParams(

@@ -83,7 +83,7 @@ public final class AppearanceActivity extends BaseActivity {
         LinearLayout themeCard = new LinearLayout(this);
         themeCard.setOrientation(LinearLayout.VERTICAL);
         themeCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        themeCard.setBackground(round(card, dp(16), true));
+        themeCard.setBackgroundColor(card);
         themeCard.addView(buildThemeSelector());
         content.addView(themeCard, new LinearLayout.LayoutParams(-1, -2));
 
@@ -95,7 +95,7 @@ public final class AppearanceActivity extends BaseActivity {
         templateCard.setOrientation(LinearLayout.HORIZONTAL);
         templateCard.setGravity(Gravity.CENTER_VERTICAL);
         templateCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        templateCard.setBackground(round(card, dp(16), true));
+        templateCard.setBackgroundColor(card);
 
         TextView templatePreview = text("زاجل", 18, accentText, true);
         templatePreview.setGravity(Gravity.CENTER);

@@ -205,7 +205,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
             empty.setOrientation(LinearLayout.VERTICAL);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(20), dp(30), dp(20), dp(30));
-            empty.setBackground(round(surface, dp(14)));
+            empty.setBackgroundColor(surface);
 
             TextView symbol = text("✓", 30, accent, true);
             symbol.setGravity(Gravity.CENTER);
@@ -243,7 +243,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(15), dp(14), dp(15), dp(14));
-        card.setBackground(round(surface, dp(14)));
+        card.setBackgroundColor(surface);
 
         TextView user = text(
                 "معرّف المستخدم: " + safe(request.userId),
@@ -481,12 +481,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
     }
 
     private String errorMessage(Exception error) {
-        if (error == null || error.getMessage() == null
-                || error.getMessage().trim().isEmpty()) {
-            return "حدث خطأ غير معروف. حاول مرة أخرى.";
-        }
-
-        return error.getMessage();
+        return "تعذر إتمام الطلب. تحقق من اتصالك وحاول مرة أخرى.";
     }
 
     private int dp(float value) {

@@ -127,11 +127,11 @@ public final class SupabaseMessageRequestRepository {
         }
 
         if (text.contains("message_request_limit_reached")) {
-            return "خطأ قديم متعلق بحد الرسائل؛ حدّث إعدادات الخادم.";
+            return "وصلت إلى حد طلبات المراسلة. حاول مرة أخرى لاحقًا.";
         }
 
         if (text.contains("user_disallows_message_requests")) {
-            return "خطأ قديم متعلق بطلبات الرسائل؛ حدّث إعدادات الخادم.";
+            return "لا يستقبل هذا المستخدم طلبات مراسلة جديدة.";
         }
 
         return "تعذر تنفيذ العملية. تحقق من الاتصال ثم حاول مجددًا.";

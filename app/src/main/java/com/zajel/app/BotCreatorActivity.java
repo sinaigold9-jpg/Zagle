@@ -245,9 +245,6 @@ public final class BotCreatorActivity extends BaseActivity {
     }
 
     private String safeMessage(Exception error) {
-        String message = error == null ? null : error.getMessage();
-        return message == null || message.trim().isEmpty()
-                ? "تحقق من اتصالك وإعدادات Supabase."
-                : message;
+        return "تعذر إنشاء البوت الآن. تحقق من اتصالك وحاول مرة أخرى.";
     }
 }

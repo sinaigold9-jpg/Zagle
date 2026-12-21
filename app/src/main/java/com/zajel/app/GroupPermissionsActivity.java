@@ -228,7 +228,7 @@ public final class GroupPermissionsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackground(round(surface, dp(12)));
+        card.setBackgroundColor(surface);
 
         Switch toggle = new Switch(this);
         toggle.setText(title);
@@ -605,13 +605,7 @@ public final class GroupPermissionsActivity extends BaseActivity {
     }
     
     private String errorMessage(Exception error) {
-        if (error == null
-                || error.getMessage() == null
-                || error.getMessage().trim().isEmpty()) {
-            return "حدث خطأ أثناء الاتصال بالخدمة.";
-        }
-
-        return error.getMessage();
+        return "تعذر تحميل الصلاحيات أو حفظها. تحقق من اتصالك وحاول مرة أخرى.";
     }
 
     private View separator() {

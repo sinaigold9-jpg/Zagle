@@ -379,7 +379,7 @@ public final class GroupsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(round(surface, dp(16)));
+        card.setBackgroundColor(surface);
         card.setClickable(true);
         card.setFocusable(true);
 
@@ -515,17 +515,7 @@ public final class GroupsActivity extends BaseActivity {
     }
 
     private String errorMessage(Exception error) {
-        if (error == null) {
-            return "حدث خطأ غير معروف.";
-        }
-
-        String message = error.getMessage();
-
-        if (message == null || message.trim().isEmpty()) {
-            return "لم يقدّم الخادم تفاصيل إضافية عن الخطأ.";
-        }
-
-        return message;
+        return "تعذر إتمام العملية. تحقق من اتصالك وحاول مرة أخرى.";
     }
 
     private String currentUserId() {
@@ -538,7 +528,7 @@ public final class GroupsActivity extends BaseActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(18), dp(16), dp(18));
-        card.setBackground(round(surface, dp(16)));
+        card.setBackgroundColor(surface);
 
         card.addView(text(title, 17, ink, true));
 

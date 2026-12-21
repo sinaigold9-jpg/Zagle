@@ -1231,16 +1231,6 @@ public final class CallActivity extends BaseActivity {
 
     /** رسالة عربية من الخادم إن وُجدت، وإلا رسالة عامة. */
     private String message(Exception error) {
-        String text = error.getMessage();
-
-        if (text != null && !text.isEmpty()) {
-            int first = text.codePointAt(0);
-
-            if (first >= 0x0600 && first <= 0x06FF) {
-                return text;
-            }
-        }
-
         return getString(R.string.call_failed);
     }
 

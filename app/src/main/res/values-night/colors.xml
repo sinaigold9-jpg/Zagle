@@ -5,8 +5,8 @@
     <color name="zajel_surface">#161B22</color>
     <color name="zajel_background">#0D1117</color>
     <color name="zajel_card">#161B22</color>
-    <color name="zajel_accent">#49B6A5</color>
-    <color name="zajel_accent_text">#08201C</color>
-    <color name="zajel_divider">#2A313B</color>
-    <color name="zajel_input">#222A33</color>
+    <color name="zajel_accent">#8ACD7D</color>
+    <color name="zajel_accent_text">#172716</color>
+    <color name="zajel_divider">#303B2E</color>
+    <color name="zajel_input">#202A1F</color>
 </resources>

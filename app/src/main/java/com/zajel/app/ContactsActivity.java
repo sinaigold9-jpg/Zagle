@@ -209,7 +209,7 @@ public final class ContactsActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(round(card, dp(14)));
+        row.setBackgroundColor(card);
 
         LinearLayout.LayoutParams rowParams =
                 new LinearLayout.LayoutParams(-1, -2);

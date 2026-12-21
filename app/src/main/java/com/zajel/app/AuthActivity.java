@@ -616,10 +616,9 @@ public final class AuthActivity extends Activity {
             return "رمز التحقق غير صحيح أو انتهت صلاحيته.";
         }
 
-        // رسائلنا العربية الجاهزة (مثل انقطاع الإنترنت) تُعرض كما هي.
-        if (!lower.startsWith("http")
-                && message.matches(".*[\\u0600-\\u06FF].*")) {
-            return message;
+        if (lower.contains("network")
+                || lower.contains("connection")) {
+            return "تعذر الاتصال. تحقق من الإنترنت وحاول مجددًا.";
         }
 
         return GENERIC_ERROR;

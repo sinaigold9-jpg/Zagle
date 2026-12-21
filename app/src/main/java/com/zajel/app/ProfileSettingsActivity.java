@@ -122,7 +122,7 @@ public final class ProfileSettingsActivity extends BaseActivity {
         content.addView(
                 navigationRow(
                         "الإشعارات",
-                        "الرسائل والمجموعات والغرف والتنبيهات العامة",
+                        "الرسائل والمجموعات",
                         NotificationSettingsActivity.class),
                 new LinearLayout.LayoutParams(-1, -2));
 
@@ -151,7 +151,7 @@ public final class ProfileSettingsActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(14), dp(16), dp(14));
-        row.setBackground(round(card, dp(16), true));
+        row.setBackgroundColor(card);
         row.setClickable(true);
         row.setFocusable(true);
 

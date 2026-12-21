@@ -1199,11 +1199,11 @@ public final class ChatActivity extends BaseActivity {
         }
 
         if (code.contains("request_failed_503")) {
-            return "خادم الملفات غير مهيّأ بعد.";
+            return "تعذر إرسال الملف الآن. حاول مرة أخرى لاحقًا.";
         }
 
         if (code.contains("request_failed_404")) {
-            return "مسار الرفع غير موجود على الخادم.";
+            return "تعذر إرسال الملف. حدّث التطبيق وحاول مرة أخرى.";
         }
 
         if (code.contains("request_failed_413")
@@ -1216,14 +1216,14 @@ public final class ChatActivity extends BaseActivity {
         }
 
         if (code.contains("backblaze_upload_failed_")) {
-            return "رفض خادم الملفات استلام الملف.";
+            return "تعذر إرسال الملف. تحقق من اتصالك وحاول مجددًا.";
         }
 
         if (code.contains("HTTP ")) {
-            return "تم رفع الملف لكن فشل حفظ الرسالة.";
+            return "تعذر حفظ الرسالة بعد رفع الملف. حاول مرة أخرى.";
         }
 
-        return "مشكلة في الاتصال أو خطأ غير متوقع.";
+        return "تعذر إرسال الملف. تحقق من اتصالك وحاول مجددًا.";
     }
 
     private void startCall(boolean video) {

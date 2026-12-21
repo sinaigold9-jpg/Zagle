@@ -64,6 +64,7 @@ public final class ProfileActivity extends BaseActivity {
     private TextView avatarAction;
     private TextView profileName;
     private TextView username;
+    private TextView birthDateView;
     private TextView bioView;
     private LinearLayout profileActions;
     private TextView profileStatus;
@@ -267,6 +268,12 @@ public final class ProfileActivity extends BaseActivity {
         username.setVisibility(View.GONE);
         content.addView(username);
 
+        birthDateView = text("", 13, muted, false);
+        birthDateView.setGravity(Gravity.CENTER);
+        birthDateView.setPadding(0, dp(2), 0, dp(8));
+        birthDateView.setVisibility(View.GONE);
+        content.addView(birthDateView);
+
         bioView = text("أضف نبذة عنك", 15, muted, false);
         bioView.setGravity(Gravity.CENTER);
         bioView.setMaxWidth(dp(300));
@@ -404,8 +411,12 @@ public final class ProfileActivity extends BaseActivity {
 
         boolean hasEmail = !emailText.isEmpty();
         boolean hasPhone = !phoneText.isEmpty();
+        boolean hasAdditional = ownProfile
+                && currentProfile != null
+                && (!currentProfile.additionalEmails.isEmpty()
+                || !currentProfile.additionalPhones.isEmpty());
 
-        if (!hasEmail && !hasPhone) {
+        if (!hasEmail && !hasPhone && !hasAdditional) {
             if (contactsKnown) {
                 contactBox.addView(contactRow("البريد الإلكتروني",
                         "غير متاح", false));
@@ -421,6 +432,17 @@ public final class ProfileActivity extends BaseActivity {
         if (hasPhone) {
             contactBox.addView(contactRow(
                     "رقم الهاتف", phoneText, hasEmail));
+        }
+
+        if (ownProfile && currentProfile != null) {
+            for (String email : currentProfile.additionalEmails) {
+                contactBox.addView(contactRow(
+                        "بريد إلكتروني إضافي", email, true));
+            }
+            for (String phone : currentProfile.additionalPhones) {
+                contactBox.addView(contactRow(
+                        "رقم هاتف إضافي", phone, true));
+            }
         }
     }
 
@@ -828,6 +850,18 @@ public final class ProfileActivity extends BaseActivity {
                     ? (ownProfile ? "أضف نبذة عنك" : "لا توجد نبذة")
                     : bio);
         }
+        if (birthDateView != null) {
+            if (profile.birthDate == null || profile.birthDate.isEmpty()) {
+                birthDateView.setVisibility(View.GONE);
+            } else {
+                birthDateView.setText("تاريخ الميلاد: "
+                        + displayBirthDate(profile.birthDate));
+                birthDateView.setVisibility(View.VISIBLE);
+            }
+        }
+        if (ownProfile && contactsKnown) {
+            renderContacts();
+        }
         updateInitial();
     }
 
@@ -1151,11 +1185,15 @@ public final class ProfileActivity extends BaseActivity {
     }
 
     private String errorMessage(Exception error) {
-        String message = error == null ? null : error.getMessage();
+        return "تعذر إتمام العملية. تحقق من اتصالك وحاول مرة أخرى.";
+    }
 
-        return message == null || message.trim().isEmpty()
-                ? "حاول مرة أخرى."
-                : message;
+    private String displayBirthDate(String value) {
+        String[] parts = value.split("-");
+        if (parts.length == 3) {
+            return parts[2] + "/" + parts[1] + "/" + parts[0];
+        }
+        return value;
     }
 
     private void openLogin() {

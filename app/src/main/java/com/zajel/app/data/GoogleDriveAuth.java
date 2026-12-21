@@ -170,12 +170,6 @@ public final class GoogleDriveAuth {
     }
 
     private static String safeMessage(Throwable error) {
-        if (error == null
-                || error.getMessage() == null
-                || error.getMessage().trim().isEmpty()) {
-            return "خطأ غير معروف";
-        }
-
-        return error.getMessage();
+        return "تحقق من اتصالك وحاول مرة أخرى.";
     }
 }

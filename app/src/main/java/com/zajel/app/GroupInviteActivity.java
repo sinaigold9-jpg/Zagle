@@ -449,7 +449,7 @@ public final class GroupInviteActivity extends BaseActivity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(4), dp(10), dp(4));
-            row.setBackground(round(surface, dp(12)));
+            row.setBackgroundColor(surface);
             row.setTag(userId);
             row.addView(checkBox);
 

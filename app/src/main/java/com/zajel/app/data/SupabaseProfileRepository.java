@@ -23,6 +23,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,7 +48,7 @@ public final class SupabaseProfileRepository
     private static final String PROFILE_COLUMNS =
             "id,username,display_name,avatar_url,"
                     + "display_name_changed_at,username_changed_at,"
-                    + "backup_email,backup_phone,bio";
+                    + "birth_date,bio";
 
     private final Context appContext;
     private final SupabaseClient api;
@@ -141,8 +144,9 @@ public final class SupabaseProfileRepository
                         nullableString(row, "avatar_url"),
                         nullableString(row, "display_name_changed_at"),
                         nullableString(row, "username_changed_at"),
-                        nullableString(row, "backup_email"),
-                        nullableString(row, "backup_phone"),
+                        Collections.emptyList(),
+                        Collections.emptyList(),
+                        nullableString(row, "birth_date"),
                         nullableString(row, "bio")
                 );
 
@@ -217,8 +221,6 @@ public final class SupabaseProfileRepository
     public void updateIdentity(
             String displayName,
             String username,
-            String backupEmail,
-            String backupPhone,
             Callback<Profile> callback
     ) {
         executor.execute(() -> {
@@ -249,14 +251,6 @@ public final class SupabaseProfileRepository
                     );
                 }
 
-                if (backupEmail != null) {
-                    body.put("backup_email", nullIfBlank(backupEmail));
-                }
-
-                if (backupPhone != null) {
-                    body.put("backup_phone", nullIfBlank(backupPhone));
-                }
-
                 if (body.length() > 0) {
                     api.request(
                             "PATCH",
@@ -272,6 +266,49 @@ public final class SupabaseProfileRepository
                 cache.save(session.userId, saved);
                 callback.success(saved);
 
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void updateAccountDetails(
+            List<String> additionalEmails,
+            List<String> additionalPhones,
+            String birthDate,
+            Callback<Profile> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+                if (!NetworkStatus.isOnline(appContext)) {
+                    throw new IOException(
+                            "لا يوجد اتصال بالإنترنت الآن.");
+                }
+
+                JSONObject contacts = new JSONObject()
+                        .put("user_id", session.userId)
+                        .put("emails", jsonArray(additionalEmails))
+                        .put("phones", jsonArray(additionalPhones));
+                api.request(
+                        "POST",
+                        "/rest/v1/profile_additional_contacts"
+                                + "?on_conflict=user_id",
+                        session.accessToken,
+                        contacts);
+
+                api.request(
+                        "PATCH",
+                        profilePath(session),
+                        session.accessToken,
+                        new JSONObject().put("birth_date",
+                                isBlank(birthDate)
+                                        ? JSONObject.NULL : birthDate.trim()));
+
+                Profile saved = fetch(session);
+                cache.save(session.userId, saved);
+                callback.success(saved);
             } catch (Exception error) {
                 callback.error(error);
             }
@@ -747,6 +784,17 @@ public final class SupabaseProfileRepository
             );
         }
 
+        JSONObject contactsResponse = api.request(
+                "GET",
+                "/rest/v1/profile_additional_contacts?user_id=eq."
+                        + session.userId
+                        + "&select=emails,phones&limit=1",
+                session.accessToken,
+                null);
+        JSONArray contactsRows = contactsResponse.optJSONArray("rows");
+        JSONObject contacts = contactsRows == null
+                ? null : contactsRows.optJSONObject(0);
+
         return new Profile(
                 session.userId,
                 nullableString(row, "username"),
@@ -754,8 +802,9 @@ public final class SupabaseProfileRepository
                 nullableString(row, "avatar_url"),
                 nullableString(row, "display_name_changed_at"),
                 nullableString(row, "username_changed_at"),
-                nullableString(row, "backup_email"),
-                nullableString(row, "backup_phone"),
+                stringArray(contacts, "emails"),
+                stringArray(contacts, "phones"),
+                nullableString(row, "birth_date"),
                 nullableString(row, "bio")
         );
     }
@@ -821,6 +870,32 @@ public final class SupabaseProfileRepository
 
         String value = row.optString(key, "");
         return "null".equalsIgnoreCase(value) ? "" : value.trim();
+    }
+
+    private List<String> stringArray(JSONObject row, String key) {
+        List<String> result = new ArrayList<>();
+        JSONArray values = row == null ? null : row.optJSONArray(key);
+        if (values != null) {
+            for (int i = 0; i < values.length(); i++) {
+                String value = values.optString(i, "").trim();
+                if (!value.isEmpty()) {
+                    result.add(value);
+                }
+            }
+        }
+        return result;
+    }
+
+    private JSONArray jsonArray(List<String> values) {
+        JSONArray result = new JSONArray();
+        if (values != null) {
+            for (String value : values) {
+                if (!isBlank(value)) {
+                    result.put(value.trim());
+                }
+            }
+        }
+        return result;
     }
 
     private static boolean isBlank(String value) {

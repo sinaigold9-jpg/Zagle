@@ -3,10 +3,10 @@
     <color name="zajel_ink">#17212B</color>
     <color name="zajel_muted">#667085</color>
     <color name="zajel_surface">#FFFFFF</color>
-    <color name="zajel_background">#F7F8FA</color>
-    <color name="zajel_card">#FFFFFF</color>
-    <color name="zajel_accent">#087F73</color>
-    <color name="zajel_accent_text">#FFFFFF</color>
-    <color name="zajel_divider">#E7EAEE</color>
-    <color name="zajel_input">#F0F2F5</color>
+    <color name="zajel_background">#F4F7F2</color>
+    <color name="zajel_card">#EEF4EA</color>
+    <color name="zajel_accent">#80BC72</color>
+    <color name="zajel_accent_text">#1D351B</color>
+    <color name="zajel_divider">#DCE5D8</color>
+    <color name="zajel_input">#E8EFE4</color>
 </resources>
