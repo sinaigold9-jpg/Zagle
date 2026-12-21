@@ -1020,7 +1020,7 @@ public final class MainActivity extends BaseActivity {
         AvatarLoader.get(this).bind(
                 avatarImage,
                 initial,
-                conversation.peerAvatarUrl,
+                conversation.peerAvatar,
                 title);
 
         row.addView(
@@ -1093,7 +1093,7 @@ public final class MainActivity extends BaseActivity {
                 safeTitle(conversation.title));
         intent.putExtra(
                 ChatActivity.EXTRA_PEER_AVATAR,
-                conversation.peerAvatarUrl);
+                conversation.peerAvatar);
         intent.putExtra(
                 ChatActivity.EXTRA_PEER_NAME,
                 safeTitle(conversation.title));
