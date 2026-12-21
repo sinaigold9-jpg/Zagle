@@ -86,8 +86,10 @@ public final class ChannelsActivity extends BaseActivity {
         }
 
         Uri uri = data.getData();
-        String mimeType = getContentResolver().getType(uri);
-        if (mimeType == null) mimeType = "application/octet-stream";
+        String detectedMimeType = getContentResolver().getType(uri);
+final String mimeType = detectedMimeType == null
+        ? "application/octet-stream"
+        : detectedMimeType;
 
         AppExecutors.network().execute(() -> {
             try {
