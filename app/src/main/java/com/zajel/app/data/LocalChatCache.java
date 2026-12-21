@@ -36,6 +36,82 @@ public final class LocalChatCache {
         );
     }
 
+    // ───────────── conversation list ─────────────
+
+    public synchronized void saveConversations(
+            String userId,
+            List<Conversation> conversations
+    ) {
+        if (isBlank(userId) || conversations == null) {
+            return;
+        }
+
+        try {
+            JSONArray array = new JSONArray();
+
+            for (Conversation conversation : conversations) {
+                if (conversation == null || isBlank(conversation.id)) {
+                    continue;
+                }
+
+                array.put(new JSONObject()
+                        .put("id", nz(conversation.id))
+                        .put("title", nz(conversation.title))
+                        .put("direct", conversation.direct)
+                        .put("last_message", nz(conversation.lastMessage))
+                        .put("last_message_at", nz(conversation.lastMessageAt))
+                        .put("last_message_type", nz(conversation.lastMessageType))
+                        .put("peer_id", nz(conversation.peerId))
+                        .put("peer_avatar_url", nz(conversation.peerAvatarUrl)));
+            }
+
+            prefs.edit()
+                    .putString(conversationsKey(userId), array.toString())
+                    .apply();
+        } catch (Exception ignored) {
+            // Cache writes must never block chat usage.
+        }
+    }
+
+    public synchronized List<Conversation> loadConversations(String userId) {
+        if (isBlank(userId)) {
+            return null;
+        }
+
+        String raw = prefs.getString(conversationsKey(userId), null);
+
+        if (raw == null) {
+            return null;
+        }
+
+        try {
+            JSONArray array = new JSONArray(raw);
+            List<Conversation> result = new ArrayList<>();
+
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+
+                result.add(new Conversation(
+                        item.optString("id"),
+                        item.optString("title"),
+                        item.optBoolean("direct", false),
+                        item.optString("last_message", null),
+                        item.optString("last_message_at", null),
+                        item.optString("last_message_type", null),
+                        item.optString("peer_id", ""),
+                        item.optString("peer_avatar_url", "")
+                ));
+            }
+
+            return result;
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
     // ───────────── direct conversation per friend ─────────────
 
     public synchronized void saveDirectConversation(
@@ -305,6 +381,10 @@ public final class LocalChatCache {
 
     private static String dmKey(String userId, String friendId) {
         return "dm:" + userId + ":" + friendId;
+    }
+
+    private static String conversationsKey(String userId) {
+        return "conversations:" + userId;
     }
 
     private static String messagesKey(String userId, String conversationId) {

@@ -86,7 +86,7 @@ public final class TwoFactorActivity extends BaseActivity {
         header.addView(back);
 
         header.addView(
-                text("المصادقة الثنائية", 19, ink, true),
+                text("المصادقة الثنائية", 10, ink, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
 
         root.addView(header);

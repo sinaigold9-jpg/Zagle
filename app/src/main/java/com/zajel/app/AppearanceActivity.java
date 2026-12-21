@@ -56,7 +56,7 @@ public final class AppearanceActivity extends BaseActivity {
         ImageButton back = createBackButton(accent);
         header.addView(back);
 
-        TextView title = text("المظهر", 19, ink, true);
+        TextView title = text("المظهر", 10, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -86,6 +86,37 @@ public final class AppearanceActivity extends BaseActivity {
         themeCard.setBackground(round(card, dp(16), true));
         themeCard.addView(buildThemeSelector());
         content.addView(themeCard, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView templateTitle = text("قالب زاجل", 14, muted, true);
+        templateTitle.setPadding(dp(4), dp(24), dp(4), dp(8));
+        content.addView(templateTitle);
+
+        LinearLayout templateCard = new LinearLayout(this);
+        templateCard.setOrientation(LinearLayout.HORIZONTAL);
+        templateCard.setGravity(Gravity.CENTER_VERTICAL);
+        templateCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        templateCard.setBackground(round(card, dp(16), true));
+
+        TextView templatePreview = text("زاجل", 18, accentText, true);
+        templatePreview.setGravity(Gravity.CENTER);
+        templatePreview.setBackground(round(accent, dp(14), false));
+        templatePreview.setPadding(dp(12), dp(18), dp(12), dp(18));
+        templateCard.addView(
+                templatePreview,
+                new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+        TextView templateInfo = text(
+                "القالب الحالي\nيمكن توسيعه وإضافة قوالب جديدة لاحقًا",
+                13,
+                ink,
+                false);
+        templateInfo.setPadding(dp(12), 0, dp(12), 0);
+        templateCard.addView(
+                templateInfo,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        content.addView(templateCard,
+                new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
     }

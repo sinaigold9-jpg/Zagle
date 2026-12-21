@@ -42,6 +42,9 @@ import com.zajel.app.ui.AttachmentBinder;
 import com.zajel.app.ui.CallBubble;
 import com.zajel.app.ui.ChatIcons;
 import com.zajel.app.ui.VoiceRecorder;
+import com.zajel.app.ui.AvatarLoader;
+import android.widget.ImageView;
+import android.widget.FrameLayout;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -59,6 +62,12 @@ public final class ChatActivity extends BaseActivity {
 
     public static final String EXTRA_CONVERSATION_TITLE =
             "com.zajel.app.CONVERSATION_TITLE";
+
+    public static final String EXTRA_PEER_AVATAR =
+            "com.zajel.app.extra.PEER_AVATAR";
+
+    public static final String EXTRA_PEER_NAME =
+            "com.zajel.app.extra.PEER_NAME";
 
     private static final String EXTRA_GROUP_ID =
             "com.zajel.app.extra.GROUP_ID";
@@ -79,6 +88,8 @@ public final class ChatActivity extends BaseActivity {
 
     private String conversationId;
     private String conversationTitle;
+    private String peerAvatarUrl;
+    private String peerName;
     private String currentUserId;
     private String groupId;
     private String currentGroupRole = "member";
@@ -148,6 +159,10 @@ public final class ChatActivity extends BaseActivity {
                 getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         conversationTitle =
                 getIntent().getStringExtra(EXTRA_CONVERSATION_TITLE);
+        peerAvatarUrl =
+                getIntent().getStringExtra(EXTRA_PEER_AVATAR);
+        peerName =
+                getIntent().getStringExtra(EXTRA_PEER_NAME);
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
 
         if (conversationId == null || conversationId.trim().isEmpty()) {
@@ -287,7 +302,34 @@ public final class ChatActivity extends BaseActivity {
         ImageButton back = createBackButton(ink);
         header.addView(back, ChatIcons.box(this, 40, 0));
 
-        TextView title = text(conversationTitle, 18, ink, true);
+        FrameLayout peerAvatarBox = new FrameLayout(this);
+        peerAvatarBox.setBackground(rounded(inputColor, dp(20)));
+
+        TextView peerInitial =
+                text(firstLetter(safeName(peerName, conversationTitle)),
+                        16, accent, true);
+        peerInitial.setGravity(Gravity.CENTER);
+        peerAvatarBox.addView(
+                peerInitial,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView peerAvatar = new ImageView(this);
+        peerAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        peerAvatar.setVisibility(View.GONE);
+        peerAvatarBox.addView(
+                peerAvatar,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        AvatarLoader.get(this).bind(
+                peerAvatar,
+                peerInitial,
+                peerAvatarUrl,
+                safeName(peerName, conversationTitle));
+        header.addView(
+                peerAvatarBox,
+                ChatIcons.box(this, 40, 4));
+
+        TextView title = text(conversationTitle, 10, ink, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(8), 0, dp(8), 0);
@@ -1427,6 +1469,22 @@ public final class ChatActivity extends BaseActivity {
         drawable.setCornerRadius(radius);
 
         return drawable;
+    }
+
+    private String safeName(String... values) {
+        if (values != null) {
+            for (String value : values) {
+                if (value != null && !value.trim().isEmpty()) {
+                    return value.trim();
+                }
+            }
+        }
+        return "مستخدم";
+    }
+
+    private String firstLetter(String value) {
+        String safe = safeName(value);
+        return safe.substring(0, Math.min(1, safe.length()));
     }
     
     private int dp(float value) {

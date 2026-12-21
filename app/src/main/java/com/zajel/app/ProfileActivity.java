@@ -336,7 +336,7 @@ public final class ProfileActivity extends BaseActivity {
                     new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
 
-        TextView title = text("الملف الشخصي", 19, ink, true);
+        TextView title = text("الملف الشخصي", 10, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(-2, -2));
 
@@ -863,15 +863,8 @@ public final class ProfileActivity extends BaseActivity {
             return;
         }
 
-        decoder.execute(() -> {
-            Bitmap bitmap = decode(file);
-
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    setAvatarBitmap(bitmap);
-                }
-            });
-        });
+        Bitmap bitmap = decode(file);
+        setAvatarBitmap(bitmap);
     }
 
     /** ينزّل الصورة الحالية من Backblaze إن لم تكن محفوظة على الجهاز. */

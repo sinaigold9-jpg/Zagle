@@ -84,7 +84,7 @@ public final class GroupsActivity extends BaseActivity {
         android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
 
-        TextView title = text("المجموعات", 21, ink, true);
+        TextView title = text("المجموعات", 10, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(
                 title, new LinearLayout.LayoutParams(0, -2, 1f));

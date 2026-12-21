@@ -132,23 +132,117 @@ public final class SupabaseChatRepository implements ChatRepository {
                             }
                         }
 
+                        String peerId = "";
+                        String peerName = "";
+                        String peerAvatar = "";
+
+                        if (c.optBoolean("is_direct", false)) {
+                            JSONObject members = api.request(
+                                    "GET",
+                                    "/rest/v1/conversation_members"
+                                            + "?conversation_id=eq."
+                                            + c.optString("id")
+                                            + "&select=user_id",
+                                    u.accessToken,
+                                    null
+                            );
+
+                            JSONArray memberRows =
+                                    members.optJSONArray("rows");
+
+                            if (memberRows != null) {
+                                for (int m = 0;
+                                     m < memberRows.length();
+                                     m++) {
+                                    JSONObject member =
+                                            memberRows.optJSONObject(m);
+                                    if (member == null) {
+                                        continue;
+                                    }
+
+                                    String memberId =
+                                            member.optString("user_id");
+                                    if (!memberId.isEmpty()
+                                            && !memberId.equals(u.userId)) {
+                                        peerId = memberId;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (!peerId.isEmpty()) {
+                                JSONObject profileResponse = api.request(
+                                        "GET",
+                                        "/rest/v1/profiles"
+                                                + "?id=eq."
+                                                + peerId
+                                                + "&select=id,display_name,"
+                                                + "avatar_url&limit=1",
+                                        u.accessToken,
+                                        null
+                                );
+                                JSONArray profileRows =
+                                        profileResponse.optJSONArray("rows");
+                                if (profileRows != null
+                                        && profileRows.length() > 0) {
+                                    JSONObject profile =
+                                            profileRows.optJSONObject(0);
+                                    if (profile != null) {
+                                        peerName =
+                                                profile.optString(
+                                                        "display_name", "");
+                                        peerAvatar =
+                                                profile.optString(
+                                                        "avatar_url", "");
+                                    }
+                                }
+                            }
+
+                            if (!peerName.isEmpty()) {
+                                c.put("title", peerName);
+                            }
+                        }
+
                         out.add(new Conversation(
                                 c.optString("id"),
                                 c.optString("title"),
                                 c.optBoolean("is_direct"),
                                 lastMessage,
                                 lastMessageAt,
-                                lastMessageType
+                                lastMessageType,
+                                peerId,
+                                peerAvatar
                         ));
                     }
                 }
 
+                chatCache.saveConversations(u.userId, out);
                 cb.success(out);
 
             } catch (Exception e) {
+                try {
+                    UserSession u = required();
+                    List<Conversation> cached =
+                            chatCache.loadConversations(u.userId);
+                    if (cached != null) {
+                        cb.success(cached);
+                        return;
+                    }
+                } catch (Exception ignored) {
+                }
                 cb.error(e);
             }
         });
+    }
+
+    @Override
+    public List<Conversation> cachedConversations() {
+        try {
+            UserSession user = required();
+            return chatCache.loadConversations(user.userId);
+        } catch (Exception error) {
+            return null;
+        }
     }
 
     @Override

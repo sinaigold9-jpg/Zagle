@@ -295,6 +295,12 @@ public final class MainActivity extends BaseActivity {
                 open(NotificationsActivity.class));
         addHeaderButton(iconsRow, notificationsButton);
 
+        HeaderIconView profileButton =
+                new HeaderIconView("profile", "الملف الشخصي");
+        profileButton.setOnClickListener(v ->
+                open(ProfileActivity.class));
+        addHeaderButton(iconsRow, profileButton);
+
         header.addView(
                 iconsRow,
                 new LinearLayout.LayoutParams(-1, -2));
@@ -397,7 +403,7 @@ public final class MainActivity extends BaseActivity {
         sectionHeader.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView sectionTitle =
-                text("المحادثات", 21, ink, true);
+                text("المحادثات", 10, ink, true);
 
         sectionHeader.addView(
                 sectionTitle,
@@ -422,7 +428,8 @@ public final class MainActivity extends BaseActivity {
         createButton.setBackground(round(accent, dp(30)));
         createButton.setContentDescription(
                 "إنشاء مجموعة أو قناة أو بوت");
-        createButton.setOnClickListener(v -> showCreateMenu());
+        createButton.setOnClickListener(v ->
+                startActivity(BotChatActivity.botFather(this)));
 
         FrameLayout.LayoutParams fabParams =
                 new FrameLayout.LayoutParams(
@@ -822,6 +829,14 @@ public final class MainActivity extends BaseActivity {
                             paint);
                     break;
 
+                case "profile":
+                    canvas.drawCircle(cx, cy - r * 0.32f, r * 0.34f, paint);
+                    canvas.drawArc(
+                            cx - r * 0.72f, cy - r * 0.05f,
+                            cx + r * 0.72f, cy + r * 1.12f,
+                            180, 180, false, paint);
+                    break;
+
                 case "explore":
                     canvas.drawCircle(
                             cx - r * 0.2f, cy - r * 0.2f,
@@ -886,6 +901,12 @@ public final class MainActivity extends BaseActivity {
             return;
         }
 
+        List<Conversation> cached =
+                container.chats.cachedConversations();
+        if (cached != null && !cached.isEmpty()) {
+            renderConversations(cached);
+        }
+
         loadingConversations = true;
         conversationsStatus.setVisibility(View.VISIBLE);
         conversationsStatus.setText("جارٍ تحميل المحادثات...");
@@ -916,14 +937,15 @@ public final class MainActivity extends BaseActivity {
                                 return;
                             }
 
-                            conversationsList.removeAllViews();
-                            conversationRows.clear();
-                            conversationsStatus.setVisibility(View.VISIBLE);
-                            conversationsStatus.setText(
-                                    "تعذر تحميل المحادثات. حاول مرة أخرى.");
-
-                            conversationsStatus.setOnClickListener(
-                                    v -> loadConversations());
+                            List<Conversation> cachedRows =
+                                    container.chats.cachedConversations();
+                            if (cachedRows != null && !cachedRows.isEmpty()) {
+                                renderConversations(cachedRows);
+                            } else {
+                                conversationsList.removeAllViews();
+                                conversationRows.clear();
+                                conversationsStatus.setVisibility(View.GONE);
+                            }
                         });
                     }
                 });
@@ -987,6 +1009,19 @@ public final class MainActivity extends BaseActivity {
         avatarBox.addView(
                 initial,
                 new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView avatarImage = new ImageView(this);
+        avatarImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatarImage.setVisibility(View.GONE);
+        avatarBox.addView(
+                avatarImage,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        AvatarLoader.get(this).bind(
+                avatarImage,
+                initial,
+                conversation.peerAvatarUrl,
+                title);
 
         row.addView(
                 avatarBox,
@@ -1055,6 +1090,12 @@ public final class MainActivity extends BaseActivity {
                 conversation.id);
         intent.putExtra(
                 ChatActivity.EXTRA_CONVERSATION_TITLE,
+                safeTitle(conversation.title));
+        intent.putExtra(
+                ChatActivity.EXTRA_PEER_AVATAR,
+                conversation.peerAvatarUrl);
+        intent.putExtra(
+                ChatActivity.EXTRA_PEER_NAME,
                 safeTitle(conversation.title));
 
         startActivity(intent);
@@ -1180,7 +1221,6 @@ public final class MainActivity extends BaseActivity {
 
         addDrawerItem(items, "المحادثات", MainActivity.class);
         addDrawerItem(items, "جهات الاتصال", ContactsActivity.class);
-        addDrawerItem(items, "الملف الشخصي", ProfileActivity.class);
         addDrawerItem(items, "القنوات", ChannelsActivity.class);
         addDrawerItem(items, "المجموعات", GroupsActivity.class);
         addDrawerItem(items, "النسخ الاحتياطي", BackupActivity.class);

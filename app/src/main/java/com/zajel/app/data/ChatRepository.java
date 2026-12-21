@@ -14,6 +14,11 @@ public interface ChatRepository {
 
     void conversations(Callback<List<Conversation>> cb);
 
+    /** Cached conversations available immediately, including offline. */
+    default List<Conversation> cachedConversations() {
+        return null;
+    }
+
     void ensureSelfConversation(Callback<Conversation> cb);
 
     /**

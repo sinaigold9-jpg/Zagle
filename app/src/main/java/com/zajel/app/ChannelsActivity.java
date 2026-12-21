@@ -166,7 +166,7 @@ final String mimeType = detectedMimeType == null
         header.setBackgroundColor(surface);
         android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
-        TextView title = text("القنوات", 21, ink, true);
+        TextView title = text("القنوات", 10, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         Button create = button("إنشاء");
@@ -329,60 +329,98 @@ final String mimeType = detectedMimeType == null
     }
 
     private void showCreateChannel() {
+        content.removeAllViews();
+
+        TextView pageTitle = text("إنشاء قناة", 10, ink, true);
+        pageTitle.setPadding(dp(4), dp(4), dp(4), dp(16));
+        content.addView(pageTitle);
+
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(12), dp(8), dp(12), dp(8));
+        form.setPadding(dp(14), dp(14), dp(14), dp(14));
+        form.setBackground(roundForChannel(surface, dp(16), true));
 
         EditText name = new EditText(this);
         name.setHint("اسم القناة");
         name.setTextDirection(View.TEXT_DIRECTION_RTL);
+        name.setTextColor(ink);
+        name.setHintTextColor(muted);
+        name.setBackground(roundForChannel(surface, dp(12), false));
+        name.setPadding(dp(14), dp(14), dp(14), dp(14));
         form.addView(name);
+
         EditText description = new EditText(this);
         description.setHint("الوصف (اختياري)");
         description.setTextDirection(View.TEXT_DIRECTION_RTL);
-        form.addView(description);
+        description.setTextColor(ink);
+        description.setHintTextColor(muted);
+        description.setBackground(roundForChannel(surface, dp(12), false));
+        description.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout.LayoutParams descriptionParams =
+                new LinearLayout.LayoutParams(-1, dp(110));
+        descriptionParams.topMargin = dp(10);
+        description.setGravity(Gravity.TOP);
+        form.addView(description, descriptionParams);
 
         final android.widget.CheckBox privateCheck =
                 new android.widget.CheckBox(this);
         privateCheck.setText("قناة خاصة");
-        form.addView(privateCheck);
+        privateCheck.setTextColor(ink);
+        LinearLayout.LayoutParams privateParams =
+                new LinearLayout.LayoutParams(-2, -2);
+        privateParams.topMargin = dp(12);
+        form.addView(privateCheck, privateParams);
 
-        new AlertDialog.Builder(this)
-                .setTitle("إنشاء قناة")
-                .setView(form)
-                .setPositiveButton("إنشاء", (dialog, which) -> {
-                    String title = name.getText().toString().trim();
-                    if (title.length() < 2 || title.length() > 80) {
-                        statusMessage("اسم القناة يجب أن يكون من حرفين إلى 80 حرفًا");
-                        return;
-                    }
-                    container.channels.create(
-                            title,
-                            description.getText().toString().trim(),
-                            privateCheck.isChecked(),
-                            new ChannelRepository.Callback<Channel>() {
-                                @Override
-                                public void success(Channel channel) {
-                                    runOnUiThread(() -> {
-                                        statusMessage("تم إنشاء القناة");
-                                        showMyChannels();
-                                    });
-                                }
+        content.addView(form, new LinearLayout.LayoutParams(-1, -2));
 
-                                @Override
-                                public void error(Exception error) {
-                                    runOnUiThread(() ->
-                                            statusMessage("تعذر إنشاء القناة"));
-                                }
+        status = text("", 14, muted, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(12), 0, dp(12));
+        content.addView(status);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, dp(8), 0, 0);
+
+        Button cancel = button("إلغاء");
+        cancel.setOnClickListener(v -> showPublicChannels());
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        Button create = button("إنشاء القناة");
+        create.setOnClickListener(v -> {
+            String title = name.getText().toString().trim();
+            if (title.length() < 2 || title.length() > 80) {
+                status.setText("اسم القناة يجب أن يكون من حرفين إلى 80 حرفًا");
+                return;
+            }
+            status.setText("جارٍ إنشاء القناة...");
+            container.channels.create(
+                    title,
+                    description.getText().toString().trim(),
+                    privateCheck.isChecked(),
+                    new ChannelRepository.Callback<Channel>() {
+                        @Override
+                        public void success(Channel channel) {
+                            runOnUiThread(() -> {
+                                status.setText("تم إنشاء القناة");
+                                showMyChannels();
                             });
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            runOnUiThread(() ->
+                                    status.setText("تعذر إنشاء القناة"));
+                        }
+                    });
+        });
+        actions.addView(create, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        content.addView(actions, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void openChannel(Channel channel) {
         content.removeAllViews();
-        TextView heading = text(channel.title, 22, ink, true);
+        TextView heading = text(channel.title, 10, ink, true);
         content.addView(heading);
         TextView meta = text(channel.isPrivate
                 ? "قناة خاصة" : "قناة عامة", 13, accent, false);
@@ -685,6 +723,20 @@ final String mimeType = detectedMimeType == null
         view.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(accent));
         return view;
+    }
+
+    private android.graphics.drawable.GradientDrawable roundForChannel(
+            int color,
+            int radius,
+            boolean stroke) {
+        android.graphics.drawable.GradientDrawable drawable =
+                new android.graphics.drawable.GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
+        if (stroke) {
+            drawable.setStroke(dp(1), divider);
+        }
+        return drawable;
     }
 
     private int dp(float value) {

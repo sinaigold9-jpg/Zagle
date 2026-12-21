@@ -42,6 +42,11 @@ public abstract class BaseActivity extends Activity {
                 getString(R.string.content_description_back),
                 tint);
         back.setOnClickListener(v -> finish());
+        back.setScaleX(
+                getResources().getConfiguration().getLayoutDirection()
+                        == android.view.View.LAYOUT_DIRECTION_RTL
+                        ? -1f
+                        : 1f);
 
         int size = (int) (44 * getResources().getDisplayMetrics().density + 0.5f);
         back.setLayoutParams(new LinearLayout.LayoutParams(size, size));

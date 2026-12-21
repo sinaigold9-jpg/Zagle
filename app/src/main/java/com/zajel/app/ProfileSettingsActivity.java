@@ -68,7 +68,7 @@ public final class ProfileSettingsActivity extends BaseActivity {
         ImageButton back = createBackButton(accent);
         header.addView(back);
 
-        TextView title = text("الإعدادات", 19, ink, true);
+        TextView title = text("الإعدادات", 10, ink, true);
         header.addView(
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1f));
@@ -127,7 +127,6 @@ public final class ProfileSettingsActivity extends BaseActivity {
                 new LinearLayout.LayoutParams(-1, -2));
 
         // تسجيل الخروج
-        content.addView(sectionTitle("الجلسة"));
 
         TextView logout = text("تسجيل الخروج", 17, accentText, true);
         logout.setGravity(Gravity.CENTER);

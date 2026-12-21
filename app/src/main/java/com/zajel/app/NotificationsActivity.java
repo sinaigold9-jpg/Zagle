@@ -115,7 +115,7 @@ public final class NotificationsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        TextView title = text("الإشعارات", 27, ink, true);
+        TextView title = text("الإشعارات", 10, ink, true);
         title.setPadding(0, dp(8), 0, dp(8));
         root.addView(title);
 
@@ -231,6 +231,9 @@ public final class NotificationsActivity extends Activity {
                         runOnUiThread(() -> {
                             loading = false;
                             stopRefreshing();
+                            if (notificationsList.getChildCount() == 0) {
+                                status.setVisibility(View.GONE);
+                            }
                         });
                     }
                 });
@@ -288,12 +291,9 @@ public final class NotificationsActivity extends Activity {
                         runOnUiThread(() -> {
                             loading = false;
                             stopRefreshing();
-                            notificationsList.removeAllViews();
-
-                            status.setVisibility(View.VISIBLE);
-                            status.setText(
-                                    "تعذر تحميل الإشعارات. تحقق من الاتصال ثم حاول مجددًا."
-                            );
+                            if (notificationsList.getChildCount() == 0) {
+                                status.setVisibility(View.GONE);
+                            }
                         });
                     }
                 }

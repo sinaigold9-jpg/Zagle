@@ -149,7 +149,7 @@ public final class AccountActivity extends BaseActivity {
         header.addView(back);
 
         header.addView(
-                text("الحساب", 19, ink, true),
+                text("الحساب", 10, ink, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
 
         root.addView(header);
