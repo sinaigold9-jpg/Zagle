@@ -1,452 +1,910 @@
-begin;
+BEGIN;
 
-alter table channels
-  add column if not exists avatar_url text,
-  add column if not exists updated_at timestamptz default now();
+-- =========================================================
+-- 1. Create the base channel tables if they do not exist.
+-- This prevents failure when the completion SQL runs first.
+-- =========================================================
 
-alter table channel_members
-  add column if not exists updated_at timestamptz default now();
-
-alter table channel_members
-  drop constraint if exists channel_members_role_check,
-  add constraint channel_members_role_check
-    check (role in ('owner', 'admin', 'subscriber'));
-
-alter table channel_posts
-  add column if not exists post_type text not null default 'text'
-    check (post_type in ('text', 'media', 'file', 'poll')),
-  add column if not exists pinned_at timestamptz,
-  add column if not exists updated_at timestamptz default now();
-
-create table if not exists channel_post_attachments (
-  id uuid primary key default uuid_generate_v4(),
-  post_id uuid not null references channel_posts(id) on delete cascade,
-  channel_id uuid not null references channels(id) on delete cascade,
-  media_id text not null,
-  name text not null,
-  mime_type text,
-  size_bytes bigint not null default 0 check (size_bytes >= 0),
-  created_at timestamptz default now(),
-  unique(post_id, media_id)
+CREATE TABLE IF NOT EXISTS public.channels (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    title text NOT NULL,
+    description text,
+    owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+    is_private boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
-create table if not exists channel_polls (
-  id uuid primary key default uuid_generate_v4(),
-  post_id uuid not null unique references channel_posts(id) on delete cascade,
-  channel_id uuid not null references channels(id) on delete cascade,
-  question text not null check (char_length(question) between 1 and 500),
-  allow_change boolean not null default false,
-  ends_at timestamptz,
-  created_at timestamptz default now()
+CREATE TABLE IF NOT EXISTS public.channel_members (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    role text NOT NULL DEFAULT 'subscriber',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (channel_id, user_id)
 );
 
-create table if not exists channel_poll_options (
-  id uuid primary key default uuid_generate_v4(),
-  poll_id uuid not null references channel_polls(id) on delete cascade,
-  text text not null check (char_length(text) between 1 and 200),
-  position integer not null default 0,
-  unique(poll_id, position)
+CREATE TABLE IF NOT EXISTS public.channel_posts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    author_id uuid NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    body text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 
-create table if not exists channel_poll_votes (
-  id uuid primary key default uuid_generate_v4(),
-  poll_id uuid not null references channel_polls(id) on delete cascade,
-  option_id uuid not null references channel_poll_options(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  created_at timestamptz default now(),
-  unique(poll_id, user_id)
+CREATE TABLE IF NOT EXISTS public.channel_invites (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    token text UNIQUE NOT NULL
+        DEFAULT encode(gen_random_bytes(18), 'hex'),
+    created_by uuid REFERENCES auth.users(id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz,
+    used_at timestamptz
 );
 
-create table if not exists channel_post_reactions (
-  id uuid primary key default uuid_generate_v4(),
-  post_id uuid not null references channel_posts(id) on delete cascade,
-  channel_id uuid not null references channels(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  emoji text not null check (emoji in ('👍','❤️','😂','😮','😢','🎉')),
-  created_at timestamptz default now(),
-  unique(post_id, user_id, emoji)
+-- =========================================================
+-- 2. Extend the existing schema.
+-- =========================================================
+
+ALTER TABLE public.channels
+    ADD COLUMN IF NOT EXISTS avatar_url text,
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+ALTER TABLE public.channel_members
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+ALTER TABLE public.channel_members
+    ALTER COLUMN role SET DEFAULT 'subscriber';
+
+ALTER TABLE public.channel_members
+    DROP CONSTRAINT IF EXISTS channel_members_role_check;
+
+ALTER TABLE public.channel_members
+    ADD CONSTRAINT channel_members_role_check
+    CHECK (role IN ('owner', 'admin', 'subscriber'));
+
+ALTER TABLE public.channel_posts
+    ADD COLUMN IF NOT EXISTS post_type text NOT NULL DEFAULT 'text',
+    ADD COLUMN IF NOT EXISTS pinned_at timestamptz,
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+ALTER TABLE public.channel_posts
+    DROP CONSTRAINT IF EXISTS channel_posts_post_type_check;
+
+ALTER TABLE public.channel_posts
+    ADD CONSTRAINT channel_posts_post_type_check
+    CHECK (post_type IN ('text', 'media', 'file', 'poll'));
+
+ALTER TABLE public.channel_invites
+    ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
+
+-- =========================================================
+-- 3. Attachments, polls, votes, and reactions.
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS public.channel_post_attachments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    post_id uuid NOT NULL
+        REFERENCES public.channel_posts(id) ON DELETE CASCADE,
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    media_id text NOT NULL,
+    name text NOT NULL,
+    mime_type text,
+    size_bytes bigint NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+    created_at timestamptz DEFAULT now(),
+    UNIQUE (post_id, media_id)
 );
 
-alter table channel_invites
-  add column if not exists revoked_at timestamptz;
+CREATE TABLE IF NOT EXISTS public.channel_polls (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    post_id uuid NOT NULL UNIQUE
+        REFERENCES public.channel_posts(id) ON DELETE CASCADE,
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    question text NOT NULL
+        CHECK (char_length(question) BETWEEN 1 AND 500),
+    allow_change boolean NOT NULL DEFAULT false,
+    ends_at timestamptz,
+    created_at timestamptz DEFAULT now()
+);
 
-create index if not exists idx_channel_posts_pinned
-  on channel_posts(channel_id, pinned_at desc nulls last, created_at desc);
-create index if not exists idx_channel_attachments_post
-  on channel_post_attachments(post_id);
-create index if not exists idx_channel_poll_votes_poll
-  on channel_poll_votes(poll_id);
-create index if not exists idx_channel_reactions_post
-  on channel_post_reactions(post_id);
-create index if not exists idx_channel_invites_token
-  on channel_invites(token)
-  where used_at is null and revoked_at is null;
+CREATE TABLE IF NOT EXISTS public.channel_poll_options (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id uuid NOT NULL
+        REFERENCES public.channel_polls(id) ON DELETE CASCADE,
+    text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 200),
+    position integer NOT NULL DEFAULT 0,
+    UNIQUE (poll_id, position)
+);
 
-alter table channel_post_attachments enable row level security;
-alter table channel_polls enable row level security;
-alter table channel_poll_options enable row level security;
-alter table channel_poll_votes enable row level security;
-alter table channel_post_reactions enable row level security;
+CREATE TABLE IF NOT EXISTS public.channel_poll_votes (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id uuid NOT NULL
+        REFERENCES public.channel_polls(id) ON DELETE CASCADE,
+    option_id uuid NOT NULL
+        REFERENCES public.channel_poll_options(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    created_at timestamptz DEFAULT now(),
+    UNIQUE (poll_id, user_id)
+);
 
-create or replace function channel_can_view(p_channel_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from channels c
-    where c.id = p_channel_id
-      and (
-        not c.is_private
-        or c.owner_id = auth.uid()
-        or exists (
-          select 1 from channel_members m
-          where m.channel_id = c.id and m.user_id = auth.uid()
-        )
-      )
-  );
+CREATE TABLE IF NOT EXISTS public.channel_post_reactions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    post_id uuid NOT NULL
+        REFERENCES public.channel_posts(id) ON DELETE CASCADE,
+    channel_id uuid NOT NULL
+        REFERENCES public.channels(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    emoji text NOT NULL
+        CHECK (emoji IN ('👍', '❤️', '😂', '😮', '😢', '🎉')),
+    created_at timestamptz DEFAULT now(),
+    UNIQUE (post_id, user_id, emoji)
+);
+
+-- =========================================================
+-- 4. Indexes.
+-- =========================================================
+
+CREATE INDEX IF NOT EXISTS idx_channel_posts_pinned
+    ON public.channel_posts (
+        channel_id,
+        pinned_at DESC NULLS LAST,
+        created_at DESC
+    );
+
+CREATE INDEX IF NOT EXISTS idx_channel_attachments_post
+    ON public.channel_post_attachments(post_id);
+
+CREATE INDEX IF NOT EXISTS idx_channel_poll_votes_poll
+    ON public.channel_poll_votes(poll_id);
+
+CREATE INDEX IF NOT EXISTS idx_channel_reactions_post
+    ON public.channel_post_reactions(post_id);
+
+CREATE INDEX IF NOT EXISTS idx_channel_invites_token
+    ON public.channel_invites(token)
+    WHERE used_at IS NULL AND revoked_at IS NULL;
+
+-- =========================================================
+-- 5. Enable row-level security.
+-- =========================================================
+
+ALTER TABLE public.channels ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_posts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_invites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_post_attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_polls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_poll_options ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_poll_votes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.channel_post_reactions ENABLE ROW LEVEL SECURITY;
+
+-- =========================================================
+-- 6. Authorization helper functions.
+-- =========================================================
+
+CREATE OR REPLACE FUNCTION public.channel_can_view(p_channel_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = p_channel_id
+          AND (
+              NOT c.is_private
+              OR c.owner_id = auth.uid()
+              OR EXISTS (
+                  SELECT 1
+                  FROM public.channel_members m
+                  WHERE m.channel_id = c.id
+                    AND m.user_id = auth.uid()
+              )
+          )
+    );
 $$;
 
-create or replace function channel_can_publish(p_channel_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from channel_members m
-    join channels c on c.id = m.channel_id
-    where m.channel_id = p_channel_id
-      and m.user_id = auth.uid()
-      and m.role in ('owner', 'admin')
-  );
+CREATE OR REPLACE FUNCTION public.channel_can_publish(p_channel_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.channel_members m
+        WHERE m.channel_id = p_channel_id
+          AND m.user_id = auth.uid()
+          AND m.role IN ('owner', 'admin')
+    );
 $$;
 
-create or replace function channel_can_manage(p_channel_id uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from channel_members m
-    where m.channel_id = p_channel_id
-      and m.user_id = auth.uid()
-      and m.role = 'owner'
-  );
+CREATE OR REPLACE FUNCTION public.channel_can_manage(p_channel_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.channel_members m
+        WHERE m.channel_id = p_channel_id
+          AND m.user_id = auth.uid()
+          AND m.role = 'owner'
+    );
 $$;
 
-drop policy if exists "channel_posts_visible" on channel_posts;
-create policy "channel_posts_visible" on channel_posts
-  for select using (channel_can_view(channel_id));
+-- =========================================================
+-- 7. Channel posts policies.
+-- =========================================================
 
-drop policy if exists "channel_posts_owner" on channel_posts;
-create policy "channel_posts_owner" on channel_posts
-  for insert with check (
+DROP POLICY IF EXISTS "channel_posts_visible" ON public.channel_posts;
+CREATE POLICY "channel_posts_visible"
+ON public.channel_posts
+FOR SELECT
+USING (public.channel_can_view(channel_id));
+
+DROP POLICY IF EXISTS "channel_posts_owner" ON public.channel_posts;
+CREATE POLICY "channel_posts_owner"
+ON public.channel_posts
+FOR INSERT
+WITH CHECK (
     author_id = auth.uid()
-    and channel_can_publish(channel_id)
-  );
+    AND public.channel_can_publish(channel_id)
+);
 
-drop policy if exists "channel_posts_update" on channel_posts;
-create policy "channel_posts_update" on channel_posts
-  for update using (
-    author_id = auth.uid() or channel_can_manage(channel_id)
-  ) with check (
-    author_id = auth.uid() or channel_can_manage(channel_id)
-  );
-
-drop policy if exists "channel_posts_delete" on channel_posts;
-create policy "channel_posts_delete" on channel_posts
-  for delete using (
-    author_id = auth.uid() or channel_can_manage(channel_id)
-  );
-
-drop policy if exists "channel_members_self_or_owner" on channel_members;
-create policy "channel_members_self_or_owner" on channel_members
-  for insert with check (
-    (
-      user_id = auth.uid()
-      and exists (
-        select 1 from channels c
-        where c.id = channel_id and not c.is_private
-      )
-    )
-    or exists (
-      select 1 from channels c
-      where c.id = channel_id and c.owner_id = auth.uid()
-        and channel_members.role <> 'owner'
-    )
-  );
-
-drop policy if exists "channel_members_delete_self_or_owner" on channel_members;
-create policy "channel_members_delete_self_or_owner" on channel_members
-  for delete using (
-    (
-      user_id = auth.uid()
-      and role <> 'owner'
-    )
-    or exists (
-      select 1 from channels c
-      where c.id = channel_id and c.owner_id = auth.uid()
-    )
-  );
-
-drop policy if exists "channel_members_owner_update" on channel_members;
-create policy "channel_members_owner_update" on channel_members
-  for update using (
-    exists (
-      select 1 from channels c
-      where c.id = channel_id and c.owner_id = auth.uid()
-    )
-  ) with check (
-    exists (
-      select 1 from channels c
-      where c.id = channel_id and c.owner_id = auth.uid()
-    )
-  );
-
-drop policy if exists "channel_attachments_view" on channel_post_attachments;
-create policy "channel_attachments_view" on channel_post_attachments
-  for select using (channel_can_view(channel_id));
-
-drop policy if exists "channel_attachments_insert" on channel_post_attachments;
-create policy "channel_attachments_insert" on channel_post_attachments
-  for insert with check (
-    channel_can_publish(channel_id)
-    and exists (
-      select 1 from channel_posts p
-      where p.id = post_id
-        and p.channel_id = channel_post_attachments.channel_id
-    )
-  );
-
-drop policy if exists "channel_polls_view" on channel_polls;
-create policy "channel_polls_view" on channel_polls
-  for select using (channel_can_view(channel_id));
-
-drop policy if exists "channel_polls_insert" on channel_polls;
-create policy "channel_polls_insert" on channel_polls
-  for insert with check (
-    channel_can_publish(channel_id)
-    and exists (
-      select 1 from channel_posts p
-      where p.id = post_id and p.channel_id = channel_polls.channel_id
-    )
-  );
-
-drop policy if exists "channel_poll_options_view" on channel_poll_options;
-create policy "channel_poll_options_view" on channel_poll_options
-  for select using (exists (
-    select 1 from channel_polls p
-    where p.id = poll_id and channel_can_view(p.channel_id)
-  ));
-
-drop policy if exists "channel_poll_options_insert" on channel_poll_options;
-create policy "channel_poll_options_insert" on channel_poll_options
-  for insert with check (exists (
-    select 1 from channel_polls p
-    where p.id = poll_id and channel_can_publish(p.channel_id)
-  ));
-
-drop policy if exists "channel_poll_votes_view" on channel_poll_votes;
-create policy "channel_poll_votes_view" on channel_poll_votes
-  for select using (exists (
-    select 1 from channel_polls p
-    where p.id = poll_id and channel_can_view(p.channel_id)
-  ));
-
-drop policy if exists "channel_poll_votes_self" on channel_poll_votes;
-create policy "channel_poll_votes_self" on channel_poll_votes
-  for insert with check (
-    user_id = auth.uid()
-    and exists (
-      select 1 from channel_polls p
-      where p.id = poll_id
-        and channel_can_view(p.channel_id)
-        and (p.ends_at is null or p.ends_at > now())
-    )
-  );
-
-drop policy if exists "channel_poll_votes_change" on channel_poll_votes;
-create policy "channel_poll_votes_change" on channel_poll_votes
-  for update using (
-    user_id = auth.uid()
-  ) with check (
-    user_id = auth.uid()
-    and exists (
-      select 1 from channel_polls p
-      where p.id = poll_id
-        and p.allow_change
-        and channel_can_view(p.channel_id)
-        and (p.ends_at is null or p.ends_at > now())
-    )
-  );
-
-drop policy if exists "channel_reactions_view" on channel_post_reactions;
-create policy "channel_reactions_view" on channel_post_reactions
-  for select using (channel_can_view(channel_id));
-
-drop policy if exists "channel_reactions_self" on channel_post_reactions;
-create policy "channel_reactions_self" on channel_post_reactions
-  for all using (user_id = auth.uid())
-  with check (user_id = auth.uid() and channel_can_view(channel_id));
-
-create or replace function create_channel(
-  p_title text,
-  p_description text default '',
-  p_is_private boolean default false
+DROP POLICY IF EXISTS "channel_posts_update" ON public.channel_posts;
+CREATE POLICY "channel_posts_update"
+ON public.channel_posts
+FOR UPDATE
+USING (
+    author_id = auth.uid()
+    OR public.channel_can_manage(channel_id)
 )
-returns channels language plpgsql security definer set search_path = public as $$
-declare
-  v_channel channels%rowtype;
-begin
-  if auth.uid() is null then
-    raise exception 'authentication required';
-  end if;
-  if char_length(btrim(p_title)) < 2 or char_length(p_title) > 80 then
-    raise exception 'invalid channel name';
-  end if;
-  if char_length(coalesce(p_description,'')) > 500 then
-    raise exception 'invalid channel description';
-  end if;
+WITH CHECK (
+    author_id = auth.uid()
+    OR public.channel_can_manage(channel_id)
+);
 
-  insert into channels(title, description, owner_id, is_private)
-  values (btrim(p_title), btrim(coalesce(p_description,'')), auth.uid(), p_is_private)
-  returning * into v_channel;
+DROP POLICY IF EXISTS "channel_posts_delete" ON public.channel_posts;
+CREATE POLICY "channel_posts_delete"
+ON public.channel_posts
+FOR DELETE
+USING (
+    author_id = auth.uid()
+    OR public.channel_can_manage(channel_id)
+);
 
-  insert into channel_members(channel_id, user_id, role)
-  values (v_channel.id, auth.uid(), 'owner')
-  on conflict (channel_id, user_id) do update set role = 'owner';
+-- =========================================================
+-- 8. Channel membership policies.
+-- =========================================================
 
-  return v_channel;
-end;
-$$;
+DROP POLICY IF EXISTS "channel_members_self_or_owner"
+ON public.channel_members;
 
-grant execute on function create_channel(text, text, boolean) to authenticated;
-grant execute on function channel_can_view(uuid) to authenticated;
-grant execute on function channel_can_publish(uuid) to authenticated;
-grant execute on function channel_can_manage(uuid) to authenticated;
+CREATE POLICY "channel_members_self_or_owner"
+ON public.channel_members
+FOR INSERT
+WITH CHECK (
+    (
+        user_id = auth.uid()
+        AND EXISTS (
+            SELECT 1
+            FROM public.channels c
+            WHERE c.id = channel_id
+              AND NOT c.is_private
+        )
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = channel_id
+          AND c.owner_id = auth.uid()
+          AND role <> 'owner'
+    )
+);
 
-create or replace function follow_channel(p_channel_id uuid)
-returns channel_members language plpgsql security definer set search_path = public as $$
-declare
-  v_member channel_members%rowtype;
-  v_channel channels%rowtype;
-begin
-  if auth.uid() is null then raise exception 'authentication required'; end if;
-  select * into v_channel from channels where id = p_channel_id;
-  if v_channel.id is null then raise exception 'channel not found'; end if;
-  if v_channel.is_private then raise exception 'channel requires invitation'; end if;
+DROP POLICY IF EXISTS "channel_members_delete_self_or_owner"
+ON public.channel_members;
 
-  insert into channel_members(channel_id, user_id, role)
-  values (p_channel_id, auth.uid(), 'subscriber')
-  on conflict (channel_id, user_id) do nothing
-  returning * into v_member;
+CREATE POLICY "channel_members_delete_self_or_owner"
+ON public.channel_members
+FOR DELETE
+USING (
+    (user_id = auth.uid() AND role <> 'owner')
+    OR EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = channel_id
+          AND c.owner_id = auth.uid()
+    )
+);
 
-  if v_member.id is null then
-    select * into v_member
-    from channel_members
-    where channel_id = p_channel_id and user_id = auth.uid();
-  end if;
+DROP POLICY IF EXISTS "channel_members_owner_update"
+ON public.channel_members;
 
-  return v_member;
-end;
-$$;
-
-create or replace function unfollow_channel(p_channel_id uuid)
-returns void language plpgsql security definer set search_path = public as $$
-declare v_role text;
-begin
-  select role into v_role
-  from channel_members
-  where channel_id = p_channel_id and user_id = auth.uid();
-  if v_role = 'owner' then raise exception 'owner cannot leave owned channel'; end if;
-  delete from channel_members
-  where channel_id = p_channel_id and user_id = auth.uid();
-end;
-$$;
-
-create or replace function redeem_channel_invite(p_token text)
-returns channels language plpgsql security definer set search_path = public as $$
-declare
-  v_invite channel_invites%rowtype;
-  v_channel channels%rowtype;
-begin
-  if auth.uid() is null then raise exception 'authentication required'; end if;
-  select * into v_invite
-  from channel_invites
-  where token = p_token
-    and used_at is null
-    and revoked_at is null
-    and (expires_at is null or expires_at > now());
-  if v_invite.id is null then raise exception 'invite invalid or expired'; end if;
-
-  select * into v_channel from channels where id = v_invite.channel_id;
-  insert into channel_members(channel_id, user_id, role)
-  values (v_invite.channel_id, auth.uid(), 'subscriber')
-  on conflict (channel_id, user_id) do nothing;
-  update channel_invites
-  set used_at = now()
-  where id = v_invite.id;
-  return v_channel;
-end;
-$$;
-
-create or replace function create_channel_invite(p_channel_id uuid, p_expires_at timestamptz default null)
-returns text language plpgsql security definer set search_path = public as $$
-declare v_token text; v_private boolean;
-begin
-  if not channel_can_manage(p_channel_id) then raise exception 'not authorized'; end if;
-  select is_private into v_private from channels where id = p_channel_id;
-  if not coalesce(v_private, false) then raise exception 'invites are only for private channels'; end if;
-  insert into channel_invites(channel_id, token, created_by, expires_at)
-  values (p_channel_id, encode(gen_random_bytes(18), 'hex'), auth.uid(), p_expires_at)
-  returning token into v_token;
-  return v_token;
-end;
-$$;
-
-create or replace function revoke_channel_invite(p_channel_id uuid, p_token text)
-returns void language plpgsql security definer set search_path = public as $$
-begin
-  if not channel_can_manage(p_channel_id) then raise exception 'not authorized'; end if;
-  update channel_invites
-  set revoked_at = now()
-  where channel_id = p_channel_id and token = p_token;
-end;
-$$;
-
-create or replace function set_channel_pinned(p_post_id uuid, p_pinned boolean)
-returns channel_posts language plpgsql security definer set search_path = public as $$
-declare v_post channel_posts%rowtype;
-begin
-  select * into v_post from channel_posts where id = p_post_id;
-  if v_post.id is null then raise exception 'post not found'; end if;
-  if not channel_can_publish(v_post.channel_id) then raise exception 'not authorized'; end if;
-  update channel_posts
-  set pinned_at = case when p_pinned then coalesce(pinned_at, now()) else null end,
-      updated_at = now()
-  where id = p_post_id
-  returning * into v_post;
-  return v_post;
-end;
-$$;
-
-create or replace function set_channel_member_role(
-  p_channel_id uuid,
-  p_user_id uuid,
-  p_role text
+CREATE POLICY "channel_members_owner_update"
+ON public.channel_members
+FOR UPDATE
+USING (
+    EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = channel_id
+          AND c.owner_id = auth.uid()
+    )
 )
-returns channel_members language plpgsql security definer set search_path = public as $$
-declare v_member channel_members%rowtype;
-begin
-  if not channel_can_manage(p_channel_id) then raise exception 'not authorized'; end if;
-  if p_role not in ('admin', 'subscriber') then raise exception 'invalid role'; end if;
-  if p_user_id = auth.uid() then raise exception 'cannot change owner role'; end if;
-  update channel_members
-  set role = p_role, updated_at = now()
-  where channel_id = p_channel_id and user_id = p_user_id
-  returning * into v_member;
-  if v_member.id is null then raise exception 'membership not found'; end if;
-  return v_member;
-end;
+WITH CHECK (
+    EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = channel_id
+          AND c.owner_id = auth.uid()
+    )
+);
+
+-- =========================================================
+-- 9. Attachment policies.
+-- =========================================================
+
+DROP POLICY IF EXISTS "channel_attachments_view"
+ON public.channel_post_attachments;
+
+CREATE POLICY "channel_attachments_view"
+ON public.channel_post_attachments
+FOR SELECT
+USING (public.channel_can_view(channel_id));
+
+DROP POLICY IF EXISTS "channel_attachments_insert"
+ON public.channel_post_attachments;
+
+CREATE POLICY "channel_attachments_insert"
+ON public.channel_post_attachments
+FOR INSERT
+WITH CHECK (
+    public.channel_can_publish(channel_id)
+    AND EXISTS (
+        SELECT 1
+        FROM public.channel_posts p
+        WHERE p.id = post_id
+          AND p.channel_id = public.channel_post_attachments.channel_id
+    )
+);
+
+-- =========================================================
+-- 10. Poll policies.
+-- =========================================================
+
+DROP POLICY IF EXISTS "channel_polls_view" ON public.channel_polls;
+CREATE POLICY "channel_polls_view"
+ON public.channel_polls
+FOR SELECT
+USING (public.channel_can_view(channel_id));
+
+DROP POLICY IF EXISTS "channel_polls_insert" ON public.channel_polls;
+CREATE POLICY "channel_polls_insert"
+ON public.channel_polls
+FOR INSERT
+WITH CHECK (
+    public.channel_can_publish(channel_id)
+    AND EXISTS (
+        SELECT 1
+        FROM public.channel_posts p
+        WHERE p.id = post_id
+          AND p.channel_id = public.channel_polls.channel_id
+    )
+);
+
+DROP POLICY IF EXISTS "channel_poll_options_view"
+ON public.channel_poll_options;
+
+CREATE POLICY "channel_poll_options_view"
+ON public.channel_poll_options
+FOR SELECT
+USING (
+    EXISTS (
+        SELECT 1
+        FROM public.channel_polls p
+        WHERE p.id = poll_id
+          AND public.channel_can_view(p.channel_id)
+    )
+);
+
+DROP POLICY IF EXISTS "channel_poll_options_insert"
+ON public.channel_poll_options;
+
+CREATE POLICY "channel_poll_options_insert"
+ON public.channel_poll_options
+FOR INSERT
+WITH CHECK (
+    EXISTS (
+        SELECT 1
+        FROM public.channel_polls p
+        WHERE p.id = poll_id
+          AND public.channel_can_publish(p.channel_id)
+    )
+);
+
+DROP POLICY IF EXISTS "channel_poll_votes_view"
+ON public.channel_poll_votes;
+
+CREATE POLICY "channel_poll_votes_view"
+ON public.channel_poll_votes
+FOR SELECT
+USING (
+    EXISTS (
+        SELECT 1
+        FROM public.channel_polls p
+        WHERE p.id = poll_id
+          AND public.channel_can_view(p.channel_id)
+    )
+);
+
+DROP POLICY IF EXISTS "channel_poll_votes_self"
+ON public.channel_poll_votes;
+
+CREATE POLICY "channel_poll_votes_self"
+ON public.channel_poll_votes
+FOR INSERT
+WITH CHECK (
+    user_id = auth.uid()
+    AND EXISTS (
+        SELECT 1
+        FROM public.channel_polls p
+        WHERE p.id = poll_id
+          AND public.channel_can_view(p.channel_id)
+          AND (p.ends_at IS NULL OR p.ends_at > now())
+          AND EXISTS (
+              SELECT 1
+              FROM public.channel_poll_options o
+              WHERE o.id = option_id
+                AND o.poll_id = p.id
+          )
+    )
+);
+
+DROP POLICY IF EXISTS "channel_poll_votes_change"
+ON public.channel_poll_votes;
+
+CREATE POLICY "channel_poll_votes_change"
+ON public.channel_poll_votes
+FOR UPDATE
+USING (user_id = auth.uid())
+WITH CHECK (
+    user_id = auth.uid()
+    AND EXISTS (
+        SELECT 1
+        FROM public.channel_polls p
+        WHERE p.id = poll_id
+          AND p.allow_change
+          AND public.channel_can_view(p.channel_id)
+          AND (p.ends_at IS NULL OR p.ends_at > now())
+          AND EXISTS (
+              SELECT 1
+              FROM public.channel_poll_options o
+              WHERE o.id = option_id
+                AND o.poll_id = p.id
+          )
+    )
+);
+
+-- =========================================================
+-- 11. Reaction policies.
+-- =========================================================
+
+DROP POLICY IF EXISTS "channel_reactions_view"
+ON public.channel_post_reactions;
+
+CREATE POLICY "channel_reactions_view"
+ON public.channel_post_reactions
+FOR SELECT
+USING (public.channel_can_view(channel_id));
+
+DROP POLICY IF EXISTS "channel_reactions_self"
+ON public.channel_post_reactions;
+
+CREATE POLICY "channel_reactions_self"
+ON public.channel_post_reactions
+FOR ALL
+USING (
+    user_id = auth.uid()
+    AND public.channel_can_view(channel_id)
+)
+WITH CHECK (
+    user_id = auth.uid()
+    AND public.channel_can_view(channel_id)
+    AND EXISTS (
+        SELECT 1
+        FROM public.channel_posts p
+        WHERE p.id = post_id
+          AND p.channel_id = public.channel_post_reactions.channel_id
+    )
+);
+
+-- =========================================================
+-- 12. Create a channel and its owner membership.
+-- =========================================================
+
+CREATE OR REPLACE FUNCTION public.create_channel(
+    p_title text,
+    p_description text DEFAULT '',
+    p_is_private boolean DEFAULT false
+)
+RETURNS public.channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_channel public.channels%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    IF char_length(btrim(p_title)) < 2
+       OR char_length(p_title) > 80 THEN
+        RAISE EXCEPTION 'invalid channel name';
+    END IF;
+
+    IF char_length(coalesce(p_description, '')) > 500 THEN
+        RAISE EXCEPTION 'invalid channel description';
+    END IF;
+
+    INSERT INTO public.channels (
+        title, description, owner_id, is_private
+    )
+    VALUES (
+        btrim(p_title),
+        btrim(coalesce(p_description, '')),
+        auth.uid(),
+        p_is_private
+    )
+    RETURNING * INTO v_channel;
+
+    INSERT INTO public.channel_members (
+        channel_id, user_id, role
+    )
+    VALUES (
+        v_channel.id, auth.uid(), 'owner'
+    )
+    ON CONFLICT (channel_id, user_id)
+    DO UPDATE SET role = 'owner';
+
+    RETURN v_channel;
+END;
 $$;
 
-grant execute on function follow_channel(uuid) to authenticated;
-grant execute on function unfollow_channel(uuid) to authenticated;
-grant execute on function redeem_channel_invite(text) to authenticated;
-grant execute on function create_channel_invite(uuid, timestamptz) to authenticated;
-grant execute on function revoke_channel_invite(uuid, text) to authenticated;
-grant execute on function set_channel_pinned(uuid, boolean) to authenticated;
-grant execute on function set_channel_member_role(uuid, uuid, text) to authenticated;
+-- =========================================================
+-- 13. Follow and unfollow channels.
+-- =========================================================
 
-commit;
+CREATE OR REPLACE FUNCTION public.follow_channel(p_channel_id uuid)
+RETURNS public.channel_members
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_member public.channel_members%ROWTYPE;
+    v_channel public.channels%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    SELECT *
+    INTO v_channel
+    FROM public.channels
+    WHERE id = p_channel_id;
+
+    IF v_channel.id IS NULL THEN
+        RAISE EXCEPTION 'channel not found';
+    END IF;
+
+    IF v_channel.is_private THEN
+        RAISE EXCEPTION 'channel requires invitation';
+    END IF;
+
+    INSERT INTO public.channel_members (
+        channel_id, user_id, role
+    )
+    VALUES (
+        p_channel_id, auth.uid(), 'subscriber'
+    )
+    ON CONFLICT (channel_id, user_id) DO NOTHING
+    RETURNING * INTO v_member;
+
+    IF v_member.id IS NULL THEN
+        SELECT *
+        INTO v_member
+        FROM public.channel_members
+        WHERE channel_id = p_channel_id
+          AND user_id = auth.uid();
+    END IF;
+
+    RETURN v_member;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.unfollow_channel(p_channel_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_role text;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    SELECT role
+    INTO v_role
+    FROM public.channel_members
+    WHERE channel_id = p_channel_id
+      AND user_id = auth.uid();
+
+    IF v_role = 'owner' THEN
+        RAISE EXCEPTION 'owner cannot leave owned channel';
+    END IF;
+
+    DELETE FROM public.channel_members
+    WHERE channel_id = p_channel_id
+      AND user_id = auth.uid();
+END;
+$$;
+
+-- =========================================================
+-- 14. Channel invitations.
+-- =========================================================
+
+CREATE OR REPLACE FUNCTION public.redeem_channel_invite(p_token text)
+RETURNS public.channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_invite public.channel_invites%ROWTYPE;
+    v_channel public.channels%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    SELECT *
+    INTO v_invite
+    FROM public.channel_invites
+    WHERE token = p_token
+      AND used_at IS NULL
+      AND revoked_at IS NULL
+      AND (expires_at IS NULL OR expires_at > now())
+    FOR UPDATE;
+
+    IF v_invite.id IS NULL THEN
+        RAISE EXCEPTION 'invite invalid or expired';
+    END IF;
+
+    SELECT *
+    INTO v_channel
+    FROM public.channels
+    WHERE id = v_invite.channel_id;
+
+    IF v_channel.id IS NULL THEN
+        RAISE EXCEPTION 'channel not found';
+    END IF;
+
+    INSERT INTO public.channel_members (
+        channel_id, user_id, role
+    )
+    VALUES (
+        v_invite.channel_id, auth.uid(), 'subscriber'
+    )
+    ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+    UPDATE public.channel_invites
+    SET used_at = now()
+    WHERE id = v_invite.id;
+
+    RETURN v_channel;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.create_channel_invite(
+    p_channel_id uuid,
+    p_expires_at timestamptz DEFAULT NULL
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_token text;
+    v_private boolean;
+BEGIN
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    SELECT is_private
+    INTO v_private
+    FROM public.channels
+    WHERE id = p_channel_id;
+
+    IF NOT coalesce(v_private, false) THEN
+        RAISE EXCEPTION 'invites are only for private channels';
+    END IF;
+
+    INSERT INTO public.channel_invites (
+        channel_id, token, created_by, expires_at
+    )
+    VALUES (
+        p_channel_id,
+        encode(gen_random_bytes(18), 'hex'),
+        auth.uid(),
+        p_expires_at
+    )
+    RETURNING token INTO v_token;
+
+    RETURN v_token;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_channel_invite(
+    p_channel_id uuid,
+    p_token text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    UPDATE public.channel_invites
+    SET revoked_at = now()
+    WHERE channel_id = p_channel_id
+      AND token = p_token;
+END;
+$$;
+
+-- =========================================================
+-- 15. Pin posts and manage member roles.
+-- =========================================================
+
+CREATE OR REPLACE FUNCTION public.set_channel_pinned(
+    p_post_id uuid,
+    p_pinned boolean
+)
+RETURNS public.channel_posts
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_post public.channel_posts%ROWTYPE;
+BEGIN
+    SELECT *
+    INTO v_post
+    FROM public.channel_posts
+    WHERE id = p_post_id;
+
+    IF v_post.id IS NULL THEN
+        RAISE EXCEPTION 'post not found';
+    END IF;
+    IF NOT public.channel_can_publish(v_post.channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    UPDATE public.channel_posts
+    SET pinned_at = CASE
+            WHEN p_pinned THEN coalesce(pinned_at, now())
+            ELSE NULL
+        END,
+        updated_at = now()
+    WHERE id = p_post_id
+    RETURNING * INTO v_post;
+
+    RETURN v_post;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_channel_member_role(
+    p_channel_id uuid,
+    p_user_id uuid,
+    p_role text
+)
+RETURNS public.channel_members
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_member public.channel_members%ROWTYPE;
+BEGIN
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    IF p_role NOT IN ('admin', 'subscriber') THEN
+        RAISE EXCEPTION 'invalid role';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM public.channels c
+        WHERE c.id = p_channel_id
+          AND c.owner_id = p_user_id
+    ) THEN
+        RAISE EXCEPTION 'cannot change owner role';
+    END IF;
+
+    UPDATE public.channel_members
+    SET role = p_role,
+        updated_at = now()
+    WHERE channel_id = p_channel_id
+      AND user_id = p_user_id
+    RETURNING * INTO v_member;
+
+    IF v_member.id IS NULL THEN
+        RAISE EXCEPTION 'membership not found';
+    END IF;
+
+    RETURN v_member;
+END;
+$$;
+-- =========================================================
+-- 16. Function permissions.
+-- =========================================================
+
+GRANT EXECUTE ON FUNCTION public.create_channel(text, text, boolean)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.channel_can_view(uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.channel_can_publish(uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.channel_can_manage(uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.follow_channel(uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.unfollow_channel(uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.redeem_channel_invite(text)
+    TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_channel_invite(uuid, timestamptz)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.revoke_channel_invite(uuid, text)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.set_channel_pinned(uuid, boolean)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.set_channel_member_role(uuid, uuid, text)
+    TO authenticated;
+
+COMMIT;
