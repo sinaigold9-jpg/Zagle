@@ -1,0 +1,32 @@
+name: Fix Plus Button
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open bot chat from the plus button
+        run: |
+          set -euo pipefail
+          FILE=app/src/main/java/com/zajel/app/MainActivity.java
+          OLD='createButton.setOnClickListener(v -> showCreateMenu());'
+          NEW='createButton.setOnClickListener(v -> startActivity(BotChatActivity.botFather(this)));'
+
+          if ! grep -qF "$OLD" "$FILE"; then
+            echo "Line not found. It may already be fixed."
+            exit 1
+          fi
+
+          sed -i "s/$OLD/$NEW/" "$FILE"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "Plus button opens the bot chat"
+          git push
