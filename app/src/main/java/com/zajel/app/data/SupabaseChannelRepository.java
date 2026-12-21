@@ -118,7 +118,8 @@ public final class SupabaseChannelRepository implements ChannelRepository {
 
                 JSONObject body = new JSONObject();
                 body.put("p_title", title.trim());
-                body.put("p_description", description == null ? "" : description.trim());
+                body.put("p_description",
+                        description == null ? "" : description.trim());
                 body.put("p_is_private", isPrivate);
 
                 JSONObject result = first(
@@ -154,191 +155,170 @@ public final class SupabaseChannelRepository implements ChannelRepository {
         });
     }
 
-    public void follow(
-            String id,
-            Callback<Void> callback) {
-
+    public void follow(String id, Callback<Void> callback) {
         AppExecutors.network().execute(() -> {
             try {
                 UserSession user = required();
-
                 JSONObject body = new JSONObject();
                 body.put("p_channel_id", id);
-                api.request(
-                        "POST",
-                        "/rest/v1/rpc/follow_channel",
-                        user.accessToken,
-                        body
-                );
-
+                api.request("POST", "/rest/v1/rpc/follow_channel",
+                        user.accessToken, body);
                 callback.success(null);
             } catch (Exception error) {
                 callback.error(error);
             }
+        });
+    }
 
-            public void unfollow(
-                    String id,
-                    Callback<Void> callback) {
-                writeRpc(
-                        "/rest/v1/rpc/unfollow_channel",
-                        new JSONObject().put("p_channel_id", id),
-                        callback
+    public void unfollow(String id, Callback<Void> callback) {
+        writeRpc("/rest/v1/rpc/unfollow_channel",
+                new JSONObject().put("p_channel_id", id), callback);
+    }
+
+    public void setPinned(
+            String postId,
+            boolean pinned,
+            Callback<Void> callback) {
+        AppExecutors.network().execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("p_post_id", postId);
+                body.put("p_pinned", pinned);
+                api.request("POST", "/rest/v1/rpc/set_channel_pinned",
+                        required().accessToken, body);
+                callback.success(null);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    public void react(
+            String postId,
+            String emoji,
+            boolean active,
+            Callback<Void> callback) {
+        AppExecutors.network().execute(() -> {
+            try {
+                UserSession user = required();
+                if (active) {
+                    JSONObject body = new JSONObject();
+                    body.put("post_id", postId);
+                    body.put("channel_id",
+                            postChannelId(postId, user.accessToken));
+                    body.put("user_id", user.userId);
+                    body.put("emoji", emoji);
+                    api.request("POST",
+                            "/rest/v1/channel_post_reactions"
+                                    + "?on_conflict=post_id,user_id,emoji",
+                            user.accessToken, body);
+                } else {
+                    api.request("DELETE",
+                            "/rest/v1/channel_post_reactions?post_id=eq." + postId
+                                    + "&user_id=eq." + user.userId
+                                    + "&emoji=" + android.net.Uri.encode(emoji),
+                            user.accessToken, null);
+                }
+                callback.success(null);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    public void publishPoll(
+            String id,
+            String question,
+            List<String> options,
+            boolean allowChange,
+            Callback<ChannelPost> callback) {
+        AppExecutors.network().execute(() -> {
+            try {
+                if (question == null || question.trim().isEmpty()
+                        || question.trim().length() > 500
+                        || options == null || options.size() < 2
+                        || options.size() > 10) {
+                    throw new IllegalArgumentException("invalid_poll");
+                }
+
+                UserSession user = required();
+                JSONObject body = new JSONObject();
+                body.put("channel_id", id);
+                body.put("author_id", user.userId);
+                body.put("body", "");
+                body.put("post_type", "poll");
+
+                JSONObject pollPost = first(api.request(
+                        "POST",
+                        "/rest/v1/channel_posts",
+                        user.accessToken,
+                        body
+                ));
+                if (pollPost == null) {
+                    throw new IllegalStateException("Poll post failed");
+                }
+
+                JSONObject poll = new JSONObject();
+                poll.put("post_id", pollPost.optString("id"));
+                poll.put("channel_id", id);
+                poll.put("question", question.trim());
+                poll.put("allow_change", allowChange);
+
+                JSONObject pollRow = first(api.request(
+                        "POST",
+                        "/rest/v1/channel_polls",
+                        user.accessToken,
+                        poll
+                ));
+                if (pollRow == null) {
+                    throw new IllegalStateException("Poll failed");
+                }
+
+                for (int i = 0; i < options.size(); i++) {
+                    String optionText = options.get(i) == null
+                            ? "" : options.get(i).trim();
+                    if (optionText.isEmpty() || optionText.length() > 200) {
+                        throw new IllegalArgumentException("invalid_poll");
+                    }
+                    JSONObject option = new JSONObject();
+                    option.put("poll_id", pollRow.optString("id"));
+                    option.put("text", optionText);
+                    option.put("position", i);
+                    api.request(
+                            "POST",
+                            "/rest/v1/channel_poll_options",
+                            user.accessToken,
+                            option
+                    );
+                }
+
+                callback.success(post(pollPost));
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+        public void vote(
+            String pollId,
+            String optionId,
+            Callback<Void> callback) {
+        AppExecutors.network().execute(() -> {
+            try {
+                UserSession user = required();
+                JSONObject body = new JSONObject();
+                body.put("poll_id", pollId);
+                body.put("option_id", optionId);
+                body.put("user_id", user.userId);
+                api.request(
+                        "POST",
+                        "/rest/v1/channel_poll_votes"
+                                + "?on_conflict=poll_id,user_id",
+                        user.accessToken,
+                        body
                 );
-            }
-
-            public void setPinned(
-                    String postId,
-                    boolean pinned,
-                    Callback<Void> callback) {
-                AppExecutors.network().execute(() -> {
-                    try {
-                        JSONObject body = new JSONObject();
-                        body.put("p_post_id", postId);
-                        body.put("p_pinned", pinned);
-                        api.request(
-                                "POST",
-                                "/rest/v1/rpc/set_channel_pinned",
-                                required().accessToken,
-                                body
-                        );
-                        callback.success(null);
-                    } catch (Exception error) {
-                        callback.error(error);
-                    }
-                });
-            }
-
-            public void react(
-                    String postId,
-                    String emoji,
-                    boolean active,
-                    Callback<Void> callback) {
-                AppExecutors.network().execute(() -> {
-                    try {
-                        UserSession user = required();
-                        if (active) {
-                            JSONObject body = new JSONObject();
-                            body.put("post_id", postId);
-                            body.put("channel_id",
-                                    postChannelId(postId, user.accessToken));
-                            body.put("user_id", user.userId);
-                            body.put("emoji", emoji);
-                            api.request(
-                                    "POST",
-                                    "/rest/v1/channel_post_reactions"
-                                            + "?on_conflict=post_id,user_id,emoji",
-                                    user.accessToken,
-                                    body
-                            );
-                        } else {
-                            api.request(
-                                    "DELETE",
-                                    "/rest/v1/channel_post_reactions"
-                                            + "?post_id=eq." + postId
-                                            + "&user_id=eq." + user.userId
-                                            + "&emoji=eq." + android.net.Uri.encode(emoji),
-                                    user.accessToken,
-                                    null
-                            );
-                        }
-                        callback.success(null);
-                    } catch (Exception error) {
-                        callback.error(error);
-                    }
-                });
-            }
-
-            public void publishPoll(
-                    String id,
-                    String question,
-                    List<String> options,
-                    boolean allowChange,
-                    Callback<ChannelPost> callback) {
-                AppExecutors.network().execute(() -> {
-                    try {
-                        if (question == null || question.trim().length() < 1
-                                || question.trim().length() > 500
-                                || options == null || options.size() < 2
-                                || options.size() > 10) {
-                            throw new IllegalArgumentException("invalid_poll");
-                        }
-                        UserSession user = required();
-                        JSONObject body = new JSONObject();
-                        body.put("channel_id", id);
-                        body.put("author_id", user.userId);
-                        body.put("body", "");
-                        body.put("post_type", "poll");
-                        JSONObject post = first(api.request(
-                                "POST",
-                                "/rest/v1/channel_posts",
-                                user.accessToken,
-                                body
-                        ));
-                        if (post == null) {
-                            throw new IllegalStateException("Poll post failed");
-                        }
-
-                        JSONObject poll = new JSONObject();
-                        poll.put("post_id", post.optString("id"));
-                        poll.put("channel_id", id);
-                        poll.put("question", question.trim());
-                        poll.put("allow_change", allowChange);
-                        JSONObject pollRow = first(api.request(
-                                "POST",
-                                "/rest/v1/channel_polls",
-                                user.accessToken,
-                                poll
-                        ));
-                        if (pollRow == null) {
-                            throw new IllegalStateException("Poll failed");
-                        }
-                        for (int i = 0; i < options.size(); i++) {
-                            String text = options.get(i) == null
-                                    ? "" : options.get(i).trim();
-                            if (text.isEmpty() || text.length() > 200) {
-                                throw new IllegalArgumentException("invalid_poll");
-                            }
-                            JSONObject option = new JSONObject();
-                            option.put("poll_id", pollRow.optString("id"));
-                            option.put("text", text);
-                            option.put("position", i);
-                            api.request(
-                                    "POST",
-                                    "/rest/v1/channel_poll_options",
-                                    user.accessToken,
-                                    option
-                            );
-                        }
-                        callback.success(post(post));
-                    } catch (Exception error) {
-                        callback.error(error);
-                    }
-                });
-            }
-
-            public void vote(
-                    String pollId,
-                    String optionId,
-                    Callback<Void> callback) {
-                AppExecutors.network().execute(() -> {
-                    try {
-                        UserSession user = required();
-                        JSONObject body = new JSONObject();
-                        body.put("poll_id", pollId);
-                        body.put("option_id", optionId);
-                        body.put("user_id", user.userId);
-                        api.request(
-                                "POST",
-                                "/rest/v1/channel_poll_votes"
-                                        + "?on_conflict=poll_id,user_id",
-                                user.accessToken,
-                                body
-                        );
-                        callback.success(null);
-                    } catch (Exception error) {
-                        callback.error(error);
-                    }
-                });
+                callback.success(null);
+            } catch (Exception error) {
+                callback.error(error);
             }
         });
     }
@@ -389,9 +369,11 @@ public final class SupabaseChannelRepository implements ChannelRepository {
         AppExecutors.network().execute(() -> {
             try {
                 if (file == null || !file.isFile()
-                        || file.length() <= 0 || file.length() > 25L * 1024L * 1024L) {
+                        || file.length() <= 0
+                        || file.length() > 25L * 1024L * 1024L) {
                     throw new IllegalArgumentException("invalid_media_file");
                 }
+
                 UserSession user = required();
                 MediaStorageRepository.StoredMedia stored =
                         mediaStorage.uploadChannel(
@@ -429,12 +411,14 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                 attachment.put("name", file.getName());
                 attachment.put("mime_type", mimeType);
                 attachment.put("size_bytes", stored.sizeBytes);
+
                 api.request(
                         "POST",
                         "/rest/v1/channel_post_attachments",
                         user.accessToken,
                         attachment
                 );
+
                 callback.success(post(post));
             } catch (Exception error) {
                 callback.error(error);
@@ -485,12 +469,14 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                 UserSession user = required();
                 JSONObject body = new JSONObject();
                 body.put("p_channel_id", id);
+
                 JSONObject result = api.request(
                         "POST",
                         "/rest/v1/rpc/create_channel_invite",
                         user.accessToken,
                         body
                 );
+
                 String token = result.optString("value");
                 if (token.isEmpty()) {
                     JSONArray rows = result.optJSONArray("rows");
@@ -498,9 +484,11 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                         token = rows.optJSONObject(0).optString("value");
                     }
                 }
+
                 if (token.isEmpty()) {
                     throw new IllegalStateException("Invite failed");
                 }
+
                 callback.success(token);
             } catch (Exception error) {
                 callback.error(error);
@@ -538,12 +526,10 @@ public final class SupabaseChannelRepository implements ChannelRepository {
             }
         });
     }
-
-    private void write(
+        private void write(
             String path,
             JSONObject body,
             Callback<Void> callback) {
-
         AppExecutors.network().execute(() -> {
             try {
                 api.request(
@@ -552,46 +538,38 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                         required().accessToken,
                         body
                 );
-
                 callback.success(null);
             } catch (Exception error) {
                 callback.error(error);
             }
-
-            private void writeRpc(
-                    String path,
-                    JSONObject body,
-                    Callback<Void> callback) {
-                AppExecutors.network().execute(() -> {
-                    try {
-                        api.request(
-                                "POST",
-                                path,
-                                required().accessToken,
-                                body
-                        );
-                        callback.success(null);
-                    } catch (Exception error) {
-                        callback.error(error);
-                    }
-                });
-            }
-
-            private String postChannelId(String postId, String bearer) throws Exception {
-                JSONObject response = api.request(
-                        "GET",
-                        "/rest/v1/channel_posts?id=eq." + postId
-                                + "&select=channel_id",
-                        bearer,
-                        null
-                );
-                JSONArray rows = response.optJSONArray("rows");
-                if (rows == null || rows.length() == 0) {
-                    throw new IllegalStateException("Post not found");
-                }
-                return rows.optJSONObject(0).optString("channel_id");
-            }
         });
+    }
+
+    private void writeRpc(
+            String path,
+            JSONObject body,
+            Callback<Void> callback) {
+        write(path, body, callback);
+    }
+
+    private String postChannelId(
+            String postId,
+            String bearer) throws Exception {
+        JSONObject response = api.request(
+                "GET",
+                "/rest/v1/channel_posts?id=eq." + postId
+                        + "&select=channel_id",
+                bearer,
+                null
+        );
+
+        JSONArray rows = response.optJSONArray("rows");
+        if (rows == null || rows.length() == 0
+                || rows.optJSONObject(0) == null) {
+            throw new IllegalStateException("Post not found");
+        }
+
+        return rows.optJSONObject(0).optString("channel_id");
     }
 
     private UserSession required() {
@@ -609,11 +587,13 @@ public final class SupabaseChannelRepository implements ChannelRepository {
         if (rows != null && rows.length() > 0) {
             return rows.optJSONObject(0);
         }
+
         if (response != null
                 && response.length() > 0
                 && !response.has("value")) {
             return response;
         }
+
         return null;
     }
 
@@ -643,4 +623,4 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                 json.optString("pinned_at")
         );
     }
-                    }
+}
