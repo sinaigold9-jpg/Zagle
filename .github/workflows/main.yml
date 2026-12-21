@@ -31,7 +31,6 @@ jobs:
       - name: Prepare Gradle Wrapper
         run: |
           chmod +x ./gradlew
-
           sed -i 's/compileSdk[[:space:]]*=[[:space:]]*33/compileSdk = 34/g' app/build.gradle
           sed -i 's/compileSdk[[:space:]]*33/compileSdk 34/g' app/build.gradle
 
@@ -43,6 +42,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -e
+
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
              [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
              [ -z "$ANDROID_KEY_ALIAS" ] || \
@@ -52,7 +53,6 @@ jobs:
           fi
 
           KEYSTORE_PATH="$RUNNER_TEMP/zajel-release.jks"
-
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           if [ ! -s "$KEYSTORE_PATH" ]; then
@@ -60,37 +60,39 @@ jobs:
             exit 1
           fi
 
-          echo "Checking private-key aliases in the keystore..."
-
-          if ! keytool -list -v \
+          keytool -list -v \
             -keystore "$KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            > "$RUNNER_TEMP/keystore-info.txt" 2> "$RUNNER_TEMP/keystore-error.txt"; then
-            echo "::error::Could not inspect the keystore. Check its password and file."
+            > "$RUNNER_TEMP/keystore-info.txt"
+
+          if ! grep -q "PrivateKeyEntry" "$RUNNER_TEMP/keystore-info.txt"; then
+            echo "::error::No private key entry found in keystore."
             exit 1
           fi
 
-          if ! awk -F': ' '
-            /^[[:space:]]*Alias name:/ {
-              alias = $2
-            }
-            /^[[:space:]]*Entry type:/ {
-              if ($2 == "PrivateKeyEntry") {
-                print "Private key alias: " alias
-                found = 1
-              }
-            }
-            END {
-              if (!found) {
-                print "No PrivateKeyEntry was found in the keystore."
-                exit 1
-              }
-            }
-          ' "$RUNNER_TEMP/keystore-info.txt"; then
+          if ! keytool -list \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Configured key alias was not found in the keystore."
             exit 1
           fi
 
           echo "release_signing_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Print Release SHA-256 Fingerprint
+        if: steps.signing.outputs.release_signing_ready == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -e
+          echo "Release signing certificate SHA-256 fingerprint:"
+          keytool -list -v \
+            -keystore "$RUNNER_TEMP/zajel-release.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" \
+            | grep -E 'SHA256:|SHA-256:'
 
       - name: Build Signed Release APK
         if: steps.signing.outputs.release_signing_ready == 'true'
@@ -102,6 +104,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -e
+
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY secret."
             exit 1
