@@ -171,8 +171,21 @@ public final class SupabaseChannelRepository implements ChannelRepository {
     }
 
     public void unfollow(String id, Callback<Void> callback) {
-        writeRpc("/rest/v1/rpc/unfollow_channel",
-                new JSONObject().put("p_channel_id", id), callback);
+    AppExecutors.network().execute(() -> {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_channel_id", id);
+            api.request(
+                    "POST",
+                    "/rest/v1/rpc/unfollow_channel",
+                    required().accessToken,
+                    body
+            );
+            callback.success(null);
+        } catch (Exception error) {
+            callback.error(error);
+        }
+    });
     }
 
     public void setPinned(
