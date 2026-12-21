@@ -154,14 +154,14 @@ public final class SupabaseChatRepository implements ChatRepository {
                                 for (int m = 0;
                                      m < memberRows.length();
                                      m++) {
-                                    JSONObject member =
-                                            memberRows.optJSONObject(m);
-                                    if (member == null) {
-                                        continue;
-                                    }
+                                    JSONObject memberRow =
+        memberRows.optJSONObject(m);
+if (memberRow == null) {
+    continue;
+}
 
-                                    String memberId =
-                                            member.optString("user_id");
+String memberId =
+        memberRow.optString("user_id");
                                     if (!memberId.isEmpty()
                                             && !memberId.equals(u.userId)) {
                                         peerId = memberId;
