@@ -12,21 +12,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Open bot chat from the plus button
+      - name: Make the plus button open the create menu
         run: |
           set -euo pipefail
           FILE=app/src/main/java/com/zajel/app/MainActivity.java
-          OLD='createButton.setOnClickListener(v -> showCreateMenu());'
-          NEW='createButton.setOnClickListener(v -> startActivity(BotChatActivity.botFather(this)));'
+          WANT='createButton.setOnClickListener(v -> showCreateMenu());'
+          DIRECT='createButton.setOnClickListener(v -> startActivity(BotChatActivity.botFather(this)));'
 
-          if ! grep -qF "$OLD" "$FILE"; then
-            echo "Line not found. It may already be fixed."
+          if grep -qF "$WANT" "$FILE"; then
+            echo "Already correct: the plus button opens the create menu."
+            exit 0
+          fi
+
+          if ! grep -qF "$DIRECT" "$FILE"; then
+            echo "Expected line not found. Nothing was changed."
             exit 1
           fi
 
-          sed -i "s/$OLD/$NEW/" "$FILE"
+          sed -i "s/$DIRECT/$WANT/" "$FILE"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -am "Plus button opens the bot chat"
+          git commit -am "Plus button opens the create menu"
           git push
