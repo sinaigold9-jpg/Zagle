@@ -62,7 +62,7 @@ public final class LocalChatCache {
                         .put("last_message_at", nz(conversation.lastMessageAt))
                         .put("last_message_type", nz(conversation.lastMessageType))
                         .put("peer_id", nz(conversation.peerId))
-                        .put("peer_avatar_url", nz(conversation.peerAvatarUrl)));
+                        .put("peer_avatar_url", nz(conversation.peerAvatar)));
             }
 
             prefs.edit()
