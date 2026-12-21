@@ -12,7 +12,7 @@ const RETENTION_DAYS = 30;
 // subject to the 30-day retention limit.
 const AVATAR_EXPIRES_AT = "9999-12-31T23:59:59.000Z";
 
-const MEDIA_PURPOSES = new Set(["chat", "avatar"]);
+const MEDIA_PURPOSES = new Set(["chat", "channel", "avatar"]);
 
 const ALLOWED_MIME_PREFIXES = [
   "image/",
@@ -357,6 +357,67 @@ async function querySupabaseRows(
   }
     }
 /**
+ * Channel media remains private unless the caller can view the channel.
+ * Supabase RLS is evaluated by the signed-in REST requests below.
+ */
+async function checkChannelMediaAccess(
+  env,
+  authorization,
+  userId,
+  mediaId
+) {
+  const attachments = await querySupabaseRows(
+    env,
+    authorization,
+    "channel_post_attachments",
+    {
+      select: "id,channel_id,media_id",
+      equals: { media_id: mediaId },
+    }
+  );
+
+  if (attachments === null) return "unavailable";
+  const attachment = attachments[0];
+  if (!attachment || attachment.media_id !== mediaId) {
+    return "denied";
+  }
+
+  const channels = await querySupabaseRows(
+    env,
+    authorization,
+    "channels",
+    {
+      select: "id,is_private,owner_id",
+      equals: { id: attachment.channel_id },
+    }
+  );
+  if (channels === null) return "unavailable";
+  const channel = channels[0];
+  if (!channel || channel.id !== attachment.channel_id) return "denied";
+  if (!channel.is_private) return "ok";
+  if (channel.owner_id === userId) return "ok";
+
+  const memberships = await querySupabaseRows(
+    env,
+    authorization,
+    "channel_members",
+    {
+      select: "channel_id,user_id",
+      equals: {
+        channel_id: attachment.channel_id,
+        user_id: userId,
+      },
+    }
+  );
+  if (memberships === null) return "unavailable";
+  return memberships[0] &&
+    memberships[0].channel_id === attachment.channel_id &&
+    memberships[0].user_id === userId
+    ? "ok"
+    : "denied";
+}
+
+/**
  * Checks that the caller belongs to the conversation that owns
  * this chat media. Returns "ok", "denied" or "unavailable".
  * "unavailable" means Supabase could not answer, so access fails closed.
@@ -692,12 +753,19 @@ export async function createMediaDownloadUrl(
           auth.user.id,
           media
         )
-      : await checkConversationMediaAccess(
-          env,
-          authorization,
-          auth.user.id,
-          mediaId
-        );
+      : media.purpose === "channel"
+        ? await checkChannelMediaAccess(
+            env,
+            authorization,
+            auth.user.id,
+            mediaId
+          )
+        : await checkConversationMediaAccess(
+            env,
+            authorization,
+            auth.user.id,
+            mediaId
+          );
 
     if (access === "unavailable") {
       return Errors.serviceUnavailable(

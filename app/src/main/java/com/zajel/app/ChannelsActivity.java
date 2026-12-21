@@ -1,8 +1,13 @@
 package com.zajel.app;
 
 import android.app.AlertDialog;
-import android.content.res.ColorStateList;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -10,30 +15,42 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.AppExecutors;
 import com.zajel.app.data.ChannelRepository;
 import com.zajel.app.domain.Channel;
 import com.zajel.app.domain.ChannelPost;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
-/** Native channel list and channel actions. External URL sharing is intentionally not used. */
 public final class ChannelsActivity extends BaseActivity {
 
     public static final String EXTRA_OPEN_CREATE =
             "com.zajel.app.extra.OPEN_CHANNEL_CREATE";
 
     private AppContainer container;
-    private LinearLayout list;
+    private LinearLayout content;
+    private TextView publicTab;
+    private TextView myTab;
     private TextView status;
+    private boolean loading;
+    private boolean showingPublic = true;
+    private static final int REQUEST_CHANNEL_ATTACHMENT = 7101;
+    private Channel attachmentChannel;
 
     private int ink;
     private int muted;
     private int accent;
     private int accentText;
     private int background;
+    private int surface;
+    private int divider;
 
     @Override
-    public void onCreate(Bundle state) {
+    protected void onCreate(Bundle state) {
         super.onCreate(state);
 
         ink = getColor(R.color.zajel_ink);
@@ -41,174 +58,621 @@ public final class ChannelsActivity extends BaseActivity {
         accent = getColor(R.color.zajel_accent);
         accentText = getColor(R.color.zajel_accent_text);
         background = getColor(R.color.zajel_background);
-
+        surface = getColor(R.color.zajel_surface);
+        divider = getColor(R.color.zajel_divider);
         container = ((ZajelApplication) getApplication()).container();
 
-        render();
-        load();
-
+        buildScreen();
         if (getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_OPEN_CREATE, false)) {
-            getWindow().getDecorView().post(this::createChannel);
+            showCreateChannel();
+        } else {
+            showPublicChannels();
         }
     }
 
-    private void render() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(background);
+    @Override
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_CHANNEL_ATTACHMENT
+                || resultCode != RESULT_OK
+                || data == null
+                || data.getData() == null
+                || attachmentChannel == null) {
+            return;
+        }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(32), dp(20), dp(24));
-        root.setBackgroundColor(background);
+        Uri uri = data.getData();
+        String mimeType = getContentResolver().getType(uri);
+        if (mimeType == null) mimeType = "application/octet-stream";
 
-        scroll.addView(root);
-        setContentView(scroll);
+        AppExecutors.network().execute(() -> {
+            try {
+                File file = new File(
+                        getCacheDir(),
+                        "channel-" + System.currentTimeMillis()
+                                + "-" + fileName(uri)
+                );
+                try (InputStream input =
+                             getContentResolver().openInputStream(uri);
+                     FileOutputStream output =
+                             new FileOutputStream(file)) {
+                    if (input == null) throw new IllegalStateException(
+                            "unable_to_read_attachment");
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                    }
+                    output.flush();
+                }
 
-        TextView title = new TextView(this);
-        title.setText("Channels");
-        title.setTextSize(28);
-        title.setTextColor(ink);
-        root.addView(title);
+                container.channels.publishAttachment(
+                        attachmentChannel.id,
+                        file,
+                        mimeType,
+                        new ChannelRepository.Callback<ChannelPost>() {
+                            @Override
+                            public void success(ChannelPost post) {
+                                runOnUiThread(() -> {
+                                    statusMessage("تم نشر المرفق");
+                                    openChannel(attachmentChannel);
+                                });
+                            }
 
-        Button create = button("Create channel");
-        root.addView(create);
-        create.setOnClickListener(v -> createChannel());
-
-        status = new TextView(this);
-        status.setTextColor(muted);
-        status.setPadding(0, dp(12), 0, dp(8));
-        root.addView(status);
-
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        root.addView(list);
+                            @Override
+                            public void error(Exception error) {
+                                runOnUiThread(() ->
+                                        statusMessage("تعذر رفع المرفق"));
+                            }
+                        });
+            } catch (Exception error) {
+                runOnUiThread(() ->
+                        statusMessage("تعذر قراءة المرفق"));
+            }
+        });
     }
 
-    private void load() {
-        status.setText("Loading channels…");
-        list.removeAllViews();
+    private String fileName(Uri uri) {
+        String name = "attachment";
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(
+                        OpenableColumns.DISPLAY_NAME);
+                if (index >= 0 && cursor.getString(index) != null) {
+                    name = cursor.getString(index).replaceAll("[^A-Za-z0-9._-]", "_");
+                }
+            }
+        }
+        return name;
+    }
 
+    private void buildScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(background);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(12), dp(16), dp(12));
+        header.setBackgroundColor(surface);
+        android.widget.ImageButton back = createBackButton(accent);
+        header.addView(back);
+        TextView title = text("القنوات", 21, ink, true);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button create = button("إنشاء");
+        header.addView(create);
+        create.setOnClickListener(v -> showCreateChannel());
+        root.addView(header);
+
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        root.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(dp(12), dp(8), dp(12), dp(8));
+        publicTab = text("القنوات العامة", 15, accent, true);
+        publicTab.setGravity(Gravity.CENTER);
+        publicTab.setPadding(dp(8), dp(10), dp(8), dp(10));
+        myTab = text("قنواتي", 15, muted, true);
+        myTab.setGravity(Gravity.CENTER);
+        myTab.setPadding(dp(8), dp(10), dp(8), dp(10));
+        tabs.addView(publicTab, new LinearLayout.LayoutParams(0, -2, 1f));
+        tabs.addView(myTab, new LinearLayout.LayoutParams(0, -2, 1f));
+        publicTab.setOnClickListener(v -> showPublicChannels());
+        myTab.setOnClickListener(v -> showMyChannels());
+        root.addView(tabs);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(18), dp(16), dp(28));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(root);
+    }
+
+    private void showPublicChannels() {
+        showingPublic = true;
+        publicTab.setTextColor(accent);
+        myTab.setTextColor(muted);
+        content.removeAllViews();
+        status = text("جارٍ تحميل القنوات العامة...", 14, muted, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(24), 0, dp(24));
+        content.addView(status);
+        loadPublicChannels();
+    }
+
+    private void loadPublicChannels() {
+        if (loading) return;
+        loading = true;
         container.channels.publicChannels(
                 new ChannelRepository.Callback<List<Channel>>() {
                     @Override
-                    public void success(List<Channel> values) {
+                    public void success(List<Channel> channels) {
                         runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
+                            loading = false;
+                            if (!showingPublic) return;
+                            content.removeAllViews();
+                            if (channels == null || channels.isEmpty()) {
+                                content.addView(messageCard(
+                                        "لا توجد قنوات عامة",
+                                        "يمكنك إنشاء قناة عامة ليشترك فيها الآخرون."));
                                 return;
                             }
-
-                            list.removeAllViews();
-
-                            status.setText(values == null || values.isEmpty()
-                                    ? "No public channels"
-                                    : "Public channels");
-
-                            if (values != null) {
-                                for (Channel value : values) {
-                                    addChannel(value);
-                                }
+                            for (Channel channel : channels) {
+                                content.addView(channelCard(channel));
                             }
                         });
                     }
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() ->
-                                status.setText("Unable to load channels"));
+                        runOnUiThread(() -> showLoadError(
+                                "تعذر تحميل القنوات العامة",
+                                () -> loadPublicChannels()));
                     }
                 });
     }
 
-    private void addChannel(Channel channel) {
-        Button item = button(channel.title);
-        list.addView(item);
-        item.setOnClickListener(v -> openChannel(channel));
+    private void showMyChannels() {
+        showingPublic = false;
+        publicTab.setTextColor(muted);
+        myTab.setTextColor(accent);
+        content.removeAllViews();
+        status = text("جارٍ تحميل قنواتك...", 14, muted, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(24), 0, dp(24));
+        content.addView(status);
+        loadMyChannels();
     }
 
-    private void createChannel() {
-        EditText input = new EditText(this);
-        input.setHint("Channel name");
-
-        new AlertDialog.Builder(this)
-                .setTitle("Create channel")
-                .setView(input)
-                .setPositiveButton("Create", (dialog, which) -> {
-                    String name = input.getText().toString().trim();
-
-                    if (name.isEmpty()) {
-                        status.setText("Enter a channel name");
-                        return;
+    private void loadMyChannels() {
+        if (loading) return;
+        loading = true;
+        container.channels.myChannels(
+                new ChannelRepository.Callback<List<Channel>>() {
+                    @Override
+                    public void success(List<Channel> channels) {
+                        runOnUiThread(() -> {
+                            loading = false;
+                            if (showingPublic) return;
+                            content.removeAllViews();
+                            if (channels == null || channels.isEmpty()) {
+                                content.addView(messageCard(
+                                        "لا توجد قنوات بعد",
+                                        "أنشئ قناة جديدة أو اشترك في قناة عامة."));
+                                return;
+                            }
+                            for (Channel channel : channels) {
+                                content.addView(channelCard(channel));
+                            }
+                        });
                     }
 
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> showLoadError(
+                                "تعذر تحميل قنواتك",
+                                () -> loadMyChannels()));
+                    }
+                });
+    }
+
+    private LinearLayout channelCard(Channel channel) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackgroundColor(surface);
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        card.setLayoutParams(params);
+
+        TextView name = text(channel.title, 18, ink, true);
+        card.addView(name);
+        TextView meta = text(
+                channel.isPrivate ? "قناة خاصة" : "قناة عامة",
+                13, accent, false);
+        card.addView(meta);
+        if (channel.description != null
+                && !channel.description.trim().isEmpty()) {
+            TextView description = text(channel.description, 14, muted, false);
+            description.setPadding(0, dp(6), 0, 0);
+            card.addView(description);
+        }
+        card.setOnClickListener(v -> openChannel(channel));
+        return card;
+    }
+
+    private void showLoadError(String message, Runnable retry) {
+        content.removeAllViews();
+        content.addView(messageCard(message, "تحقق من الاتصال ثم أعد المحاولة."));
+        Button retryButton = button("إعادة المحاولة");
+        retryButton.setOnClickListener(v -> retry.run());
+        content.addView(retryButton);
+    }
+
+    private void showCreateChannel() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        EditText name = new EditText(this);
+        name.setHint("اسم القناة");
+        name.setTextDirection(View.TEXT_DIRECTION_RTL);
+        form.addView(name);
+        EditText description = new EditText(this);
+        description.setHint("الوصف (اختياري)");
+        description.setTextDirection(View.TEXT_DIRECTION_RTL);
+        form.addView(description);
+
+        final android.widget.CheckBox privateCheck =
+                new android.widget.CheckBox(this);
+        privateCheck.setText("قناة خاصة");
+        form.addView(privateCheck);
+
+        new AlertDialog.Builder(this)
+                .setTitle("إنشاء قناة")
+                .setView(form)
+                .setPositiveButton("إنشاء", (dialog, which) -> {
+                    String title = name.getText().toString().trim();
+                    if (title.length() < 2 || title.length() > 80) {
+                        statusMessage("اسم القناة يجب أن يكون من حرفين إلى 80 حرفًا");
+                        return;
+                    }
                     container.channels.create(
-                            name,
-                            "",
-                            false,
+                            title,
+                            description.getText().toString().trim(),
+                            privateCheck.isChecked(),
                             new ChannelRepository.Callback<Channel>() {
                                 @Override
-                                public void success(Channel value) {
-                                    runOnUiThread(() -> load());
+                                public void success(Channel channel) {
+                                    runOnUiThread(() -> {
+                                        statusMessage("تم إنشاء القناة");
+                                        showMyChannels();
+                                    });
                                 }
 
                                 @Override
                                 public void error(Exception error) {
-                                    runOnUiThread(() -> status.setText(
-                                            "Channel creation failed"));
+                                    runOnUiThread(() ->
+                                            statusMessage("تعذر إنشاء القناة"));
                                 }
                             });
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton("إلغاء", null)
                 .show();
     }
 
     private void openChannel(Channel channel) {
-        EditText input = new EditText(this);
-        input.setHint("Write a post");
+        content.removeAllViews();
+        TextView heading = text(channel.title, 22, ink, true);
+        content.addView(heading);
+        TextView meta = text(channel.isPrivate
+                ? "قناة خاصة" : "قناة عامة", 13, accent, false);
+        content.addView(meta);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button follow = button(channel.isPrivate ? "انضمام بالدعوة" : "اشتراك");
+        follow.setOnClickListener(v -> {
+            if (channel.isPrivate) {
+                askForInvite(channel);
+            } else {
+                container.channels.follow(channel.id,
+                        followCallback("تم الاشتراك"));
+            }
+        });
+        actions.addView(follow);
+        content.addView(actions);
+
+        if (channel.isPrivate && "owner".equals(channel.role)) {
+            Button invite = button("إنشاء دعوة");
+            invite.setOnClickListener(v ->
+                    container.channels.createInvite(channel.id,
+                            new ChannelRepository.Callback<String>() {
+                                @Override
+                                public void success(String token) {
+                                    runOnUiThread(() -> new AlertDialog.Builder(
+                                            ChannelsActivity.this)
+                                            .setTitle("رمز الدعوة")
+                                            .setMessage(token)
+                                            .setPositiveButton("تم", null)
+                                            .show());
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() ->
+                                            statusMessage("تعذر إنشاء الدعوة"));
+                                }
+                            }));
+            content.addView(invite);
+        }
+
+        Button attachment = button("إرفاق ملف");
+        attachment.setOnClickListener(v -> {
+            attachmentChannel = channel;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQUEST_CHANNEL_ATTACHMENT);
+        });
+        content.addView(attachment);
+
+        Button publish = button("نشر");
+        publish.setOnClickListener(v -> askPublish(channel));
+        content.addView(publish);
+
+        Button poll = button("استطلاع");
+        poll.setOnClickListener(v -> askPoll(channel));
+        content.addView(poll);
+
+        TextView loadingPosts = text("جارٍ تحميل المنشورات...", 14, muted, false);
+        content.addView(loadingPosts);
+        loadPosts(channel);
+    }
+
+    private void loadPosts(Channel channel) {
+        container.channels.posts(channel.id,
+                new ChannelRepository.Callback<List<ChannelPost>>() {
+                    @Override
+                    public void success(List<ChannelPost> posts) {
+                        runOnUiThread(() -> {
+                            content.removeViewAt(content.getChildCount() - 1);
+                            if (posts == null || posts.isEmpty()) {
+                                content.addView(messageCard(
+                                        "لا توجد منشورات",
+                                        "سيظهر المنشور الجديد هنا بعد حفظه."));
+                                return;
+                            }
+                            for (ChannelPost post : posts) {
+                                content.addView(postCard(post, channel));
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> statusMessage(
+                                "تعذر تحميل منشورات القناة"));
+                    }
+                });
+    }
+
+    private LinearLayout postCard(ChannelPost post, Channel channel) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        card.setLayoutParams(params);
+        card.setBackgroundColor(surface);
+        if (post.pinned) {
+            card.addView(text("مثبت", 12, accent, true));
+        }
+        if (post.body != null && !post.body.trim().isEmpty()) {
+            card.addView(text(post.body, 16, ink, false));
+        }
+        card.addView(text(post.createdAt == null ? "" : post.createdAt,
+                12, muted, false));
+
+        if ("owner".equals(channel.role)
+                || "admin".equals(channel.role)) {
+            Button pin = button(post.pinned ? "إلغاء التثبيت" : "تثبيت");
+            pin.setOnClickListener(v ->
+                    container.channels.setPinned(
+                            post.id, !post.pinned,
+                            followCallback(post.pinned
+                                    ? "تم إلغاء التثبيت"
+                                    : "تم التثبيت")));
+            card.addView(pin);
+        }
+
+        LinearLayout reactions = new LinearLayout(this);
+        reactions.setOrientation(LinearLayout.HORIZONTAL);
+        String[] emojis = {"👍", "❤️", "😂", "🎉"};
+        for (String emoji : emojis) {
+            Button reaction = button(emoji);
+            reaction.setOnClickListener(v ->
+                    container.channels.react(post.id, emoji, true,
+                            followCallback("تمت الإضافة")));
+            reactions.addView(reaction);
+        }
+        card.addView(reactions);
+        return card;
+    }
+
+    private void askPoll(Channel channel) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText question = new EditText(this);
+        question.setHint("السؤال");
+        EditText first = new EditText(this);
+        first.setHint("الخيار الأول");
+        EditText second = new EditText(this);
+        second.setHint("الخيار الثاني");
+        form.addView(question);
+        form.addView(first);
+        form.addView(second);
 
         new AlertDialog.Builder(this)
-                .setTitle(channel.title)
-                .setView(input)
-                .setPositiveButton("Publish", (d, w) ->
-                        container.channels.publish(
-                                channel.id,
-                                input.getText().toString(),
-                                postCallback()))
-                .setNeutralButton("Follow", (d, w) ->
-                        container.channels.follow(
-                                channel.id,
-                                followCallback()))
-                .setNegativeButton("Close", null)
+                .setTitle("إنشاء استطلاع")
+                .setView(form)
+                .setPositiveButton("نشر", (dialog, which) -> {
+                    List<String> options = new ArrayList<>();
+                    options.add(first.getText().toString());
+                    options.add(second.getText().toString());
+                    container.channels.publishPoll(
+                            channel.id,
+                            question.getText().toString(),
+                            options,
+                            false,
+                            new ChannelRepository.Callback<ChannelPost>() {
+                                @Override
+                                public void success(ChannelPost post) {
+                                    runOnUiThread(() -> {
+                                        statusMessage("تم نشر الاستطلاع");
+                                        openChannel(channel);
+                                    });
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() ->
+                                            statusMessage("تعذر نشر الاستطلاع"));
+                                }
+                            });
+                })
+                .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    private ChannelRepository.Callback<ChannelPost> postCallback() {
-        return new ChannelRepository.Callback<ChannelPost>() {
+    private void askPublish(Channel channel) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText body = new EditText(this);
+        body.setHint("اكتب المنشور");
+        body.setTextDirection(View.TEXT_DIRECTION_RTL);
+        form.addView(body);
+        new AlertDialog.Builder(this)
+                .setTitle("نشر منشور")
+                .setView(form)
+                .setPositiveButton("نشر", (dialog, which) -> {
+                    String text = body.getText().toString().trim();
+                    if (text.isEmpty()) {
+                        statusMessage("المنشور فارغ");
+                        return;
+                    }
+                    container.channels.publish(channel.id, text,
+                            new ChannelRepository.Callback<ChannelPost>() {
+                                @Override
+                                public void success(ChannelPost post) {
+                                    runOnUiThread(() -> {
+                                        statusMessage("تم نشر المنشور");
+                                        openChannel(channel);
+                                    });
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() ->
+                                            statusMessage("تعذر نشر المنشور"));
+                                }
+                            });
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void askForInvite(Channel channel) {
+        EditText token = new EditText(this);
+        token.setHint("رمز الدعوة");
+        new AlertDialog.Builder(this)
+                .setTitle("الانضمام إلى قناة خاصة")
+                .setView(token)
+                .setPositiveButton("انضمام", (dialog, which) ->
+                        container.channels.joinByInvite(
+                                token.getText().toString().trim(),
+                                new ChannelRepository.Callback<Channel>() {
+                                    @Override
+                                    public void success(Channel value) {
+                                        runOnUiThread(() -> {
+                                            statusMessage("تم الانضمام");
+                                            openChannel(value);
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() ->
+                                                statusMessage("رمز الدعوة غير صالح"));
+                                    }
+                                }))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private ChannelRepository.Callback<Void> followCallback(String message) {
+        return new ChannelRepository.Callback<Void>() {
             @Override
-            public void success(ChannelPost value) {
-                runOnUiThread(() -> status.setText("Post published"));
+            public void success(Void value) {
+                runOnUiThread(() -> statusMessage(message));
             }
 
             @Override
             public void error(Exception error) {
-                runOnUiThread(() -> status.setText("Could not publish post"));
+                runOnUiThread(() ->
+                        statusMessage("تعذر تنفيذ العملية"));
             }
         };
     }
 
-    private ChannelRepository.Callback<Void> followCallback() {
-        return new ChannelRepository.Callback<Void>() {
-            @Override
-            public void success(Void value) {
-                runOnUiThread(() -> status.setText("Channel followed"));
-            }
+    private void statusMessage(String message) {
+        if (status == null) {
+            status = text(message, 14, muted, false);
+            content.addView(status);
+        } else {
+            status.setText(message);
+        }
+    }
 
-            @Override
-            public void error(Exception error) {
-                runOnUiThread(() -> status.setText("Could not follow channel"));
-            }
-        };
+    private TextView text(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value == null ? "" : value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTextDirection(View.TEXT_DIRECTION_RTL);
+        view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        if (bold) view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+        return view;
+    }
+
+    private LinearLayout messageCard(String title, String body) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(18), dp(16), dp(18));
+        card.setBackgroundColor(surface);
+        card.addView(text(title, 17, ink, true));
+        TextView description = text(body, 14, muted, false);
+        description.setPadding(0, dp(6), 0, 0);
+        card.addView(description);
+        return card;
     }
 
     private Button button(String label) {
@@ -216,7 +680,8 @@ public final class ChannelsActivity extends BaseActivity {
         view.setText(label);
         view.setAllCaps(false);
         view.setTextColor(accentText);
-        view.setBackgroundTintList(ColorStateList.valueOf(accent));
+        view.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(accent));
         return view;
     }
 
@@ -224,4 +689,4 @@ public final class ChannelsActivity extends BaseActivity {
         return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
-                                   }
+}

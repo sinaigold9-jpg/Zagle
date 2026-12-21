@@ -62,6 +62,22 @@ public final class B2MediaStorageRepository
         );
     }
 
+    public StoredMedia uploadChannel(
+            String bearerToken,
+            File file,
+            String path,
+            String mimeType
+    ) throws Exception {
+        return uploadInternal(
+                bearerToken,
+                file,
+                path,
+                mimeType,
+                "channel",
+                MAX_FILE_BYTES
+        );
+    }
+
     /**
      * Uploads a profile picture. The Worker stores it without the
      * 30-day expiry that applies to chat media.

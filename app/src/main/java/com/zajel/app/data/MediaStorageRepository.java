@@ -27,6 +27,15 @@ public interface MediaStorageRepository {
             String mimeType
     ) throws Exception;
 
+    default StoredMedia uploadChannel(
+            String bearerToken,
+            File file,
+            String path,
+            String mimeType
+    ) throws Exception {
+        return upload(bearerToken, file, path, mimeType);
+    }
+
     /**
      * Downloads media into the specified local destination.
      *

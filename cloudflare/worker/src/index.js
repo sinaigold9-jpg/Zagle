@@ -24,6 +24,20 @@ import {
   receiveBotIntegrationReply,
 } from "./botIntegrations.js";
 import { deliverDueBotWebhookEvents } from "./botWebhookDelivery.js";
+import {
+  createChannel,
+  createChannelInvite,
+  followChannel,
+  listChannelPosts,
+  listMyChannels,
+  listPublicChannels,
+  redeemChannelInvite,
+  publishChannelPost,
+  reactChannelPost,
+  setChannelPostPinned,
+  unfollowChannel,
+  voteChannelPoll,
+} from "./channels.js";
 
 export default {
   async fetch(request, env) {
@@ -60,6 +74,89 @@ export default {
           status: "ready",
           database: "ok",
         });
+      }
+
+      if (method === "GET" && path === "/v1/channels/public") {
+        return await listPublicChannels(request, env);
+      }
+
+      if (method === "GET" && path === "/v1/channels") {
+        return await listMyChannels(request, env);
+      }
+
+      if (method === "POST" && path === "/v1/channels") {
+        return await createChannel(request, env);
+      }
+
+      const channelInviteMatch = path.match(
+        /^\/v1\/channels\/([^/]+)\/invites$/
+      );
+      if (channelInviteMatch && method === "POST") {
+        return await createChannelInvite(
+          request, env, channelInviteMatch[1]
+        );
+      }
+
+      if (
+        method === "POST" &&
+        path === "/v1/channel-invites/redeem"
+      ) {
+        return await redeemChannelInvite(request, env);
+      }
+
+      const channelFollowMatch = path.match(
+        /^\/v1\/channels\/([^/]+)\/follow$/
+      );
+      if (channelFollowMatch && method === "POST") {
+        return await followChannel(
+          request, env, channelFollowMatch[1]
+        );
+      }
+      if (channelFollowMatch && method === "DELETE") {
+        return await unfollowChannel(
+          request, env, channelFollowMatch[1]
+        );
+      }
+
+      const channelPostsMatch = path.match(
+        /^\/v1\/channels\/([^/]+)\/posts$/
+      );
+      if (channelPostsMatch && method === "GET") {
+        return await listChannelPosts(
+          request, env, channelPostsMatch[1]
+        );
+      }
+      if (channelPostsMatch && method === "POST") {
+        return await publishChannelPost(
+          request, env, channelPostsMatch[1]
+        );
+      }
+
+      const pinMatch = path.match(
+        /^\/v1\/channel-posts\/([^/]+)\/pin$/
+      );
+      if (pinMatch && method === "PUT") {
+        return await setChannelPostPinned(
+          request, env, pinMatch[1]
+        );
+      }
+
+      const reactionMatch = path.match(
+        /^\/v1\/channel-posts\/([^/]+)\/reaction$/
+      );
+      if (reactionMatch && method === "PUT") {
+        return await reactChannelPost(
+          request, env, reactionMatch[1]
+        );
+      }
+
+      const pollVoteMatch = path.match(
+        /^\/v1\/channel-polls\/([^/]+)\/vote$/
+      );
+      if (pollVoteMatch && method === "POST") {
+        return await voteChannelPoll(
+          request, env, pollVoteMatch[1]
+        );
       }
 
       /*
