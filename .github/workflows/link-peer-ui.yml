@@ -1,0 +1,59 @@
+name: Link Peer UI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch screens
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          base = "app/src/main/"
+          java = base + "java/com/zajel/app/"
+          edits = [
+              (java + "MainActivity.java",
+               "details.setPadding(dp(12), 0, dp(8), 0);",
+               "com.zajel.app.ui.PeerUi.bindList(this, avatarBox, initial, conversation);",
+               True),
+              (java + "ChatActivity.java",
+               "header.addView(back, ChatIcons.box(this, 40, 0));",
+               "com.zajel.app.ui.PeerUi.bindHeader(this, header, container.chats, conversationId);",
+               False),
+              (base + "AndroidManifest.xml",
+               "</application>",
+               '<activity android:name=".PeerProfileActivity" android:exported="false" />',
+               True),
+          ]
+
+          results = []
+          for path, anchor, line, before in edits:
+              text = Path(path).read_text(encoding="utf-8")
+              if line in text:
+                  continue
+              if text.count(anchor) != 1:
+                  raise SystemExit("Anchor not found exactly once in " + path)
+              new = line + "\n        " + anchor if before else anchor + "\n        " + line
+              results.append((path, text.replace(anchor, new)))
+
+          for path, text in results:
+              Path(path).write_text(text, encoding="utf-8")
+          PY
+
+          if git diff --quiet; then
+            echo "Already applied."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "Show peer avatar and profile"
+          git push
