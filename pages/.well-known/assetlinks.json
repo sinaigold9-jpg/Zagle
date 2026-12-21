@@ -3,6 +3,8 @@
   "target": {
     "namespace": "android_app",
     "package_name": "com.zajel.app",
-    "sha256_cert_fingerprints": ["PUT_YOUR_RELEASE_SHA256_HERE"]
+    "sha256_cert_fingerprints": [
+      "31:AD:84:54:4E:22:92:A4:60:EA:6D:0F:7C:1C:DB:10:69:3B:A6:2A:44:AE:92:3F:5C:8F:76:09:ED:72:26:CA"
+    ]
   }
 }]
