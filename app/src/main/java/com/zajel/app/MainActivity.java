@@ -396,7 +396,7 @@ public final class MainActivity extends BaseActivity {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setPadding(dp(16), dp(16), dp(16), dp(12));
-        section.setBackgroundColor(card);
+        section.setBackgroundColor(background);
 
         LinearLayout sectionHeader = new LinearLayout(this);
         sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -428,8 +428,7 @@ public final class MainActivity extends BaseActivity {
         createButton.setBackground(round(accent, dp(30)));
         createButton.setContentDescription(
                 "إنشاء مجموعة أو قناة أو بوت");
-        createButton.setOnClickListener(v ->
-                startActivity(BotChatActivity.botFather(this)));
+        createButton.setOnClickListener(v -> showCreateMenu());
 
         FrameLayout.LayoutParams fabParams =
                 new FrameLayout.LayoutParams(
@@ -572,7 +571,7 @@ public final class MainActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackgroundColor(card);
+        row.setBackgroundColor(background);
 
         FrameLayout avatar = new FrameLayout(this);
         avatar.setBackground(round(input, dp(26)));
@@ -615,7 +614,7 @@ public final class MainActivity extends BaseActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackgroundColor(card);
+        row.setBackgroundColor(background);
         String title = safeTitle(item.title);
         row.addView(text(title, 15, ink, true));
         row.addView(text(homeSearchTypeLabel(item.type), 12, accent, true));
@@ -689,7 +688,7 @@ public final class MainActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackgroundColor(card);
+        row.setBackgroundColor(background);
 
         FrameLayout avatar = new FrameLayout(this);
         avatar.setBackground(round(input, dp(26)));
@@ -993,7 +992,7 @@ public final class MainActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(12), 0, dp(12));
-        row.setBackgroundColor(card);
+        row.setBackgroundColor(background);
         row.setClickable(true);
         row.setFocusable(true);
 
