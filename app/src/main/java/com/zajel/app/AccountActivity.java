@@ -1081,8 +1081,8 @@ public final class AccountActivity extends BaseActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(14), dp(14), dp(14));
-        box.setBackgroundColor(card);
+        box.setPadding(0, dp(4), 0, dp(8));
+        box.setBackgroundColor(background);
 
         content.addView(box, new LinearLayout.LayoutParams(-1, -2));
         return box;

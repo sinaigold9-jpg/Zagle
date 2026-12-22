@@ -429,9 +429,11 @@ final String mimeType = detectedMimeType == null
     private void openChannel(Channel channel) {
         content.removeAllViews();
         TextView heading = text(channel.title, 15, ink, true);
+        heading.setPadding(dp(4), dp(4), dp(4), dp(2));
         content.addView(heading);
         TextView meta = text(channel.isPrivate
                 ? "قناة خاصة" : "قناة عامة", 13, accent, false);
+        meta.setPadding(dp(4), 0, dp(4), dp(8));
         content.addView(meta);
 
         LinearLayout actions = new LinearLayout(this);
@@ -496,9 +498,54 @@ final String mimeType = detectedMimeType == null
             });
             content.addView(attachment);
 
-            Button publish = button("نشر");
-            publish.setOnClickListener(v -> askPublish(channel));
-            content.addView(publish);
+            LinearLayout composer = new LinearLayout(this);
+            composer.setOrientation(LinearLayout.HORIZONTAL);
+            composer.setGravity(Gravity.CENTER_VERTICAL);
+            composer.setPadding(0, dp(8), 0, dp(10));
+
+            EditText message = new EditText(this);
+            message.setHint("اكتب منشورًا للقناة");
+            message.setTextDirection(View.TEXT_DIRECTION_RTL);
+            message.setTextColor(ink);
+            message.setHintTextColor(muted);
+            message.setBackground(roundForChannel(surface, dp(18), false));
+            message.setPadding(dp(14), dp(10), dp(14), dp(10));
+            composer.addView(
+                    message,
+                    new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+            Button send = button("إرسال");
+            send.setOnClickListener(v -> {
+                String body = message.getText().toString().trim();
+                if (body.isEmpty()) {
+                    statusMessage("اكتب منشورًا أولًا");
+                    return;
+                }
+                send.setEnabled(false);
+                container.channels.publish(channel.id, body,
+                        new ChannelRepository.Callback<ChannelPost>() {
+                            @Override
+                            public void success(ChannelPost post) {
+                                runOnUiThread(() -> {
+                                    send.setEnabled(true);
+                                    message.setText("");
+                                    openChannel(channel);
+                                });
+                            }
+
+                            @Override
+                            public void error(Exception error) {
+                                runOnUiThread(() -> {
+                                    send.setEnabled(true);
+                                    statusMessage("تعذر إرسال المنشور");
+                                });
+                            }
+                        });
+            });
+            composer.addView(
+                    send,
+                    new LinearLayout.LayoutParams(dp(72), dp(48)));
+            content.addView(composer);
         }
 
         TextView loadingPosts = text("جارٍ تحميل المنشورات...", 14, muted, false);
@@ -519,8 +566,8 @@ final String mimeType = detectedMimeType == null
                                         "سيظهر المنشور الجديد هنا بعد حفظه."));
                                 return;
                             }
-                            for (ChannelPost post : posts) {
-                                content.addView(postCard(post, channel));
+                            for (int i = posts.size() - 1; i >= 0; i--) {
+                                content.addView(postCard(posts.get(i), channel));
                             }
                         });
                     }
@@ -539,17 +586,25 @@ final String mimeType = detectedMimeType == null
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10);
+        params.bottomMargin = dp(6);
         card.setLayoutParams(params);
-        card.setBackgroundColor(surface);
+        card.setGravity(Gravity.END);
+        boolean ownerPost = "owner".equals(channel.role)
+                || "admin".equals(channel.role);
+        card.setBackground(roundForChannel(
+                ownerPost ? accent : surface,
+                dp(16),
+                false));
         if (post.pinned) {
-            card.addView(text("مثبت", 12, accent, true));
+            card.addView(text("مثبت", 12,
+                    ownerPost ? accentText : accent, true));
         }
         if (post.body != null && !post.body.trim().isEmpty()) {
-            card.addView(text(post.body, 16, ink, false));
+            card.addView(text(post.body, 16,
+                    ownerPost ? accentText : ink, false));
         }
         card.addView(text(post.createdAt == null ? "" : post.createdAt,
-                12, muted, false));
+                12, ownerPost ? accentText : muted, false));
 
         if ("owner".equals(channel.role)
                 || "admin".equals(channel.role)) {
