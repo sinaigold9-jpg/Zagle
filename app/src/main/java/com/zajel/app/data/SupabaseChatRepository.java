@@ -495,6 +495,46 @@ String memberId =
     }
 
     @Override
+    public void react(
+            String messageId,
+            String emoji,
+            boolean active,
+            Callback<Boolean> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                if (active) {
+                    JSONObject body = new JSONObject()
+                            .put("message_id", messageId)
+                            .put("user_id", user.userId)
+                            .put("emoji", emoji);
+                    api.request(
+                            "POST",
+                            "/rest/v1/message_reactions"
+                                    + "?on_conflict=message_id,user_id,emoji",
+                            user.accessToken,
+                            body
+                    );
+                } else {
+                    api.request(
+                            "DELETE",
+                            "/rest/v1/message_reactions"
+                                    + "?message_id=eq." + messageId
+                                    + "&user_id=eq." + user.userId
+                                    + "&emoji=" + Uri.encode(emoji),
+                            user.accessToken,
+                            null
+                    );
+                }
+                cb.success(true);
+            } catch (Exception error) {
+                cb.error(error);
+            }
+        });
+    }
+
+    @Override
     public void sendText(
             String id,
             String body,

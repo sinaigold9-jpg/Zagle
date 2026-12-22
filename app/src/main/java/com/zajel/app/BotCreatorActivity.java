@@ -62,7 +62,7 @@ public final class BotCreatorActivity extends BaseActivity {
 
         android.widget.ImageButton back = createBackButton(accent);
         page.addView(back);
-        page.addView(text("إنشاء بوت", 10, ink, true));
+        page.addView(text("إنشاء بوت", 15, ink, true));
         addLabel(page, "اسم العرض");
         nameInput = field("مساعد الطقس", false);
         page.addView(nameInput);

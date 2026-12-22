@@ -403,7 +403,7 @@ public final class MainActivity extends BaseActivity {
         sectionHeader.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView sectionTitle =
-                text("المحادثات", 10, ink, true);
+                text("المحادثات", 15, ink, true);
 
         sectionHeader.addView(
                 sectionTitle,
@@ -1141,7 +1141,7 @@ public final class MainActivity extends BaseActivity {
     
     private void buildDrawer(FrameLayout screen) {
         drawerWidth = (int) (
-                getResources().getDisplayMetrics().widthPixels * 0.8f);
+                getResources().getDisplayMetrics().widthPixels * 0.58f);
 
         drawerScrim = new View(this);
         drawerScrim.setBackgroundColor(0x66000000);
@@ -1162,7 +1162,7 @@ public final class MainActivity extends BaseActivity {
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
-        head.setPadding(dp(20), dp(36), dp(20), dp(18));
+        head.setPadding(dp(16), dp(24), dp(16), dp(12));
         head.setBackgroundColor(card);
         head.setClickable(true);
         head.setOnClickListener(v -> {
@@ -1188,7 +1188,7 @@ public final class MainActivity extends BaseActivity {
 
         head.addView(
                 avatarBox,
-                new LinearLayout.LayoutParams(dp(64), dp(64)));
+                new LinearLayout.LayoutParams(dp(56), dp(56)));
 
         drawerName = text("مستخدم زاجل", 18, ink, true);
         drawerName.setPadding(0, dp(12), 0, 0);
@@ -1245,7 +1245,7 @@ public final class MainActivity extends BaseActivity {
 
         TextView item = text(label, 16, ink, false);
         item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(16), dp(14), dp(16), dp(14));
+        item.setPadding(dp(14), dp(12), dp(14), dp(12));
         item.setClickable(true);
         item.setFocusable(true);
 

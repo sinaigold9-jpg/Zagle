@@ -166,7 +166,7 @@ final String mimeType = detectedMimeType == null
         header.setBackgroundColor(surface);
         android.widget.ImageButton back = createBackButton(accent);
         header.addView(back);
-        TextView title = text("القنوات", 10, ink, true);
+        TextView title = text("القنوات", 15, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         Button create = button("إنشاء");
@@ -205,6 +205,7 @@ final String mimeType = detectedMimeType == null
 
     private void showPublicChannels() {
         showingPublic = true;
+        loading = false;
         publicTab.setTextColor(accent);
         myTab.setTextColor(muted);
         content.removeAllViews();
@@ -240,15 +241,19 @@ final String mimeType = detectedMimeType == null
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showLoadError(
-                                "تعذر تحميل القنوات العامة",
-                                () -> loadPublicChannels()));
+                        runOnUiThread(() -> {
+                            loading = false;
+                            showLoadError(
+                                    "تعذر تحميل القنوات العامة",
+                                    () -> loadPublicChannels());
+                        });
                     }
                 });
     }
 
     private void showMyChannels() {
         showingPublic = false;
+        loading = false;
         publicTab.setTextColor(muted);
         myTab.setTextColor(accent);
         content.removeAllViews();
@@ -284,9 +289,12 @@ final String mimeType = detectedMimeType == null
 
                     @Override
                     public void error(Exception error) {
-                        runOnUiThread(() -> showLoadError(
-                                "تعذر تحميل قنواتك",
-                                () -> loadMyChannels()));
+                        runOnUiThread(() -> {
+                            loading = false;
+                            showLoadError(
+                                    "تعذر تحميل قنواتك",
+                                    () -> loadMyChannels());
+                        });
                     }
                 });
     }
@@ -331,7 +339,7 @@ final String mimeType = detectedMimeType == null
     private void showCreateChannel() {
         content.removeAllViews();
 
-        TextView pageTitle = text("إنشاء قناة", 10, ink, true);
+        TextView pageTitle = text("إنشاء قناة", 15, ink, true);
         pageTitle.setPadding(dp(4), dp(4), dp(4), dp(16));
         content.addView(pageTitle);
 
@@ -420,7 +428,7 @@ final String mimeType = detectedMimeType == null
 
     private void openChannel(Channel channel) {
         content.removeAllViews();
-        TextView heading = text(channel.title, 10, ink, true);
+        TextView heading = text(channel.title, 15, ink, true);
         content.addView(heading);
         TextView meta = text(channel.isPrivate
                 ? "قناة خاصة" : "قناة عامة", 13, accent, false);
@@ -428,16 +436,29 @@ final String mimeType = detectedMimeType == null
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button follow = button(channel.isPrivate ? "انضمام بالدعوة" : "اشتراك");
-        follow.setOnClickListener(v -> {
-            if (channel.isPrivate) {
-                askForInvite(channel);
-            } else {
-                container.channels.follow(channel.id,
-                        followCallback("تم الاشتراك"));
-            }
-        });
-        actions.addView(follow);
+        boolean ownerOrAdmin = "owner".equals(channel.role)
+                || "admin".equals(channel.role);
+        boolean subscribed = "subscriber".equals(channel.role)
+                || "member".equals(channel.role)
+                || ownerOrAdmin;
+
+        if (!ownerOrAdmin) {
+            Button follow = button(subscribed
+                    ? "إلغاء المتابعة"
+                    : channel.isPrivate ? "انضمام بالدعوة" : "متابعة");
+            follow.setOnClickListener(v -> {
+                if (subscribed) {
+                    container.channels.unfollow(channel.id,
+                            followCallback("تم إلغاء المتابعة"));
+                } else if (channel.isPrivate) {
+                    askForInvite(channel);
+                } else {
+                    container.channels.follow(channel.id,
+                            followCallback("تمت المتابعة"));
+                }
+            });
+            actions.addView(follow);
+        }
         content.addView(actions);
 
         if (channel.isPrivate && "owner".equals(channel.role)) {
@@ -464,23 +485,21 @@ final String mimeType = detectedMimeType == null
             content.addView(invite);
         }
 
-        Button attachment = button("إرفاق ملف");
-        attachment.setOnClickListener(v -> {
-            attachmentChannel = channel;
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            startActivityForResult(intent, REQUEST_CHANNEL_ATTACHMENT);
-        });
-        content.addView(attachment);
+        if (ownerOrAdmin) {
+            Button attachment = button("إرفاق ملف");
+            attachment.setOnClickListener(v -> {
+                attachmentChannel = channel;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, REQUEST_CHANNEL_ATTACHMENT);
+            });
+            content.addView(attachment);
 
-        Button publish = button("نشر");
-        publish.setOnClickListener(v -> askPublish(channel));
-        content.addView(publish);
-
-        Button poll = button("استطلاع");
-        poll.setOnClickListener(v -> askPoll(channel));
-        content.addView(poll);
+            Button publish = button("نشر");
+            publish.setOnClickListener(v -> askPublish(channel));
+            content.addView(publish);
+        }
 
         TextView loadingPosts = text("جارٍ تحميل المنشورات...", 14, muted, false);
         content.addView(loadingPosts);
@@ -546,12 +565,12 @@ final String mimeType = detectedMimeType == null
 
         LinearLayout reactions = new LinearLayout(this);
         reactions.setOrientation(LinearLayout.HORIZONTAL);
-        String[] emojis = {"👍", "❤️", "😂", "🎉"};
+        String[] emojis = {"😡", "😥", "♥️", "🤣", "👍"};
         for (String emoji : emojis) {
             Button reaction = button(emoji);
             reaction.setOnClickListener(v ->
                     container.channels.react(post.id, emoji, true,
-                            followCallback("تمت الإضافة")));
+                            followCallback("تمت إضافة التفاعل")));
             reactions.addView(reaction);
         }
         card.addView(reactions);

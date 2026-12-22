@@ -68,7 +68,7 @@ public final class ProfileSettingsActivity extends BaseActivity {
         ImageButton back = createBackButton(accent);
         header.addView(back);
 
-        TextView title = text("الإعدادات", 10, ink, true);
+        TextView title = text("الإعدادات", 15, ink, true);
         header.addView(
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1f));

@@ -136,18 +136,6 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                             "Channel creation failed");
                 }
 
-                JSONObject membership = new JSONObject();
-                membership.put("channel_id", result.optString("id"));
-                membership.put("user_id", user.userId);
-                membership.put("role", "owner");
-
-                api.request(
-                        "POST",
-                        "/rest/v1/channel_members",
-                        user.accessToken,
-                        membership
-                );
-
                 callback.success(channel(result));
             } catch (Exception error) {
                 callback.error(error);

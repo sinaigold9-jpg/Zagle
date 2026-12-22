@@ -104,7 +104,7 @@ public final class GroupDetailsActivity extends BaseActivity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        content.addView(text("معلومات المجموعة", 10, ink, true));
+        content.addView(text("معلومات المجموعة", 15, ink, true));
 
         boolean isPrivate = getIntent().getBooleanExtra(
                 EXTRA_GROUP_PRIVATE, false);

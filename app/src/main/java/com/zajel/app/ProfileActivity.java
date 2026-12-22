@@ -343,7 +343,7 @@ public final class ProfileActivity extends BaseActivity {
                     new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
 
-        TextView title = text("الملف الشخصي", 10, ink, true);
+        TextView title = text("الملف الشخصي", 15, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(-2, -2));
 
@@ -411,12 +411,7 @@ public final class ProfileActivity extends BaseActivity {
 
         boolean hasEmail = !emailText.isEmpty();
         boolean hasPhone = !phoneText.isEmpty();
-        boolean hasAdditional = ownProfile
-                && currentProfile != null
-                && (!currentProfile.additionalEmails.isEmpty()
-                || !currentProfile.additionalPhones.isEmpty());
-
-        if (!hasEmail && !hasPhone && !hasAdditional) {
+        if (!hasEmail && !hasPhone) {
             if (contactsKnown) {
                 contactBox.addView(contactRow("البريد الإلكتروني",
                         "غير متاح", false));
@@ -432,17 +427,6 @@ public final class ProfileActivity extends BaseActivity {
         if (hasPhone) {
             contactBox.addView(contactRow(
                     "رقم الهاتف", phoneText, hasEmail));
-        }
-
-        if (ownProfile && currentProfile != null) {
-            for (String email : currentProfile.additionalEmails) {
-                contactBox.addView(contactRow(
-                        "بريد إلكتروني إضافي", email, true));
-            }
-            for (String phone : currentProfile.additionalPhones) {
-                contactBox.addView(contactRow(
-                        "رقم هاتف إضافي", phone, true));
-            }
         }
     }
 

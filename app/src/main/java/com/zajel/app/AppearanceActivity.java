@@ -14,6 +14,13 @@ import com.zajel.app.core.ThemeManager;
 
 /** شاشة إعدادات المظهر القابلة للتوسع مستقبلاً. */
 public final class AppearanceActivity extends BaseActivity {
+    public static final String EXTRA_PAGE = "appearance_page";
+    private static final int PAGE_MAIN = 0;
+    private static final int PAGE_TEMPLATES = 1;
+    private static final int PAGE_THEME = 2;
+
+    private int page = PAGE_MAIN;
+    private LinearLayout content;
 
     private int ink;
     private int muted;
@@ -28,6 +35,9 @@ public final class AppearanceActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        page = getIntent() == null
+                ? PAGE_MAIN
+                : getIntent().getIntExtra(EXTRA_PAGE, PAGE_MAIN);
 
         ink = getColor(R.color.zajel_ink);
         muted = getColor(R.color.zajel_muted);
@@ -56,7 +66,9 @@ public final class AppearanceActivity extends BaseActivity {
         ImageButton back = createBackButton(accent);
         header.addView(back);
 
-        TextView title = text("المظهر", 10, ink, true);
+        TextView title = text(page == PAGE_TEMPLATES
+                ? "القوالب"
+                : page == PAGE_THEME ? "النمط" : "المظهر", 15, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -70,12 +82,74 @@ public final class AppearanceActivity extends BaseActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
 
-        LinearLayout content = new LinearLayout(this);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(20), dp(16), dp(28));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        if (page == PAGE_TEMPLATES) {
+            buildTemplatesPage();
+        } else if (page == PAGE_THEME) {
+            buildThemePage();
+        } else {
+            buildMainPage();
+        }
+
+        setContentView(root);
+    }
+
+    private void buildMainPage() {
+        content.addView(buildNavigationRow(
+                "القوالب",
+                "معاينة قالب زاجل",
+                () -> {
+                    page = PAGE_TEMPLATES;
+                    getIntent().putExtra(EXTRA_PAGE, page);
+                    recreate();
+                }));
+        content.addView(buildNavigationRow(
+                "النمط",
+                ThemeManager.label(ThemeManager.getMode(this)),
+                () -> {
+                    page = PAGE_THEME;
+                    getIntent().putExtra(EXTRA_PAGE, page);
+                    recreate();
+                }));
+    }
+
+    private void buildTemplatesPage() {
+        LinearLayout preview = new LinearLayout(this);
+        preview.setOrientation(LinearLayout.HORIZONTAL);
+        preview.setGravity(Gravity.CENTER_VERTICAL);
+        preview.setPadding(dp(12), dp(10), dp(12), dp(10));
+        preview.setBackground(round(card, dp(14), true));
+
+        TextView avatar = text("ز", 20, accentText, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(round(accent, dp(24), false));
+        avatar.setPadding(0, 0, 0, 0);
+        preview.addView(
+                avatar,
+                new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setOrientation(LinearLayout.VERTICAL);
+        bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bubble.setBackground(round(accent, dp(16), false));
+        TextView name = text("زاجل", 16, accentText, true);
+        bubble.addView(name);
+        TextView message = text("مرحبًا بك في زاجل", 14, accentText, false);
+        bubble.addView(message);
+        preview.addView(
+                bubble,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+        content.addView(preview,
+                new LinearLayout.LayoutParams(-1, dp(72)));
+    }
+
+    private void buildThemePage() {
         TextView sectionTitle = text("النمط", 14, muted, true);
         sectionTitle.setPadding(dp(4), dp(4), dp(4), dp(8));
         content.addView(sectionTitle);
@@ -86,39 +160,30 @@ public final class AppearanceActivity extends BaseActivity {
         themeCard.setBackgroundColor(card);
         themeCard.addView(buildThemeSelector());
         content.addView(themeCard, new LinearLayout.LayoutParams(-1, -2));
+    }
 
-        TextView templateTitle = text("قالب زاجل", 14, muted, true);
-        templateTitle.setPadding(dp(4), dp(24), dp(4), dp(8));
-        content.addView(templateTitle);
+    private View buildNavigationRow(
+            String title,
+            String subtitle,
+            Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setBackground(round(card, dp(14), true));
+        row.setClickable(true);
+        row.setFocusable(true);
 
-        LinearLayout templateCard = new LinearLayout(this);
-        templateCard.setOrientation(LinearLayout.HORIZONTAL);
-        templateCard.setGravity(Gravity.CENTER_VERTICAL);
-        templateCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        templateCard.setBackgroundColor(card);
+        row.addView(text(title, 16, ink, true));
+        TextView detail = text(subtitle, 13, muted, false);
+        detail.setPadding(0, dp(4), 0, 0);
+        row.addView(detail);
+        row.setOnClickListener(v -> onClick.run());
 
-        TextView templatePreview = text("زاجل", 18, accentText, true);
-        templatePreview.setGravity(Gravity.CENTER);
-        templatePreview.setBackground(round(accent, dp(14), false));
-        templatePreview.setPadding(dp(12), dp(18), dp(12), dp(18));
-        templateCard.addView(
-                templatePreview,
-                new LinearLayout.LayoutParams(dp(72), dp(72)));
-
-        TextView templateInfo = text(
-                "القالب الحالي\nيمكن توسيعه وإضافة قوالب جديدة لاحقًا",
-                13,
-                ink,
-                false);
-        templateInfo.setPadding(dp(12), 0, dp(12), 0);
-        templateCard.addView(
-                templateInfo,
-                new LinearLayout.LayoutParams(0, -2, 1f));
-
-        content.addView(templateCard,
-                new LinearLayout.LayoutParams(-1, -2));
-
-        setContentView(root);
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(10);
+        row.setLayoutParams(params);
+        return row;
     }
 
     private View buildThemeSelector() {

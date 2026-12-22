@@ -70,6 +70,17 @@ public interface ChatRepository {
             Callback<Boolean> cb
     );
 
+    default void react(
+            String messageId,
+            String emoji,
+            boolean active,
+            Callback<Boolean> cb
+    ) {
+        cb.error(
+                new UnsupportedOperationException(
+                        "Message reactions are not implemented."));
+    }
+
     /**
      * Records the current user's read position for a conversation.
      * The Supabase implementation will persist this state remotely.

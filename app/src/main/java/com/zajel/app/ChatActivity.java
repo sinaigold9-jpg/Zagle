@@ -329,7 +329,7 @@ public final class ChatActivity extends BaseActivity {
                 peerAvatarBox,
                 ChatIcons.box(this, 40, 4));
 
-        TextView title = text(conversationTitle, 10, ink, true);
+        TextView title = text(conversationTitle, 15, ink, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(8), 0, dp(8), 0);
@@ -852,10 +852,63 @@ public final class ChatActivity extends BaseActivity {
                 bubble,
                 new LinearLayout.LayoutParams(-2, -2));
 
+        if (isGroupChat()) {
+            LinearLayout reactions = new LinearLayout(this);
+            reactions.setOrientation(LinearLayout.HORIZONTAL);
+            reactions.setGravity(Gravity.CENTER_HORIZONTAL);
+            reactions.setPadding(0, dp(4), 0, 0);
+
+            String[] emojis = {"😡", "😥", "♥️", "🤣", "👍"};
+            for (String emoji : emojis) {
+                TextView reaction = text(emoji, 16, ink, false);
+                reaction.setGravity(Gravity.CENTER);
+                reaction.setClickable(true);
+                reaction.setFocusable(true);
+                reaction.setPadding(dp(8), dp(5), dp(8), dp(5));
+                reaction.setBackground(rounded(inputColor, dp(12)));
+
+                LinearLayout.LayoutParams reactionParams =
+                        new LinearLayout.LayoutParams(-2, -2);
+                reactionParams.setMargins(dp(2), 0, dp(2), 0);
+                reactions.addView(reaction, reactionParams);
+
+                reaction.setOnClickListener(v ->
+                        container.chats.react(
+                                message.id,
+                                emoji,
+                                true,
+                                new ChatRepository.Callback<Boolean>() {
+                                    @Override
+                                    public void success(Boolean value) {
+                                        runOnUiThread(() -> {
+                                            Toast.makeText(
+                                                    ChatActivity.this,
+                                                    "تمت إضافة التفاعل",
+                                                    Toast.LENGTH_SHORT
+                                            ).show();
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() ->
+                                                Toast.makeText(
+                                                        ChatActivity.this,
+                                                        "تعذر إضافة التفاعل",
+                                                        Toast.LENGTH_SHORT
+                                                ).show());
+                                    }
+                                }));
+            }
+
+            wrapper.addView(reactions,
+                    new LinearLayout.LayoutParams(-2, -2));
+        }
+
         String when = formatDate(message.createdAt);
 
         if (!when.isEmpty()) {
-            TextView date = text(when, 10, muted, false);
+            TextView date = text(when, 15, muted, false);
             date.setSingleLine(true);
             date.setPadding(dp(8), dp(2), dp(8), dp(2));
             date.setBackground(rounded(inputColor, dp(8)));

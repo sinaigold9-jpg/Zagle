@@ -115,7 +115,7 @@ public final class NotificationsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        TextView title = text("الإشعارات", 10, ink, true);
+        TextView title = text("الإشعارات", 15, ink, true);
         title.setPadding(0, dp(8), 0, dp(8));
         root.addView(title);
 

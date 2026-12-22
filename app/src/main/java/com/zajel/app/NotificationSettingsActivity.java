@@ -57,7 +57,7 @@ public final class NotificationSettingsActivity extends BaseActivity {
         header.setBackgroundColor(surface);
 
         header.addView(createBackButton(accent));
-        TextView title = text("الإشعارات", 10, ink, true);
+        TextView title = text("الإشعارات", 15, ink, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title,
                 new LinearLayout.LayoutParams(0, -2, 1f));
