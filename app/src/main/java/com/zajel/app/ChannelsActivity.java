@@ -427,43 +427,86 @@ final String mimeType = detectedMimeType == null
     }
 
     private void openChannel(Channel channel) {
-        content.removeAllViews();
-        TextView heading = text(channel.title, 15, ink, true);
-        heading.setPadding(dp(4), dp(4), dp(4), dp(2));
-        content.addView(heading);
-        TextView meta = text(channel.isPrivate
-                ? "قناة خاصة" : "قناة عامة", 13, accent, false);
-        meta.setPadding(dp(4), 0, dp(4), dp(8));
-        content.addView(meta);
+        status = null;
+        boolean owner = "owner".equals(channel.role)
+                || channel.ownerId != null
+                && channel.ownerId.equals(
+                        container.auth.current() == null
+                                ? "" : container.auth.current().userId);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(background);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        boolean ownerOrAdmin = "owner".equals(channel.role)
-                || "admin".equals(channel.role);
-        boolean subscribed = "subscriber".equals(channel.role)
-                || "member".equals(channel.role)
-                || ownerOrAdmin;
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(8), dp(12), dp(8));
+        header.setBackgroundColor(surface);
 
-        if (!ownerOrAdmin) {
-            Button follow = button(subscribed
-                    ? "إلغاء المتابعة"
-                    : channel.isPrivate ? "انضمام بالدعوة" : "متابعة");
+        android.widget.ImageButton back = createBackButton(accent);
+        back.setOnClickListener(v -> {
+            if (showingPublic) {
+                showPublicChannels();
+            } else {
+                showMyChannels();
+            }
+        });
+        header.addView(back);
+
+        LinearLayout titleBlock = new LinearLayout(this);
+        titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.setPadding(dp(8), 0, dp(8), 0);
+        titleBlock.addView(text(channel.title, 17, ink, true));
+        titleBlock.addView(text(channel.isPrivate
+                ? "قناة خاصة" : "قناة عامة", 12, muted, false));
+        header.addView(titleBlock,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        if (!owner) {
+            boolean subscribed = "subscriber".equals(channel.role)
+                    || "member".equals(channel.role);
+            Button follow = button(subscribed ? "إلغاء المتابعة" : "متابعة");
             follow.setOnClickListener(v -> {
-                if (subscribed) {
+                if (channel.isPrivate && !subscribed) {
+                    askForInvite(channel);
+                } else if (subscribed) {
                     container.channels.unfollow(channel.id,
                             followCallback("تم إلغاء المتابعة"));
-                } else if (channel.isPrivate) {
-                    askForInvite(channel);
                 } else {
                     container.channels.follow(channel.id,
-                            followCallback("تمت المتابعة"));
+                            new ChannelRepository.Callback<Void>() {
+                                @Override
+                                public void success(Void value) {
+                                    runOnUiThread(() ->
+                                            follow.setText("إلغاء المتابعة"));
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() ->
+                                            statusMessage("تعذر تنفيذ المتابعة"));
+                                }
+                            });
                 }
             });
-            actions.addView(follow);
+            header.addView(follow);
         }
-        content.addView(actions);
+        root.addView(header);
 
-        if (channel.isPrivate && "owner".equals(channel.role)) {
+        View line = new View(this);
+        line.setBackgroundColor(divider);
+        root.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        ScrollView messagesScroll = new ScrollView(this);
+        messagesScroll.setFillViewport(true);
+        messagesScroll.setVerticalScrollBarEnabled(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(12), dp(14), dp(12));
+        messagesScroll.addView(content);
+        root.addView(messagesScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        if (owner && channel.isPrivate) {
             Button invite = button("إنشاء دعوة");
             invite.setOnClickListener(v ->
                     container.channels.createInvite(channel.id,
@@ -484,11 +527,18 @@ final String mimeType = detectedMimeType == null
                                             statusMessage("تعذر إنشاء الدعوة"));
                                 }
                             }));
-            content.addView(invite);
+            root.addView(invite);
         }
 
-        if (ownerOrAdmin) {
-            Button attachment = button("إرفاق ملف");
+        if (owner) {
+            LinearLayout composer = new LinearLayout(this);
+            composer.setOrientation(LinearLayout.HORIZONTAL);
+            composer.setGravity(Gravity.CENTER_VERTICAL);
+            composer.setPadding(dp(8), dp(8), dp(8), dp(8));
+            composer.setBackgroundColor(surface);
+
+            Button attachment = button("＋");
+            attachment.setContentDescription("إرفاق ملف");
             attachment.setOnClickListener(v -> {
                 attachmentChannel = channel;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -496,29 +546,26 @@ final String mimeType = detectedMimeType == null
                 intent.setType("*/*");
                 startActivityForResult(intent, REQUEST_CHANNEL_ATTACHMENT);
             });
-            content.addView(attachment);
-
-            LinearLayout composer = new LinearLayout(this);
-            composer.setOrientation(LinearLayout.HORIZONTAL);
-            composer.setGravity(Gravity.CENTER_VERTICAL);
-            composer.setPadding(0, dp(8), 0, dp(10));
+            composer.addView(attachment,
+                    new LinearLayout.LayoutParams(dp(48), dp(48)));
 
             EditText message = new EditText(this);
-            message.setHint("اكتب منشورًا للقناة");
+            message.setHint("اكتب رسالة");
             message.setTextDirection(View.TEXT_DIRECTION_RTL);
             message.setTextColor(ink);
             message.setHintTextColor(muted);
-            message.setBackground(roundForChannel(surface, dp(18), false));
-            message.setPadding(dp(14), dp(10), dp(14), dp(10));
-            composer.addView(
-                    message,
-                    new LinearLayout.LayoutParams(0, dp(48), 1f));
+            message.setBackground(roundForChannel(background, dp(24), false));
+            message.setPadding(dp(16), dp(8), dp(16), dp(8));
+            LinearLayout.LayoutParams messageParams =
+                    new LinearLayout.LayoutParams(0, dp(48), 1f);
+            messageParams.setMargins(dp(8), 0, dp(8), 0);
+            composer.addView(message, messageParams);
 
             Button send = button("إرسال");
             send.setOnClickListener(v -> {
                 String body = message.getText().toString().trim();
                 if (body.isEmpty()) {
-                    statusMessage("اكتب منشورًا أولًا");
+                    statusMessage("اكتب رسالة أولًا");
                     return;
                 }
                 send.setEnabled(false);
@@ -537,18 +584,26 @@ final String mimeType = detectedMimeType == null
                             public void error(Exception error) {
                                 runOnUiThread(() -> {
                                     send.setEnabled(true);
-                                    statusMessage("تعذر إرسال المنشور");
+                                    statusMessage("تعذر إرسال الرسالة");
                                 });
                             }
                         });
             });
-            composer.addView(
-                    send,
+            composer.addView(send,
                     new LinearLayout.LayoutParams(dp(72), dp(48)));
-            content.addView(composer);
+            root.addView(composer);
+        } else {
+            TextView readOnly = text("القناة للقراءة فقط", 13, muted, false);
+            readOnly.setGravity(Gravity.CENTER);
+            readOnly.setPadding(dp(8), dp(12), dp(8), dp(12));
+            readOnly.setBackgroundColor(surface);
+            root.addView(readOnly);
         }
 
-        TextView loadingPosts = text("جارٍ تحميل المنشورات...", 14, muted, false);
+        setContentView(root);
+        TextView loadingPosts = text("جارٍ تحميل الرسائل...", 14, muted, false);
+        loadingPosts.setGravity(Gravity.CENTER);
+        loadingPosts.setPadding(0, dp(20), 0, dp(20));
         content.addView(loadingPosts);
         loadPosts(channel);
     }
@@ -581,16 +636,25 @@ final String mimeType = detectedMimeType == null
     }
 
     private LinearLayout postCard(ChannelPost post, Channel channel) {
+        boolean ownerPost = "owner".equals(channel.role)
+                || channel.ownerId != null
+                && channel.ownerId.equals(
+                        container.auth.current() == null
+                                ? "" : container.auth.current().userId);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(ownerPost ? Gravity.END : Gravity.START);
+
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
+                new LinearLayout.LayoutParams(
+                        (int) (getResources().getDisplayMetrics().widthPixels
+                                * 0.78f),
+                        -2);
         params.bottomMargin = dp(6);
         card.setLayoutParams(params);
-        card.setGravity(Gravity.END);
-        boolean ownerPost = "owner".equals(channel.role)
-                || "admin".equals(channel.role);
         card.setBackground(roundForChannel(
                 ownerPost ? accent : surface,
                 dp(16),
@@ -606,8 +670,7 @@ final String mimeType = detectedMimeType == null
         card.addView(text(post.createdAt == null ? "" : post.createdAt,
                 12, ownerPost ? accentText : muted, false));
 
-        if ("owner".equals(channel.role)
-                || "admin".equals(channel.role)) {
+        if (ownerPost) {
             Button pin = button(post.pinned ? "إلغاء التثبيت" : "تثبيت");
             pin.setOnClickListener(v ->
                     container.channels.setPinned(
@@ -617,19 +680,8 @@ final String mimeType = detectedMimeType == null
                                     : "تم التثبيت")));
             card.addView(pin);
         }
-
-        LinearLayout reactions = new LinearLayout(this);
-        reactions.setOrientation(LinearLayout.HORIZONTAL);
-        String[] emojis = {"😡", "😥", "♥️", "🤣", "👍"};
-        for (String emoji : emojis) {
-            Button reaction = button(emoji);
-            reaction.setOnClickListener(v ->
-                    container.channels.react(post.id, emoji, true,
-                            followCallback("تمت إضافة التفاعل")));
-            reactions.addView(reaction);
-        }
-        card.addView(reactions);
-        return card;
+        row.addView(card);
+        return row;
     }
 
     private void askPoll(Channel channel) {

@@ -337,6 +337,22 @@ public final class ChatActivity extends BaseActivity {
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
+        ImageButton videoCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_videocam,
+                "مكالمة فيديو",
+                accent);
+        videoCall.setOnClickListener(v -> startCall(true));
+        header.addView(videoCall, ChatIcons.box(this, 44, 2));
+
+        ImageButton voiceCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_call,
+                "مكالمة صوتية",
+                accent);
+        voiceCall.setOnClickListener(v -> startCall(false));
+        header.addView(voiceCall, ChatIcons.box(this, 44, 2));
+
         if (isGroupChat()) {
             groupManageButton = text("إدارة", 13, accent, true);
             groupManageButton.setGravity(Gravity.CENTER);

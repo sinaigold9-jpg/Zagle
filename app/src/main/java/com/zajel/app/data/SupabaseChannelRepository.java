@@ -86,6 +86,11 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                                     && !channel.has("role")) {
                                 channel.put("role", row.optString("role"));
                             }
+                            if (user.userId.equals(
+                                    channel.optString("owner_id"))
+                                    && !channel.has("role")) {
+                                channel.put("role", "owner");
+                            }
                             channels.add(channel(channel));
                         }
                     }
