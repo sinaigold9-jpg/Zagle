@@ -44,7 +44,9 @@ public final class ChannelsActivity extends BaseActivity {
     private boolean showingPublic = true;
     private static final int REQUEST_CHANNEL_ATTACHMENT = 7101;
     private Channel attachmentChannel;
-
+    private static final int REQUEST_CHANNEL_AVATAR = 7102;
+    private Channel avatarChannel;
+    
     private int ink;
     private int muted;
     private int accent;
