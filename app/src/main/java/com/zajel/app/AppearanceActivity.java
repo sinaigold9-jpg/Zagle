@@ -117,38 +117,96 @@ public final class AppearanceActivity extends BaseActivity {
                     recreate();
                 }));
     }
-
+    
     private void buildTemplatesPage() {
-        LinearLayout preview = new LinearLayout(this);
-        preview.setOrientation(LinearLayout.HORIZONTAL);
-        preview.setGravity(Gravity.CENTER_VERTICAL);
-        preview.setPadding(dp(12), dp(10), dp(12), dp(10));
-        preview.setBackground(round(card, dp(14), true));
+        String[] templates = {"الافتراضي"};
 
-        TextView avatar = text("ز", 20, accentText, true);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(accent, dp(24), false));
-        avatar.setPadding(0, 0, 0, 0);
-        preview.addView(
-                avatar,
-                new LinearLayout.LayoutParams(dp(48), dp(48)));
+        for (int i = 0; i < templates.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.TOP);
 
-        LinearLayout bubble = new LinearLayout(this);
-        bubble.setOrientation(LinearLayout.VERTICAL);
-        bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
-        bubble.setBackground(round(accent, dp(16), false));
-        TextView name = text("زاجل", 16, accentText, true);
-        bubble.addView(name);
-        TextView message = text("مرحبًا بك في زاجل", 14, accentText, false);
-        bubble.addView(message);
-        preview.addView(
-                bubble,
-                new LinearLayout.LayoutParams(0, -2, 1));
+            for (int column = 0; column < 2; column++) {
+                int index = i + column;
 
-        content.addView(preview,
-                new LinearLayout.LayoutParams(-1, dp(72)));
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(0, -2, 1f);
+                params.setMargins(dp(4), 0, dp(4), dp(10));
+
+                if (index < templates.length) {
+                    row.addView(
+                            buildTemplateCard(templates[index]),
+                            params);
+                } else {
+                    View spacer = new View(this);
+                    row.addView(spacer, params);
+                }
+            }
+
+            content.addView(row);
+        }
     }
 
+    private View buildTemplateCard(String templateName) {
+        LinearLayout cardView = new LinearLayout(this);
+        cardView.setOrientation(LinearLayout.VERTICAL);
+        cardView.setPadding(dp(8), dp(8), dp(8), dp(8));
+        cardView.setBackground(round(card, dp(14), true));
+
+        TextView title = text(templateName, 14, ink, true);
+        title.setPadding(dp(2), dp(2), dp(2), dp(8));
+        cardView.addView(title);
+
+        LinearLayout chatPreview = new LinearLayout(this);
+        chatPreview.setOrientation(LinearLayout.VERTICAL);
+        chatPreview.setGravity(Gravity.BOTTOM);
+        chatPreview.setPadding(dp(6), dp(8), dp(6), dp(8));
+        chatPreview.setBackground(round(background, dp(10), false));
+
+        addTemplateMessage(chatPreview, "أهلًا بك في زاجل", false);
+        addTemplateMessage(chatPreview, "أهلًا، كيف حالك؟", true);
+        addTemplateMessage(chatPreview, "أنا بخير، شكرًا", false);
+
+        cardView.addView(
+                chatPreview,
+                new LinearLayout.LayoutParams(
+                        -1, dp(142)));
+
+        return cardView;
+    }
+
+    private void addTemplateMessage(
+            LinearLayout chatPreview,
+            String message,
+            boolean mine) {
+
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(mine ? Gravity.END : Gravity.START);
+        line.setPadding(0, dp(3), 0, dp(3));
+
+        TextView bubble = text(
+                message,
+                11,
+                mine ? accentText : ink,
+                false);
+
+        bubble.setMaxWidth(dp(145));
+        bubble.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bubble.setBackground(round(
+                mine ? accent : card,
+                dp(12),
+                false));
+
+        line.addView(
+                bubble,
+                new LinearLayout.LayoutParams(-2, -2));
+
+        chatPreview.addView(
+                line,
+                new LinearLayout.LayoutParams(-1, -2));
+    }
+    
     private void buildThemePage() {
         TextView sectionTitle = text("النمط", 14, muted, true);
         sectionTitle.setPadding(dp(4), dp(4), dp(4), dp(8));
