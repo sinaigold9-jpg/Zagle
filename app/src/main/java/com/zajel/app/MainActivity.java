@@ -1381,7 +1381,7 @@ peerRows.bind(conversation.id, wrapper, avatarBox,
                                     true);
                             startActivity(intent);
                         },
-                        () -> open(BotCreatorActivity.class)
+                        () -> startActivity(BotChatActivity.botFather(this))
                 });
     }
 
