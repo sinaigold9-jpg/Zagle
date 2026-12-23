@@ -30,7 +30,7 @@ async function canView(db, channelId, userId) {
 
 async function canPublish(db, channelId, userId) {
   const member = await channelMembership(db, channelId, userId);
-  return member && (member.role === "owner" || member.role === "admin");
+  return member && member.role === "owner";
 }
 
 export async function listPublicChannels(request, env) {

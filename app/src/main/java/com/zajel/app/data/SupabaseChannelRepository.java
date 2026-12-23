@@ -181,6 +181,30 @@ public final class SupabaseChannelRepository implements ChannelRepository {
     });
     }
 
+    @Override
+    public void setMuted(
+            String id,
+            boolean muted,
+            Callback<Void> callback) {
+        AppExecutors.network().execute(() -> {
+            try {
+                JSONObject body = new JSONObject()
+                        .put("p_entity_type", "channel")
+                        .put("p_entity_id", id)
+                        .put("p_muted", muted);
+                api.request(
+                        "POST",
+                        "/rest/v1/rpc/set_conversation_mute",
+                        required().accessToken,
+                        body
+                );
+                callback.success(null);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
     public void setPinned(
             String postId,
             boolean pinned,

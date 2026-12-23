@@ -481,6 +481,58 @@ public final class SupabaseGroupRepository implements GroupRepository {
     }
 
     @Override
+    public void leave(
+            String groupId,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/leave_group",
+                        user.accessToken,
+                        new JSONObject().put("p_group_id", groupId)
+                );
+
+                cb.success(rpcUuid(response, "leave_group"));
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
+    public void setMuted(
+            String groupId,
+            boolean muted,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                api.request(
+                        "POST",
+                        "/rest/v1/rpc/set_conversation_mute",
+                        user.accessToken,
+                        new JSONObject()
+                                .put("p_entity_type", "group")
+                                .put("p_entity_id", groupId)
+                                .put("p_muted", muted)
+                );
+
+                cb.success(muted ? "muted" : "unmuted");
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
     public void joinRequests(
             String groupId,
             Callback<List<JoinRequest>> cb

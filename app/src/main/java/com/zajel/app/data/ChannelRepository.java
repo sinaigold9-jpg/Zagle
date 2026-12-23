@@ -10,6 +10,7 @@ public interface ChannelRepository {
     void create(String title, String description, boolean isPrivate, Callback<Channel> cb);
     void follow(String channelId, Callback<Void> cb);
     void unfollow(String channelId, Callback<Void> cb);
+    void setMuted(String channelId, boolean muted, Callback<Void> cb);
     void posts(String channelId, Callback<List<ChannelPost>> cb);
     void publish(String channelId, String body, Callback<ChannelPost> cb);
     void publishPoll(String channelId, String question, List<String> options,

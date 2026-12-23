@@ -95,7 +95,6 @@ public final class ChatActivity extends BaseActivity {
     private String currentGroupRole = "member";
 
     private ImageButton groupMenuButton;
-    private TextView groupManageButton;
 
     private LinearLayout messagesContainer;
     private ScrollView messagesScroll;
@@ -337,35 +336,33 @@ public final class ChatActivity extends BaseActivity {
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        ImageButton videoCall = ChatIcons.plain(
-                this,
-                R.drawable.ic_videocam,
-                "مكالمة فيديو",
-                accent);
-        videoCall.setOnClickListener(v -> startCall(true));
-        header.addView(videoCall, ChatIcons.box(this, 44, 2));
+        if (!isGroupChat()) {
+            ImageButton videoCall = ChatIcons.plain(
+                    this,
+                    R.drawable.ic_videocam,
+                    "مكالمة فيديو",
+                    accent);
+            videoCall.setOnClickListener(v -> startCall(true));
+            header.addView(videoCall, ChatIcons.box(this, 44, 2));
 
-        ImageButton voiceCall = ChatIcons.plain(
-                this,
-                R.drawable.ic_call,
-                "مكالمة صوتية",
-                accent);
-        voiceCall.setOnClickListener(v -> startCall(false));
-        header.addView(voiceCall, ChatIcons.box(this, 44, 2));
+            ImageButton voiceCall = ChatIcons.plain(
+                    this,
+                    R.drawable.ic_call,
+                    "مكالمة صوتية",
+                    accent);
+            voiceCall.setOnClickListener(v -> startCall(false));
+            header.addView(voiceCall, ChatIcons.box(this, 44, 2));
+        }
 
         if (isGroupChat()) {
-            groupManageButton = text("إدارة", 13, accent, true);
-            groupManageButton.setGravity(Gravity.CENTER);
-            groupManageButton.setVisibility(View.GONE);
-            groupManageButton.setOnClickListener(
-                    v -> showGroupManagementMenu());
-            header.addView(groupManageButton, square(48));
-
             groupMenuButton = ChatIcons.plain(
                     this,
                     R.drawable.ic_more_vert,
                     "خيارات المجموعة",
                     ink);
+            groupMenuButton.setVisibility(View.VISIBLE);
+            groupMenuButton.setClickable(true);
+            groupMenuButton.setFocusable(true);
             groupMenuButton.setOnClickListener(
                     v -> showGroupMemberMenu());
             header.addView(
@@ -421,12 +418,6 @@ public final class ChatActivity extends BaseActivity {
                                 }
                             }
 
-                            if (groupManageButton != null) {
-                                groupManageButton.setVisibility(
-                                        isGroupManager()
-                                                ? View.VISIBLE
-                                                : View.GONE);
-                            }
                         });
                     }
 
@@ -434,10 +425,6 @@ public final class ChatActivity extends BaseActivity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             currentGroupRole = "member";
-
-                            if (groupManageButton != null) {
-                                groupManageButton.setVisibility(View.GONE);
-                            }
                         });
                     }
                 });
@@ -450,49 +437,15 @@ public final class ChatActivity extends BaseActivity {
 
         PopupMenu menu = new PopupMenu(this, groupMenuButton);
 
-        boolean mutedNow = getPreferences(Context.MODE_PRIVATE)
-                .getBoolean("group_muted_" + groupId, false);
-
-        menu.getMenu().add(mutedNow ? "إلغاء الكتم" : "كتم")
-                .setOnMenuItemClickListener(item -> {
-                    getPreferences(Context.MODE_PRIVATE).edit()
-                            .putBoolean(
-                                    "group_muted_" + groupId,
-                                    !mutedNow)
-                            .apply();
-
-                    Toast.makeText(
-                            this,
-                            !mutedNow
-                                    ? "تم كتم المجموعة على هذا الجهاز"
-                                    : "تم إلغاء كتم المجموعة على هذا الجهاز",
-                            Toast.LENGTH_SHORT).show();
-
-                    return true;
-                });
-
-        menu.getMenu().add("أعضاء المجموعة")
+        menu.getMenu().add("عرض الأعضاء")
                 .setOnMenuItemClickListener(item -> {
                     showGroupMembers();
                     return true;
                 });
 
-        menu.show();
-    }
-
-    private void showGroupManagementMenu() {
-        if (!isGroupChat() || !isGroupManager()) {
-            return;
-        }
-
-        if (groupManageButton == null) {
-            return;
-        }
-
-        PopupMenu menu = new PopupMenu(this, groupManageButton);
-
-        menu.getMenu().add("إدارة الأعضاء")
-                .setOnMenuItemClickListener(item -> {
+        if (isGroupManager()) {
+            menu.getMenu().add("إدارة الأعضاء")
+                    .setOnMenuItemClickListener(item -> {
                     Intent intent = new Intent(
                             ChatActivity.this,
                             GroupManagementActivity.class);
@@ -508,8 +461,8 @@ public final class ChatActivity extends BaseActivity {
                     return true;
                 });
 
-        menu.getMenu().add("طلبات الانضمام")
-                .setOnMenuItemClickListener(item -> {
+            menu.getMenu().add("طلبات الانضمام")
+                    .setOnMenuItemClickListener(item -> {
                     Intent intent = new Intent(
                             ChatActivity.this,
                             GroupJoinRequestsActivity.class);
@@ -525,8 +478,8 @@ public final class ChatActivity extends BaseActivity {
                     return true;
                 });
 
-        menu.getMenu().add("إعدادات المجموعة")
-                .setOnMenuItemClickListener(item -> {
+            menu.getMenu().add("إعدادات المجموعة")
+                    .setOnMenuItemClickListener(item -> {
                     Intent intent = new Intent(
                             ChatActivity.this,
                             GroupSettingsActivity.class);
@@ -541,8 +494,82 @@ public final class ChatActivity extends BaseActivity {
                     startActivity(intent);
                     return true;
                 });
+        }
+
+        boolean mutedNow = getPreferences(Context.MODE_PRIVATE)
+                .getBoolean("group_muted_" + groupId, false);
+        menu.getMenu().add(mutedNow ? "إلغاء كتم المجموعة" : "كتم المجموعة")
+                .setOnMenuItemClickListener(item -> {
+                    boolean mute = !mutedNow;
+                    container.groups.setMuted(
+                            groupId,
+                            mute,
+                            new GroupRepository.Callback<String>() {
+                                @Override
+                                public void success(String value) {
+                                    runOnUiThread(() -> {
+                                        getPreferences(Context.MODE_PRIVATE).edit()
+                                                .putBoolean(
+                                                        "group_muted_" + groupId,
+                                                        mute)
+                                                .apply();
+                                        Toast.makeText(
+                                                ChatActivity.this,
+                                                mute
+                                                        ? "تم كتم المجموعة"
+                                                        : "تم إلغاء كتم المجموعة",
+                                                Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+
+                                @Override
+                                public void error(Exception error) {
+                                    runOnUiThread(() ->
+                                            showError("تعذر تغيير كتم المجموعة."));
+                                }
+                            });
+                    return true;
+                });
+
+        menu.getMenu().add("مغادرة المجموعة")
+                .setOnMenuItemClickListener(item -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle("مغادرة المجموعة")
+                            .setMessage("هل تريد مغادرة هذه المجموعة؟")
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("مغادرة", (dialog, which) ->
+                                    leaveGroup())
+                            .show();
+                    return true;
+                });
 
         menu.show();
+    }
+
+    private void leaveGroup() {
+        container.groups.leave(
+                groupId,
+                new GroupRepository.Callback<String>() {
+                    @Override
+                    public void success(String value) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(
+                                    ChatActivity.this,
+                                    "تمت مغادرة المجموعة",
+                                    Toast.LENGTH_SHORT).show();
+                            finish();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() ->
+                                showError(error.getMessage() == null
+                                        || error.getMessage().trim().isEmpty()
+                                        ? "تعذر مغادرة المجموعة."
+                                        : error.getMessage()));
+                    }
+                });
     }
 
     private void showGroupMembers() {

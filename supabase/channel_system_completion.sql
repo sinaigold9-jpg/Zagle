@@ -224,10 +224,9 @@ SET search_path = public
 AS $$
     SELECT EXISTS (
         SELECT 1
-        FROM public.channel_members m
-        WHERE m.channel_id = p_channel_id
-          AND m.user_id = auth.uid()
-          AND m.role IN ('owner', 'admin')
+        FROM public.channels c
+        WHERE c.id = p_channel_id
+          AND c.owner_id = auth.uid()
     );
 $$;
 

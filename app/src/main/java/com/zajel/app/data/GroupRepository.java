@@ -79,6 +79,17 @@ public interface GroupRepository {
             Callback<String> cb
     );
 
+    void leave(
+            String groupId,
+            Callback<String> cb
+    );
+
+    void setMuted(
+            String groupId,
+            boolean muted,
+            Callback<String> cb
+    );
+
     void joinRequests(
             String groupId,
             Callback<List<JoinRequest>> cb

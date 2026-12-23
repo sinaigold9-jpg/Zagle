@@ -8,8 +8,10 @@ import android.provider.OpenableColumns;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.PopupMenu;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -465,20 +467,27 @@ final String mimeType = detectedMimeType == null
         if (!owner) {
             boolean subscribed = "subscriber".equals(channel.role)
                     || "member".equals(channel.role);
-            Button follow = button(subscribed ? "إلغاء المتابعة" : "متابعة");
-            follow.setOnClickListener(v -> {
-                if (channel.isPrivate && !subscribed) {
-                    askForInvite(channel);
-                } else if (subscribed) {
-                    container.channels.unfollow(channel.id,
-                            followCallback("تم إلغاء المتابعة"));
-                } else {
+            if (!subscribed) {
+                Button follow = button("متابعة");
+                follow.setOnClickListener(v -> {
+                    if (channel.isPrivate) {
+                        askForInvite(channel);
+                    } else {
                     container.channels.follow(channel.id,
                             new ChannelRepository.Callback<Void>() {
                                 @Override
                                 public void success(Void value) {
-                                    runOnUiThread(() ->
-                                            follow.setText("إلغاء المتابعة"));
+                                    runOnUiThread(() -> {
+                                        openChannel(new Channel(
+                                                channel.id,
+                                                channel.title,
+                                                channel.description,
+                                                channel.ownerId,
+                                                channel.isPrivate,
+                                                channel.inviteToken,
+                                                channel.avatarUrl,
+                                                "subscriber"));
+                                    });
                                 }
 
                                 @Override
@@ -487,10 +496,23 @@ final String mimeType = detectedMimeType == null
                                             statusMessage("تعذر تنفيذ المتابعة"));
                                 }
                             });
-                }
-            });
-            header.addView(follow);
+                    }
+                });
+                header.addView(follow);
+            }
         }
+
+        ImageButton more = com.zajel.app.ui.ChatIcons.plain(
+                this,
+                R.drawable.ic_more_vert,
+                "خيارات القناة",
+                ink);
+        more.setVisibility(View.VISIBLE);
+        more.setClickable(true);
+        more.setFocusable(true);
+        more.setOnClickListener(v -> showChannelMenu(more, channel, owner));
+        header.addView(more,
+                com.zajel.app.ui.ChatIcons.box(this, 44, 0));
         root.addView(header);
 
         View line = new View(this);
@@ -606,6 +628,89 @@ final String mimeType = detectedMimeType == null
         loadingPosts.setPadding(0, dp(20), 0, dp(20));
         content.addView(loadingPosts);
         loadPosts(channel);
+    }
+
+    private void showChannelMenu(
+            ImageButton anchor,
+            Channel channel,
+            boolean owner) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        boolean subscribed = "subscriber".equals(channel.role)
+                || "member".equals(channel.role);
+        boolean mutedNow = getSharedPreferences(
+                "zajel_channel_prefs",
+                MODE_PRIVATE).getBoolean(
+                        "muted_" + channel.id,
+                        false);
+
+        if (owner || subscribed) {
+            menu.getMenu().add(mutedNow ? "إلغاء كتم القناة" : "كتم القناة")
+                    .setOnMenuItemClickListener(item -> {
+                        boolean mute = !mutedNow;
+                        container.channels.setMuted(
+                                channel.id,
+                                mute,
+                                new ChannelRepository.Callback<Void>() {
+                                    @Override
+                                    public void success(Void value) {
+                                        runOnUiThread(() -> {
+                                            getSharedPreferences(
+                                                    "zajel_channel_prefs",
+                                                    MODE_PRIVATE)
+                                                    .edit()
+                                                    .putBoolean(
+                                                            "muted_" + channel.id,
+                                                            mute)
+                                                    .apply();
+                                            statusMessage(mute
+                                                    ? "تم كتم القناة"
+                                                    : "تم إلغاء كتم القناة");
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() ->
+                                                statusMessage("تعذر تغيير كتم القناة"));
+                                    }
+                                });
+                        return true;
+                    });
+        }
+
+        if (!owner) {
+            menu.getMenu().add("مغادرة القناة")
+                    .setOnMenuItemClickListener(item -> {
+                        new AlertDialog.Builder(this)
+                                .setTitle("مغادرة القناة")
+                                .setMessage("هل تريد مغادرة هذه القناة؟")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("مغادرة", (dialog, which) ->
+                                        container.channels.unfollow(
+                                                channel.id,
+                                                new ChannelRepository.Callback<Void>() {
+                                                    @Override
+                                                    public void success(Void value) {
+                                                        runOnUiThread(() -> {
+                                                            statusMessage(
+                                                                    "تمت مغادرة القناة");
+                                                            showMyChannels();
+                                                        });
+                                                    }
+
+                                                    @Override
+                                                    public void error(Exception error) {
+                                                        runOnUiThread(() ->
+                                                                statusMessage(
+                                                                        "تعذر مغادرة القناة"));
+                                                    }
+                                                }))
+                                .show();
+                        return true;
+                    });
+        }
+
+        menu.show();
     }
 
     private void loadPosts(Channel channel) {
