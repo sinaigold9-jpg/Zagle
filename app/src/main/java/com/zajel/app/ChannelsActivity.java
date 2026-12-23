@@ -83,6 +83,17 @@ public final class ChannelsActivity extends BaseActivity {
             int resultCode,
             Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        
+        if (requestCode == REQUEST_CHANNEL_AVATAR) {
+            if (resultCode == RESULT_OK
+                    && data != null
+                    && data.getData() != null
+                    && avatarChannel != null) {
+                uploadChannelAvatar(data.getData());
+            }
+            return;
+        }
+        
         if (requestCode != REQUEST_CHANNEL_ATTACHMENT
                 || resultCode != RESULT_OK
                 || data == null
@@ -160,6 +171,110 @@ final String mimeType = detectedMimeType == null
         return name;
     }
 
+    private void uploadChannelAvatar(Uri uri) {
+        final Channel targetChannel = avatarChannel;
+        final String mimeType = getContentResolver().getType(uri);
+
+        if (mimeType == null || !mimeType.startsWith("image/")) {
+            statusMessage("اختر ملف صورة صالحًا");
+            return;
+        }
+
+        statusMessage("جارٍ رفع صورة القناة...");
+
+        AppExecutors.network().execute(() -> {
+            final File file = new File(
+                    getCacheDir(),
+                    "channel-avatar-" + System.currentTimeMillis()
+                            + "-" + fileName(uri)
+            );
+
+            try {
+                long totalBytes = 0;
+
+                try (InputStream input =
+                             getContentResolver().openInputStream(uri);
+                     FileOutputStream output =
+                             new FileOutputStream(file)) {
+
+                    if (input == null) {
+                        throw new IllegalStateException(
+                                "unable_to_read_image");
+                    }
+
+                    byte[] buffer = new byte[8192];
+                    int count;
+
+                    while ((count = input.read(buffer)) != -1) {
+                        totalBytes += count;
+
+                        if (totalBytes > 5L * 1024L * 1024L) {
+                            throw new IllegalArgumentException(
+                                    "image_too_large");
+                        }
+
+                        output.write(buffer, 0, count);
+                    }
+
+                    output.flush();
+                }
+
+                if (totalBytes <= 0) {
+                    throw new IllegalArgumentException("empty_image");
+                }
+
+                container.channels.updateAvatar(
+                        targetChannel.id,
+                        file,
+                        mimeType,
+                        new ChannelRepository.Callback<String>() {
+                            @Override
+                            public void success(String avatarPath) {
+                                file.delete();
+
+                                runOnUiThread(() -> {
+                                    Channel updatedChannel = new Channel(
+                                            targetChannel.id,
+                                            targetChannel.title,
+                                            targetChannel.description,
+                                            targetChannel.ownerId,
+                                            targetChannel.isPrivate,
+                                            targetChannel.inviteToken,
+                                            avatarPath,
+                                            targetChannel.role
+                                    );
+
+                                    avatarChannel = null;
+                                    status = null;
+                                    openChannel(updatedChannel);
+                                    statusMessage("تم تحديث صورة القناة");
+                                });
+                            }
+
+                            @Override
+                            public void error(Exception error) {
+                                file.delete();
+
+                                runOnUiThread(() -> {
+                                    avatarChannel = null;
+                                    statusMessage(
+                                            "تعذر تحديث صورة القناة");
+                                });
+                            }
+                        });
+
+            } catch (Exception error) {
+                file.delete();
+
+                runOnUiThread(() -> {
+                    avatarChannel = null;
+                    statusMessage(
+                            "تعذر قراءة الصورة");
+                });
+            }
+        });
+    }
+    
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -474,6 +589,24 @@ card.addView(name);
 
         AvatarLoader.get(this).bind(
                 channelAvatar, null, channel.avatarUrl, channel.title);
+
+        if (owner) {
+            channelAvatar.setContentDescription("تغيير صورة القناة");
+            channelAvatar.setClickable(true);
+            channelAvatar.setFocusable(true);
+
+            channelAvatar.setOnClickListener(v -> {
+                avatarChannel = channel;
+
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+
+                startActivityForResult(
+                        intent,
+                        REQUEST_CHANNEL_AVATAR);
+            });
+        }
         
         LinearLayout titleBlock = new LinearLayout(this);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
