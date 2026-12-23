@@ -50,6 +50,7 @@ import java.util.Locale;
 public final class MainActivity extends BaseActivity {
 
     private AppContainer container;
+private com.zajel.app.ui.PeerRows peerRows;
 
     private LinearLayout conversationsList;
     private TextView conversationsStatus;
@@ -1073,6 +1074,12 @@ public final class MainActivity extends BaseActivity {
         conversationRows.add(wrapper);
 
         row.setOnClickListener(v -> openConversation(conversation));
+    if (peerRows == null) {
+    peerRows = new com.zajel.app.ui.PeerRows(this);
+}
+
+peerRows.bind(conversation.id, wrapper, avatarBox,
+        initial, name, preview);
     }
 
     private void openConversation(Conversation conversation) {
