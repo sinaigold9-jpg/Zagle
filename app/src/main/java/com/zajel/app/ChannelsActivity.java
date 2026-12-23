@@ -741,7 +741,6 @@ card.addView(name);
                           if (posts == null || posts.isEmpty()) {
                                 return;
                                                         }
-                            }
                             for (int i = posts.size() - 1; i >= 0; i--) {
                                 content.addView(postCard(posts.get(i), channel));
                             }
