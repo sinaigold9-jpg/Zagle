@@ -455,7 +455,92 @@ public final class SupabaseChannelRepository implements ChannelRepository {
             }
         });
     }
+    
+    @Override
+    public void updateAvatar(
+            String channelId,
+            File file,
+            String mimeType,
+            Callback<String> callback) {
 
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()) {
+                    throw new IllegalArgumentException("invalid_channel_id");
+                }
+
+                if (file == null || !file.isFile()
+                        || file.length() <= 0
+                        || file.length() > 5L * 1024L * 1024L
+                        || mimeType == null
+                        || !mimeType.startsWith("image/")) {
+                    throw new IllegalArgumentException("invalid_channel_avatar");
+                }
+
+                UserSession user = required();
+
+                MediaStorageRepository.StoredMedia stored =
+                        mediaStorage.uploadChannel(
+                                user.accessToken,
+                                file,
+                                "channel-avatar-" + System.currentTimeMillis()
+                                        + "-" + file.getName(),
+                                mimeType
+                        );
+
+                if (stored == null || stored.path == null
+                        || stored.path.trim().isEmpty()) {
+                    throw new IllegalStateException(
+                            "Channel avatar upload failed");
+                }
+
+                String channelFilter =
+                        "/rest/v1/channels?id=eq."
+                                + android.net.Uri.encode(channelId.trim())
+                                + "&owner_id=eq."
+                                + android.net.Uri.encode(user.userId);
+
+                JSONObject body = new JSONObject();
+                body.put("avatar_url", stored.path);
+
+                api.request(
+                        "PATCH",
+                        channelFilter,
+                        user.accessToken,
+                        body
+                );
+
+                JSONObject verification = api.request(
+                        "GET",
+                        channelFilter + "&select=id,avatar_url",
+                        user.accessToken,
+                        null
+                );
+
+                JSONArray rows = verification.optJSONArray("rows");
+
+                if (rows == null || rows.length() == 0) {
+                    throw new SecurityException(
+                            "Channel not found or you are not its owner");
+                }
+
+                JSONObject updatedChannel = rows.optJSONObject(0);
+
+                if (updatedChannel == null
+                        || !stored.path.equals(
+                                updatedChannel.optString("avatar_url"))) {
+                    throw new IllegalStateException(
+                            "Channel avatar update could not be verified");
+                }
+
+                callback.success(stored.path);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+    
     public void publish(
             String id,
             String body,
