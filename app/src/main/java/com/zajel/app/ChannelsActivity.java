@@ -316,8 +316,17 @@ final String mimeType = detectedMimeType == null
         params.bottomMargin = dp(10);
         card.setLayoutParams(params);
 
-        TextView name = text(channel.title, 18, ink, true);
-        card.addView(name);
+        ImageView avatar = new ImageView(this);
+LinearLayout.LayoutParams avatarParams =
+        new LinearLayout.LayoutParams(dp(56), dp(56));
+avatarParams.bottomMargin = dp(8);
+card.addView(avatar, avatarParams);
+
+AvatarLoader.get(this).bind(
+        avatar, null, channel.avatarUrl, channel.title);
+
+TextView name = text(channel.title, 18, ink, true);
+card.addView(name);
         TextView meta = text(
                 channel.isPrivate ? "قناة خاصة" : "قناة عامة",
                 13, accent, false);
