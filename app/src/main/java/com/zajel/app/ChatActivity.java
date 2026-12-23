@@ -893,7 +893,7 @@ public final class ChatActivity extends BaseActivity {
         String when = formatDate(message.createdAt);
 
         if (!when.isEmpty()) {
-            TextView date = text(when, 15, muted, false);
+            TextView date = text(when, 10, muted, false);
             date.setSingleLine(true);
             date.setPadding(dp(8), dp(2), dp(8), dp(2));
             date.setBackground(rounded(inputColor, dp(8)));
