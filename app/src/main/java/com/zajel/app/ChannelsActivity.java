@@ -15,6 +15,8 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.ImageView;
+import com.zajel.app.ui.AvatarLoader;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.AppExecutors;
