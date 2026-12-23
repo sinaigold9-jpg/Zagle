@@ -301,34 +301,7 @@ public final class ChatActivity extends BaseActivity {
         ImageButton back = createBackButton(ink);
         header.addView(back, ChatIcons.box(this, 40, 0));
 
-        FrameLayout peerAvatarBox = new FrameLayout(this);
-        peerAvatarBox.setBackground(rounded(inputColor, dp(20)));
-
-        TextView peerInitial =
-                text(firstLetter(safeName(peerName, conversationTitle)),
-                        16, accent, true);
-        peerInitial.setGravity(Gravity.CENTER);
-        peerAvatarBox.addView(
-                peerInitial,
-                new FrameLayout.LayoutParams(-1, -1));
-
-        ImageView peerAvatar = new ImageView(this);
-        peerAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        peerAvatar.setVisibility(View.GONE);
-        peerAvatarBox.addView(
-                peerAvatar,
-                new FrameLayout.LayoutParams(-1, -1));
-
-        AvatarLoader.get(this).bind(
-                peerAvatar,
-                peerInitial,
-                peerAvatarUrl,
-                safeName(peerName, conversationTitle));
-        header.addView(
-                peerAvatarBox,
-                ChatIcons.box(this, 40, 4));
-
-        TextView title = text(conversationTitle, 15, ink, true);
+                TextView title = text(conversationTitle, 15, ink, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(8), 0, dp(8), 0);
@@ -336,39 +309,26 @@ public final class ChatActivity extends BaseActivity {
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1));
 
-        if (!isGroupChat()) {
-            ImageButton videoCall = ChatIcons.plain(
-                    this,
-                    R.drawable.ic_videocam,
-                    "مكالمة فيديو",
-                    accent);
-            videoCall.setOnClickListener(v -> startCall(true));
-            header.addView(videoCall, ChatIcons.box(this, 44, 2));
+        ImageButton videoCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_videocam,
+                "مكالمة فيديو",
+                accent);
+        videoCall.setOnClickListener(v -> startCall(true));
+        header.addView(videoCall, ChatIcons.box(this, 44, 2));
 
-            ImageButton voiceCall = ChatIcons.plain(
-                    this,
-                    R.drawable.ic_call,
-                    "مكالمة صوتية",
-                    accent);
-            voiceCall.setOnClickListener(v -> startCall(false));
-            header.addView(voiceCall, ChatIcons.box(this, 44, 2));
-        }
+        ImageButton voiceCall = ChatIcons.plain(
+                this,
+                R.drawable.ic_call,
+                "مكالمة صوتية",
+                accent);
+        voiceCall.setOnClickListener(v -> startCall(false));
+        header.addView(voiceCall, ChatIcons.box(this, 44, 2));
 
-        if (isGroupChat()) {
-            groupMenuButton = ChatIcons.plain(
-                    this,
-                    R.drawable.ic_more_vert,
-                    "خيارات المجموعة",
-                    ink);
-            groupMenuButton.setVisibility(View.VISIBLE);
-            groupMenuButton.setClickable(true);
-            groupMenuButton.setFocusable(true);
-            groupMenuButton.setOnClickListener(
-                    v -> showGroupMemberMenu());
-            header.addView(
-                    groupMenuButton,
-                    ChatIcons.box(this, 40, 0));
-        }
+        new com.zajel.app.ui.ChatHeader(
+                this, header, title, videoCall, voiceCall,
+                conversationId, groupId,
+                name -> conversationTitle = name).attach();
 
         return header;
     }
