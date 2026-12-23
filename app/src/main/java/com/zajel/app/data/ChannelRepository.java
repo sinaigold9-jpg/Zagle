@@ -21,6 +21,11 @@ public interface ChannelRepository {
     void publishAttachment(String channelId, File file, String mimeType,
                            Callback<ChannelPost> cb);
     void createInvite(String channelId, Callback<String> cb);
+    void updateAvatar(
+        String channelId,
+        File file,
+        String mimeType,
+        Callback<String> cb);
     void joinByInvite(String token, Callback<Channel> cb);
     interface Callback<T> { void success(T value); void error(Exception error); }
 }
