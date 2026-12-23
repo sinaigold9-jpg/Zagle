@@ -720,11 +720,9 @@ final String mimeType = detectedMimeType == null
                     public void success(List<ChannelPost> posts) {
                         runOnUiThread(() -> {
                             content.removeViewAt(content.getChildCount() - 1);
-                            if (posts == null || posts.isEmpty()) {
-                                content.addView(messageCard(
-                                        "لا توجد منشورات",
-                                        "سيظهر المنشور الجديد هنا بعد حفظه."));
+                          if (posts == null || posts.isEmpty()) {
                                 return;
+                                                        }
                             }
                             for (int i = posts.size() - 1; i >= 0; i--) {
                                 content.addView(postCard(posts.get(i), channel));
