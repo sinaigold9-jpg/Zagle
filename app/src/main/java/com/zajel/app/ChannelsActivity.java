@@ -465,7 +465,14 @@ card.addView(name);
             }
         });
         header.addView(back);
+        ImageView channelAvatar = new ImageView(this);
+        header.addView(
+                channelAvatar,
+                new LinearLayout.LayoutParams(dp(44), dp(44)));
 
+        AvatarLoader.get(this).bind(
+                channelAvatar, null, channel.avatarUrl, channel.title);
+        
         LinearLayout titleBlock = new LinearLayout(this);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
         titleBlock.setPadding(dp(8), 0, dp(8), 0);
