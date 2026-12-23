@@ -36,7 +36,7 @@ public final class SupabaseChannelRepository implements ChannelRepository {
         get(
                 "/rest/v1/channels?is_private=eq.false"
                         + "&select=id,title,description,owner_id,"
-                        + "is_private,invite_token"
+                        + "is_private,invite_token,avatar_url"
                         + "&order=created_at.desc",
                 callback
         );
@@ -49,7 +49,7 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                 "/rest/v1/channel_members?user_id=eq."
                         + user.userId
                         + "&select=role,channels(id,title,description,"
-                        + "owner_id,is_private,invite_token)",
+                        + "owner_id,is_private,invite_token,avatar_url)",
                 callback
         );
     }
