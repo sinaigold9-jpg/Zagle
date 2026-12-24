@@ -641,6 +641,178 @@ public final class SupabaseChannelRepository implements ChannelRepository {
             }
         });
     }
+    
+    @Override
+    public void updateTitle(
+            String channelId,
+            String title,
+            Callback<Void> callback) {
+
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()
+                        || title == null
+                        || title.trim().length() < 2
+                        || title.trim().length() > 80) {
+                    throw new IllegalArgumentException(
+                            "invalid_channel_title");
+                }
+
+                JSONObject body = new JSONObject();
+                body.put("p_channel_id", channelId.trim());
+                body.put("p_title", title.trim());
+
+                writeRpc(
+                        "/rest/v1/rpc/update_channel_title",
+                        body,
+                        callback);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void updatePrivacy(
+            String channelId,
+            boolean isPrivate,
+            Callback<Void> callback) {
+
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "invalid_channel_id");
+                }
+
+                JSONObject body = new JSONObject();
+                body.put("p_channel_id", channelId.trim());
+                body.put("p_is_private", isPrivate);
+
+                writeRpc(
+                        "/rest/v1/rpc/set_channel_privacy",
+                        body,
+                        callback);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void listMembers(
+            String channelId,
+            Callback<List<ChannelMember>> callback) {
+
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "invalid_channel_id");
+                }
+
+                UserSession user = required();
+
+                JSONObject response = api.request(
+                        "GET",
+                        "/rest/v1/channel_members?channel_id=eq."
+                                + android.net.Uri.encode(channelId.trim())
+                                + "&select=user_id,role"
+                                + "&order=created_at.asc",
+                        user.accessToken,
+                        null);
+
+                JSONArray rows = response.optJSONArray("rows");
+                List<ChannelMember> members = new ArrayList<>();
+
+                if (rows != null) {
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject row = rows.optJSONObject(i);
+
+                        if (row == null) {
+                            continue;
+                        }
+
+                        String userId = row.optString("user_id", "");
+                        String role = row.optString("role", "");
+
+                        if (!userId.isEmpty()) {
+                            members.add(
+                                    new ChannelMember(userId, role));
+                        }
+                    }
+                }
+
+                callback.success(members);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void removeMember(
+            String channelId,
+            String userId,
+            Callback<Void> callback) {
+
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()
+                        || userId == null || userId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "invalid_channel_member");
+                }
+
+                JSONObject body = new JSONObject();
+                body.put("p_channel_id", channelId.trim());
+                body.put("p_user_id", userId.trim());
+
+                writeRpc(
+                        "/rest/v1/rpc/remove_channel_member",
+                        body,
+                        callback);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+
+    @Override
+    public void joinByShareLink(
+            String channelId,
+            Callback<Channel> callback) {
+
+        AppExecutors.network().execute(() -> {
+            try {
+                if (channelId == null || channelId.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "invalid_channel_id");
+                }
+
+                UserSession user = required();
+
+                JSONObject body = new JSONObject();
+                body.put("p_channel_id", channelId.trim());
+
+                JSONObject result = first(
+                        api.request(
+                                "POST",
+                                "/rest/v1/rpc/join_channel_by_share_link",
+                                user.accessToken,
+                                body));
+
+                if (result == null || result.optString("id").isEmpty()) {
+                    throw new IllegalStateException(
+                            "Could not join channel using share link");
+                }
+
+                callback.success(channel(result));
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
         private void write(
             String path,
             JSONObject body,
