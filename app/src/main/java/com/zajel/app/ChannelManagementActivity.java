@@ -18,6 +18,7 @@ import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.AppExecutors;
+import com.zajel.app.core.ShareLinks;
 import com.zajel.app.data.ChannelRepository;
 import com.zajel.app.domain.Channel;
 import com.zajel.app.ui.AvatarLoader;
@@ -323,7 +324,14 @@ public final class ChannelManagementActivity extends BaseActivity {
     }
 
     private void shareChannel() {
-        String link = "https://zagle.pages.dev/c/" + channel.id;
+        String link = ShareLinks.build(
+        ShareLinks.Kind.CHANNEL,
+        channel.id);
+
+if (link == null) {
+    toast("تعذر إنشاء رابط مشاركة صالح للقناة");
+    return;
+}
 
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
