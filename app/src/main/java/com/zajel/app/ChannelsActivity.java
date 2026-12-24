@@ -796,8 +796,23 @@ card.addView(name);
                         "muted_" + channel.id,
                         false);
 
+        if (owner) {
+            menu.getMenu().add("إدارة القناة")
+                    .setOnMenuItemClickListener(item -> {
+                        Intent intent = new Intent(
+                                ChannelsActivity.this,
+                                ChannelManagementActivity.class);
+                        intent.putExtra(
+                                "com.zajel.app.extra.OPEN_CHANNEL_ID",
+                                channel.id);
+                        startActivity(intent);
+                        return true;
+                    });
+        }
+
         if (owner || subscribed) {
-            menu.getMenu().add(mutedNow ? "إلغاء كتم القناة" : "كتم القناة")
+            menu.getMenu().add(mutedNow
+                    ? "إلغاء كتم القناة" : "كتم القناة")
                     .setOnMenuItemClickListener(item -> {
                         boolean mute = !mutedNow;
                         container.channels.setMuted(
@@ -824,7 +839,8 @@ card.addView(name);
                                     @Override
                                     public void error(Exception error) {
                                         runOnUiThread(() ->
-                                                statusMessage("تعذر تغيير كتم القناة"));
+                                                statusMessage(
+                                                        "تعذر تغيير كتم القناة"));
                                     }
                                 });
                         return true;
