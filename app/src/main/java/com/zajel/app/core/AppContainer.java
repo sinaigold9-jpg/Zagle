@@ -16,7 +16,6 @@ public final class AppContainer {
     public final CallRepository calls;
     public final GroupRepository groups;
     public final ExploreRepository explore;
-    public final NotificationRepository notifications;
     public final ContactsRepository contacts;
     public final ChannelRepository channels;
     public final CommunityRepository communities;
@@ -36,13 +35,13 @@ public final class AppContainer {
         accounts = new SupabaseAccountRepository(api, sessionStore);
         twoFactor = new SupabaseTwoFactorRepository(api, sessionStore);
         bots = new SupabaseBotRepository(api, sessionStore);
-        chats = new PeerChatRepository(
+                chats = new PeerChatRepository(
                 new SupabaseChatRepository(app, api, sessionStore, mediaStorage),
+                api, sessionStore);
         calls = new SupabaseCallRepository(api, sessionStore);
         groups = new SupabaseGroupRepository(api, sessionStore);
         rooms = new SupabaseRoomRepository(api, sessionStore);
         explore = new SupabaseExploreRepository(api, sessionStore);
-        notifications = new SupabaseNotificationRepository(api, sessionStore);
         contacts = new AndroidContactsRepository(app);
         channels = new SupabaseChannelRepository(api, sessionStore);
         communities = new SupabaseCommunityRepository(api, sessionStore);
