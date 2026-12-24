@@ -152,6 +152,9 @@ public final class DeepLinkActivity extends BaseActivity {
                 break;
 
             case CHANNEL:
+                openChannelByShareLink(target.id);
+                break;
+
             case POST:
                 startActivity(new Intent(this, ChannelsActivity.class));
                 finish();
@@ -162,7 +165,60 @@ public final class DeepLinkActivity extends BaseActivity {
                 break;
         }
     }
+    private void openChannelByShareLink(String channelId) {
+        container.channels.joinByShareLink(
+                channelId,
+                new com.zajel.app.data.ChannelRepository.Callback<
+                        com.zajel.app.domain.Channel>() {
 
+                    @Override
+                    public void success(
+                            com.zajel.app.domain.Channel channel) {
+                        runOnUiThread(() -> {
+                            if (dead()) {
+                                return;
+                            }
+
+                            Intent intent = new Intent(
+                                    DeepLinkActivity.this,
+                                    ChannelsActivity.class);
+
+                            intent.putExtra(
+                                    "com.zajel.app.extra.OPEN_CHANNEL_ID",
+                                    channelId);
+
+                            intent.addFlags(
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+
+                            startActivity(intent);
+                            finish();
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (dead()) {
+                                return;
+                            }
+
+                            showCard(
+                                    "تعذر فتح القناة",
+                                    NetworkStatus.isOnline(
+                                            DeepLinkActivity.this)
+                                            ? "تعذر الانضمام إلى القناة. "
+                                                + "تحقق من الرابط وحاول مرة أخرى."
+                                            : "لا يوجد اتصال بالإنترنت.",
+                                    "إعادة المحاولة",
+                                    () -> {
+                                        showProgress();
+                                        openChannelByShareLink(channelId);
+                                    });
+                        });
+                    }
+                });
+    }
     private void openBot(String username) {
         if ("zagl.bot".equalsIgnoreCase(username)) {
             startActivity(BotChatActivity.botFather(this));
