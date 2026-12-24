@@ -1,4 +1,4 @@
--- Zajel: direct-chat peer info + notifications that obey user settings.
+-- Zajel: direct-chat peer info and legacy notification cleanup.
 begin;
 
 -- 1) The other participant of every direct conversation.
