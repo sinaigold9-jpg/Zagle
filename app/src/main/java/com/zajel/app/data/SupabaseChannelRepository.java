@@ -480,7 +480,7 @@ public final class SupabaseChannelRepository implements ChannelRepository {
                 UserSession user = required();
 
                 MediaStorageRepository.StoredMedia stored =
-                        mediaStorage.uploadChannel(
+                        mediaStorage.uploadChannelAvatar(
                                 user.accessToken,
                                 file,
                                 "channel-avatar-" + System.currentTimeMillis()
