@@ -68,7 +68,7 @@ function getB2Config(env) {
 
   const region = endpoint.hostname.slice(
     3,
-    -" .backblazeb2.com".length
+   -".backblazeb2.com".length
   );
 
   if (!/^[a-z0-9-]+$/.test(region)) {
@@ -144,7 +144,7 @@ async function getSigningKey(secret, date, region) {
 
 function getAmzDate(date) {
   return date.toISOString()
-    .replace(/[:-]|\. \d{3}/g, "");
+    .replace(/[:-]|\.\d{3}/g, "");
 }
 
 function canonicalObjectPath(bucket, objectKey) {
