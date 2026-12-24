@@ -178,7 +178,6 @@ public final class ChannelsActivity extends BaseActivity {
 
         return null;
     }
-    }
 
     @Override
     protected void onActivityResult(
