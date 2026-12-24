@@ -172,7 +172,11 @@
         <activity
             android:name=".ChannelsActivity"
             android:exported="false" />
-
+        
+        <activity
+            android:name=".ChannelManagementActivity"
+            android:exported="false" />
+        
         <activity
             android:name=".CommunitiesActivity"
             android:exported="false" />
