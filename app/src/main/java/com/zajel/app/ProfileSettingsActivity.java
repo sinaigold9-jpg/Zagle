@@ -119,13 +119,6 @@ public final class ProfileSettingsActivity extends BaseActivity {
                         PrivacySecurityActivity.class),
                 new LinearLayout.LayoutParams(-1, -2));
 
-        content.addView(
-                navigationRow(
-                        "الإشعارات",
-                        "الرسائل والمجموعات",
-                        NotificationSettingsActivity.class),
-                new LinearLayout.LayoutParams(-1, -2));
-
         // تسجيل الخروج
 
         TextView logout = text("تسجيل الخروج", 17, accentText, true);
