@@ -290,12 +290,6 @@ private com.zajel.app.ui.PeerRows peerRows;
         searchButton.setOnClickListener(v -> openSearch());
         addHeaderButton(iconsRow, searchButton);
 
-        HeaderIconView notificationsButton =
-                new HeaderIconView("bell", "الإشعارات");
-        notificationsButton.setOnClickListener(v ->
-                open(NotificationsActivity.class));
-        addHeaderButton(iconsRow, notificationsButton);
-
         HeaderIconView profileButton =
                 new HeaderIconView("profile", "الملف الشخصي");
         profileButton.setOnClickListener(v ->
