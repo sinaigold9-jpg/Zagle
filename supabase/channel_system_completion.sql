@@ -246,6 +246,17 @@ AS $$
     );
 $$;
 
+-- Allow users to read public channels and private channels
+-- only when they are owners or members.
+DROP POLICY IF EXISTS "channels_select_visible"
+ON public.channels;
+
+CREATE POLICY "channels_select_visible"
+ON public.channels
+FOR SELECT
+USING (
+    public.channel_can_view(id)
+);
 -- =========================================================
 -- 7. Channel posts policies.
 -- =========================================================
