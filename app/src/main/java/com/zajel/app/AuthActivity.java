@@ -6,9 +6,12 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -54,6 +57,43 @@ public final class AuthActivity extends Activity {
     private Button primaryButton;
 
     private String pendingOtpIdentifier;
+
+    private LinearLayout otpSection;
+    private Button verifyEmailButton;
+    private Button resendOtpButton;
+    private TextView otpCountdown;
+
+    private final Handler otpHandler =
+            new Handler(Looper.getMainLooper());
+
+    private long otpResendAt;
+
+    private final Runnable otpCountdownRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (resendOtpButton == null || otpCountdown == null) {
+                return;
+            }
+
+            long remaining =
+                    otpResendAt - System.currentTimeMillis();
+
+            if (remaining <= 0) {
+                resendOtpButton.setEnabled(true);
+                otpCountdown.setText("يمكنك طلب رمز جديد الآن");
+                return;
+            }
+
+            resendOtpButton.setEnabled(false);
+            otpCountdown.setText(
+                    "إعادة الإرسال بعد "
+                            + ((remaining + 999) / 1000)
+                            + " ثانية"
+            );
+
+            otpHandler.postDelayed(this, 1000);
+        }
+    };
 
     private boolean registration;
     private boolean awaitingOtp;
@@ -102,6 +142,7 @@ public final class AuthActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        otpHandler.removeCallbacks(otpCountdownRunnable);
         authExecutor.shutdown();
     }
 
@@ -266,8 +307,7 @@ public final class AuthActivity extends Activity {
 
         status.setText("تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
-
-    // ───────────── الشاشات ─────────────
+        // ───────────── الشاشات ─────────────
 
     /** يبني صفحة جديدة ويضع رأس التطبيق، ثم يعيد ترك المحتوى للمستدعي. */
     private void newPage(String subtitleText, int subtitleSize) {
@@ -312,20 +352,55 @@ public final class AuthActivity extends Activity {
     private void render(boolean signup) {
         registration = signup;
         awaitingOtp = false;
+        pendingOtpIdentifier = null;
+        otpHandler.removeCallbacks(otpCountdownRunnable);
 
         newPage(signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك", 20);
 
         if (signup) {
             firstName = field("الاسم الأول");
             lastName = field("اسم العائلة");
-
             addField(firstName);
             addField(lastName);
         }
 
-        identifier = field("البريد الإلكتروني أو رقم الهاتف");
-        identifier.setInputType(InputType.TYPE_CLASS_TEXT);
-        addField(identifier);
+        identifier = field("البريد الإلكتروني");
+        identifier.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+
+        if (signup) {
+            LinearLayout emailRow = new LinearLayout(this);
+            emailRow.setOrientation(LinearLayout.HORIZONTAL);
+            emailRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            emailRow.addView(
+                    identifier,
+                    new LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f));
+
+            verifyEmailButton = button("إرسال الرمز");
+
+            emailRow.addView(
+                    verifyEmailButton,
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout.LayoutParams rowParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+
+            rowParams.bottomMargin = dp(10);
+            form.addView(emailRow, rowParams);
+            verifyEmailButton.setOnClickListener(v -> submit());
+
+        } else {
+            addField(identifier);
+        }
 
         password = field("كلمة المرور");
         password.setInputType(
@@ -339,10 +414,59 @@ public final class AuthActivity extends Activity {
                     InputType.TYPE_CLASS_TEXT
                             | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             addField(confirmation);
+
+            otpSection = new LinearLayout(this);
+            otpSection.setOrientation(LinearLayout.VERTICAL);
+            otpSection.setVisibility(View.GONE);
+
+            TextView instructions = text(
+                    "أدخل رمز التحقق المكوّن من 6 أرقام المرسل إلى بريدك الإلكتروني",
+                    15,
+                    color(R.color.zajel_muted));
+            instructions.setGravity(Gravity.CENTER);
+            otpSection.addView(instructions);
+
+            otpCode = field("رمز التحقق (6 أرقام)");
+            otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
+            otpCode.setFilters(new InputFilter[]{
+                    new InputFilter.LengthFilter(6)
+            });
+
+            otpSection.addView(
+                    otpCode,
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            Button confirmOtp = button("تأكيد الرمز");
+            otpSection.addView(confirmOtp);
+            confirmOtp.setOnClickListener(v -> verifyOtp());
+
+            resendOtpButton = button("إعادة إرسال الرمز");
+            resendOtpButton.setEnabled(false);
+            otpSection.addView(resendOtpButton);
+            resendOtpButton.setOnClickListener(v -> resendOtp());
+
+            otpCountdown = text(
+                    "سيظهر عداد إعادة الإرسال بعد إرسال الرمز",
+                    14,
+                    color(R.color.zajel_muted));
+            otpCountdown.setGravity(Gravity.CENTER);
+            otpSection.addView(otpCountdown);
+
+            LinearLayout.LayoutParams otpParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+
+            otpParams.bottomMargin = dp(10);
+            form.addView(otpSection, otpParams);
         }
 
         primaryButton = button(
-                signup ? "إنشاء الحساب" : "تسجيل الدخول");
+                signup
+                        ? "إنشاء الحساب وإرسال الرمز"
+                        : "تسجيل الدخول");
         addButton(primaryButton);
         primaryButton.setOnClickListener(v -> submit());
 
@@ -352,41 +476,6 @@ public final class AuthActivity extends Activity {
                         : "مستخدم جديد؟ إنشاء حساب");
         addButton(toggleButton);
         toggleButton.setOnClickListener(v -> render(!registration));
-
-        addStatus();
-    }
-
-    private void renderOtpScreen() {
-        awaitingOtp = true;
-
-        newPage("تأكيد الحساب", 22);
-
-        TextView instructions = text(
-                "أدخل رمز التحقق المكوّن من 6 أرقام الذي أُرسل إلى "
-                        + pendingOtpIdentifier,
-                16,
-                color(R.color.zajel_muted));
-        instructions.setGravity(Gravity.CENTER);
-        addText(instructions);
-
-        otpCode = field("رمز التحقق (6 أرقام)");
-        otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
-        otpCode.setFilters(new InputFilter[] {
-                new InputFilter.LengthFilter(6)
-        });
-        addField(otpCode);
-
-        primaryButton = button("تأكيد الرمز");
-        addButton(primaryButton);
-        primaryButton.setOnClickListener(v -> verifyOtp());
-
-        Button backButton = button("العودة لتسجيل الدخول");
-        addButton(backButton);
-        backButton.setOnClickListener(v -> {
-            awaitingOtp = false;
-            pendingOtpIdentifier = null;
-            render(false);
-        });
 
         addStatus();
     }
@@ -450,7 +539,14 @@ public final class AuthActivity extends Activity {
         String value = identifier.getText().toString().trim();
         String pass = password.getText().toString();
 
-        if (value.isEmpty() || pass.length() < 6) {
+        if (!android.util.Patterns.EMAIL_ADDRESS
+                .matcher(value)
+                .matches()) {
+            status.setText("أدخل بريدًا إلكترونيًا صحيحًا.");
+            return;
+        }
+
+        if (pass.length() < 6) {
             status.setText(
                     "أدخل بياناتك وكلمة مرور من 6 أحرف على الأقل");
             return;
@@ -497,7 +593,25 @@ public final class AuthActivity extends Activity {
                         pendingOtpIdentifier =
                                 identifier.getText().toString().trim();
 
-                        renderOtpScreen();
+                        awaitingOtp = true;
+
+                        if (verifyEmailButton != null) {
+                            verifyEmailButton.setEnabled(false);
+                        }
+
+                        firstName.setEnabled(false);
+                        lastName.setEnabled(false);
+                        identifier.setEnabled(false);
+                        password.setEnabled(false);
+                        confirmation.setEnabled(false);
+
+                        otpSection.setVisibility(View.VISIBLE);
+                        otpCountdown.setText(
+                                "تم إرسال الرمز إلى بريدك الإلكتروني");
+
+                        startOtpCountdown();
+                        status.setText("أدخل الرمز لتأكيد حسابك.");
+
                     } else {
                         openHome();
                     }
@@ -513,8 +627,7 @@ public final class AuthActivity extends Activity {
             }
         };
     }
-
-    private void verifyOtp() {
+        private void verifyOtp() {
         if (busy) {
             return;
         }
@@ -565,12 +678,74 @@ public final class AuthActivity extends Activity {
                 });
     }
 
+    private void startOtpCountdown() {
+        otpHandler.removeCallbacks(otpCountdownRunnable);
+
+        otpResendAt = System.currentTimeMillis() + 60_000L;
+
+        if (resendOtpButton != null) {
+            resendOtpButton.setEnabled(false);
+        }
+
+        otpHandler.post(otpCountdownRunnable);
+    }
+
+    private void resendOtp() {
+        if (busy
+                || pendingOtpIdentifier == null
+                || pendingOtpIdentifier.trim().isEmpty()) {
+            return;
+        }
+
+        if (System.currentTimeMillis() < otpResendAt) {
+            return;
+        }
+
+        setBusy(true);
+        status.setText("");
+
+        container.auth.resendSignUpOtp(
+                pendingOtpIdentifier,
+                new AuthRepository.Callback<Void>() {
+
+                    @Override
+                    public void success(Void ignored) {
+                        runOnUiThread(() -> {
+                            setBusy(false);
+                            startOtpCountdown();
+                            status.setText("تم إرسال رمز جديد.");
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            setBusy(false);
+                            status.setText(friendly(error));
+
+                            if (System.currentTimeMillis() >= otpResendAt
+                                    && resendOtpButton != null) {
+                                resendOtpButton.setEnabled(true);
+                            }
+                        });
+                    }
+                });
+    }
+
     private void setBusy(boolean value) {
         busy = value;
 
         if (primaryButton != null) {
             primaryButton.setEnabled(!value);
             primaryButton.setAlpha(value ? 0.6f : 1f);
+        }
+
+        if (verifyEmailButton != null) {
+            verifyEmailButton.setEnabled(!value && !awaitingOtp);
+        }
+
+        if (resendOtpButton != null && value) {
+            resendOtpButton.setEnabled(false);
         }
     }
 
@@ -671,7 +846,7 @@ public final class AuthActivity extends Activity {
 
         return button;
     }
-    
+
     private TextView text(String value, int size, int textColor) {
         TextView view = new TextView(this);
 
