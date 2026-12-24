@@ -133,6 +133,38 @@ public final class SupabaseAuthRepository implements AuthRepository {
     }
 
     @Override
+    public void resendSignUpOtp(
+            String email,
+            Callback<Void> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                if (!isEmail(email)) {
+                    throw new IllegalArgumentException(
+                            "أدخل بريدًا إلكترونيًا صحيحًا."
+                    );
+                }
+
+                JSONObject body = new JSONObject()
+                        .put("email", email.trim())
+                        .put("type", "signup");
+
+                api.request(
+                        "POST",
+                        "/auth/v1/resend",
+                        null,
+                        body
+                );
+
+                callback.success(null);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+    
+    @Override
     public void verifySignUpOtp(
             String identifier,
             String token,
