@@ -355,6 +355,17 @@ WITH CHECK (
     )
 );
 
+DROP POLICY IF EXISTS "channel_members_select_self_or_owner"
+ON public.channel_members;
+
+CREATE POLICY "channel_members_select_self_or_owner"
+ON public.channel_members
+FOR SELECT
+USING (
+    user_id = auth.uid()
+    OR public.channel_can_manage(channel_id)
+);
+
 -- =========================================================
 -- 9. Attachment policies.
 -- =========================================================
@@ -870,6 +881,161 @@ BEGIN
     RETURN v_member;
 END;
 $$;
+
+-- =========================================================
+-- Channel management and share-link joining
+-- =========================================================
+
+CREATE OR REPLACE FUNCTION public.update_channel_title(
+    p_channel_id uuid,
+    p_title text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    IF p_title IS NULL
+       OR char_length(btrim(p_title)) < 2
+       OR char_length(btrim(p_title)) > 80 THEN
+        RAISE EXCEPTION 'invalid channel title';
+    END IF;
+
+    UPDATE public.channels
+    SET title = btrim(p_title),
+        updated_at = now()
+    WHERE id = p_channel_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_channel_privacy(
+    p_channel_id uuid,
+    p_is_private boolean
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    UPDATE public.channels
+    SET is_private = p_is_private,
+        updated_at = now()
+    WHERE id = p_channel_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.remove_channel_member(
+    p_channel_id uuid,
+    p_user_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    IF NOT public.channel_can_manage(p_channel_id) THEN
+        RAISE EXCEPTION 'not authorized';
+    END IF;
+
+    IF p_user_id IS NULL OR EXISTS (
+        SELECT 1
+        FROM public.channels
+        WHERE id = p_channel_id
+          AND owner_id = p_user_id
+    ) THEN
+        RAISE EXCEPTION 'cannot remove channel owner';
+    END IF;
+
+    DELETE FROM public.channel_members
+    WHERE channel_id = p_channel_id
+      AND user_id = p_user_id
+      AND role <> 'owner';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'member not found';
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.join_channel_by_share_link(
+    p_channel_id uuid
+)
+RETURNS public.channels
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_channel public.channels%ROWTYPE;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'authentication required';
+    END IF;
+
+    SELECT *
+    INTO v_channel
+    FROM public.channels
+    WHERE id = p_channel_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'channel not found';
+    END IF;
+
+    INSERT INTO public.channel_members (
+        channel_id,
+        user_id,
+        role
+    )
+    VALUES (
+        p_channel_id,
+        auth.uid(),
+        'subscriber'
+    )
+    ON CONFLICT (channel_id, user_id) DO NOTHING;
+
+    RETURN v_channel;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION
+    public.update_channel_title(uuid, text)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION
+    public.set_channel_privacy(uuid, boolean)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION
+    public.remove_channel_member(uuid, uuid)
+    TO authenticated;
+
+GRANT EXECUTE ON FUNCTION
+    public.join_channel_by_share_link(uuid)
+    TO authenticated;
+
 -- =========================================================
 -- 16. Function permissions.
 -- =========================================================
