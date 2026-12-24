@@ -273,25 +273,8 @@ Returns suggestions permitted by the application's rules.
 
 Returns eligible public advertisement data if this feature is supported by the existing schema and application.
 
-## 14. Notifications
 
-### GET /v1/notifications
-
-Lists notifications belonging to the authenticated user.
-
-### PATCH /v1/notifications/{id}/read
-
-Marks an authorized notification as read.
-
-### GET /v1/notification-preferences
-
-Returns the user's notification preferences.
-
-### PUT /v1/notification-preferences
-
-Validates and updates supported notification preferences.
-
-## 15. Privacy and Sessions
+## 14. Privacy and Sessions
 
 ### GET /v1/privacy-settings
 
@@ -311,7 +294,7 @@ Revokes a session only when supported by the authentication architecture and aut
 
 Supabase Auth session revocation must use supported Supabase mechanisms. The Worker must not pretend that deleting a D1 row revokes an Auth session.
 
-## 16. Request Validation and Responses
+## 15. Request Validation and Responses
 
 - Validate path parameters, query parameters, and request bodies.
 - Apply reasonable request-size limits.
@@ -327,7 +310,7 @@ Supabase Auth session revocation must use supported Supabase mechanisms. The Wor
 
 The exact response schemas, field names, pagination format, and validation limits must be documented before the corresponding endpoints are implemented.
 
-## 17. CORS and Security
+## 16. CORS and Security
 
 - Configure CORS for the actual supported application clients.
 - Handle `OPTIONS` preflight requests correctly.
@@ -338,7 +321,7 @@ The exact response schemas, field names, pagination format, and validation limit
 - Rate-limit sensitive and abuse-prone endpoints where practical.
 - Avoid logging access tokens, signed URLs, or sensitive user content.
 
-## 18. Database Compatibility
+## 17. Database Compatibility
 
 Before implementing each endpoint, compare its expected data with the current D1 schema and migration history.
 
@@ -348,7 +331,7 @@ Any required schema changes must be added as new migration files rather than sil
 
 Review foreign keys, indexes, uniqueness constraints, ownership, membership rules, timestamps, and deletion behavior.
 
-## 19. Android Migration
+## 18. Android Migration
 
 Android repositories currently using Supabase REST must be migrated incrementally.
 
@@ -364,7 +347,7 @@ For each repository:
 
 Supabase Auth remains responsible for authentication.
 
-## 20. Implementation Order
+## 19. Implementation Order
 
 1. Verify and document the current repository and schema.
 2. Finalize API request and response schemas.
@@ -375,7 +358,7 @@ Supabase Auth remains responsible for authentication.
 7. Run automated tests and GitHub Actions.
 8. Verify the end-to-end application flow before release.
 
-## 21. Important Status Note
+## 20. Important Status Note
 
 This document is a proposed contract, not proof that every endpoint exists.
 
