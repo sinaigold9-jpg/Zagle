@@ -15,7 +15,6 @@ public final class AppContainer {
     public final ChatRepository chats;
     public final CallRepository calls;
     public final GroupRepository groups;
-    public final RoomRepository rooms;
     public final ExploreRepository explore;
     public final NotificationRepository notifications;
     public final ContactsRepository contacts;
@@ -39,7 +38,6 @@ public final class AppContainer {
         bots = new SupabaseBotRepository(api, sessionStore);
         chats = new PeerChatRepository(
                 new SupabaseChatRepository(app, api, sessionStore, mediaStorage),
-                api, sessionStore);
         calls = new SupabaseCallRepository(api, sessionStore);
         groups = new SupabaseGroupRepository(api, sessionStore);
         rooms = new SupabaseRoomRepository(api, sessionStore);
