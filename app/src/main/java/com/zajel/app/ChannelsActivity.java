@@ -32,8 +32,11 @@ import java.io.InputStream;
 
 public final class ChannelsActivity extends BaseActivity {
 
-    public static final String EXTRA_OPEN_CREATE =
+        public static final String EXTRA_OPEN_CREATE =
             "com.zajel.app.extra.OPEN_CHANNEL_CREATE";
+
+    public static final String EXTRA_OPEN_CHANNEL_ID =
+            "com.zajel.app.extra.OPEN_CHANNEL_ID";
 
     private AppContainer container;
     private LinearLayout content;
@@ -68,13 +71,113 @@ public final class ChannelsActivity extends BaseActivity {
         divider = getColor(R.color.zajel_divider);
         container = ((ZajelApplication) getApplication()).container();
 
-        buildScreen();
+                buildScreen();
+
         if (getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_OPEN_CREATE, false)) {
             showCreateChannel();
         } else {
-            showPublicChannels();
+            String channelId = getIntent() == null
+                    ? null
+                    : getIntent().getStringExtra(EXTRA_OPEN_CHANNEL_ID);
+
+            if (channelId != null && !channelId.trim().isEmpty()) {
+                openChannelById(channelId);
+            } else {
+                showPublicChannels();
+            }
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+
+        if (intent != null) {
+            String channelId =
+                    intent.getStringExtra(EXTRA_OPEN_CHANNEL_ID);
+
+            if (channelId != null && !channelId.trim().isEmpty()) {
+                openChannelById(channelId);
+            }
+        }
+    }
+
+    private void openChannelById(String channelId) {
+        status = null;
+        content.removeAllViews();
+
+        TextView loadingMessage =
+                text("جارٍ فتح القناة...", 14, muted, false);
+        loadingMessage.setGravity(Gravity.CENTER);
+        loadingMessage.setPadding(0, dp(24), 0, dp(24));
+        content.addView(loadingMessage);
+
+        container.channels.myChannels(
+                new ChannelRepository.Callback<List<Channel>>() {
+                    @Override
+                    public void success(List<Channel> channels) {
+                        Channel found = findChannel(channels, channelId);
+
+                        if (found != null) {
+                            runOnUiThread(() -> openChannel(found));
+                            return;
+                        }
+
+                        container.channels.publicChannels(
+                                new ChannelRepository.Callback<List<Channel>>() {
+                                    @Override
+                                    public void success(List<Channel> publicChannels) {
+                                        Channel publicChannel =
+                                                findChannel(publicChannels, channelId);
+
+                                        runOnUiThread(() -> {
+                                            if (publicChannel != null) {
+                                                openChannel(publicChannel);
+                                            } else {
+                                                showLoadError(
+                                                        "تعذر العثور على القناة",
+                                                        () -> openChannelById(channelId));
+                                            }
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() ->
+                                                showLoadError(
+                                                        "تعذر تحميل القناة",
+                                                        () -> openChannelById(channelId)));
+                                    }
+                                });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() ->
+                                showLoadError(
+                                        "تعذر تحميل قنواتك",
+                                        () -> openChannelById(channelId)));
+                    }
+                });
+    }
+
+    private Channel findChannel(
+            List<Channel> channels,
+            String channelId) {
+        if (channels == null) {
+            return null;
+        }
+
+        for (Channel item : channels) {
+            if (item != null && channelId.equals(item.id)) {
+                return item;
+            }
+        }
+
+        return null;
+    }
     }
 
     @Override
@@ -589,24 +692,7 @@ card.addView(name);
 
         AvatarLoader.get(this).bind(
                 channelAvatar, null, channel.avatarUrl, channel.title);
-
-        if (owner) {
-            channelAvatar.setContentDescription("تغيير صورة القناة");
-            channelAvatar.setClickable(true);
-            channelAvatar.setFocusable(true);
-
-            channelAvatar.setOnClickListener(v -> {
-                avatarChannel = channel;
-
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
-
-                startActivityForResult(
-                        intent,
-                        REQUEST_CHANNEL_AVATAR);
-            });
-        }
+        
         
         LinearLayout titleBlock = new LinearLayout(this);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
