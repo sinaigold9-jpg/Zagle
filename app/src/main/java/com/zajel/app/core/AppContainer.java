@@ -13,8 +13,9 @@ public final class AppContainer {
     public final TwoFactorRepository twoFactor;
     public final BotRepository bots;
     public final ChatRepository chats;
-    public final CallRepository calls;
+    public final CallRepository calls;    
     public final GroupRepository groups;
+    public final RoomRepository rooms; 
     public final ExploreRepository explore;
     public final ContactsRepository contacts;
     public final ChannelRepository channels;
