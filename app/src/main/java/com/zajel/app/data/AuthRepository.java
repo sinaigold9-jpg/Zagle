@@ -32,6 +32,11 @@ public interface AuthRepository {
             Callback<UserSession> callback
     );
 
+    void resendSignUpOtp(
+            String email,
+            Callback<Void> callback
+    );
+
     void verifySignUpOtp(
             String identifier,
             String token,
