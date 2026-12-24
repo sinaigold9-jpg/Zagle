@@ -20,6 +20,7 @@ import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.AppExecutors;
 import com.zajel.app.core.ShareLinks;
 import com.zajel.app.data.ChannelRepository;
+import com.zajel.app.data.ChatDirectory;
 import com.zajel.app.domain.Channel;
 import com.zajel.app.ui.AvatarLoader;
 
@@ -362,7 +363,7 @@ if (link == null) {
                     }
                 });
     }
-
+    
     private void showMembers(
             List<ChannelRepository.ChannelMember> members) {
         if (members == null || members.isEmpty()) {
@@ -370,55 +371,163 @@ if (link == null) {
             return;
         }
 
+        String[] names = new String[members.size()];
         String[] labels = new String[members.size()];
+        int[] remaining = {members.size()};
+
         for (int i = 0; i < members.size(); i++) {
             ChannelRepository.ChannelMember member = members.get(i);
-            labels[i] = member.userId + " — "
+            names[i] = fallbackMemberName(member.userId);
+
+            labels[i] = names[i] + " — "
                     + ("owner".equals(member.role)
-                        ? "المالك"
-                        : "مشترك");
+                    || member.userId.equals(channel.ownerId)
+                    ? "المالك"
+                    : "مشترك");
         }
 
+        status.setText("جارٍ تحميل أسماء المشتركين...");
+
+        ChatDirectory directory = new ChatDirectory(this);
+
+        for (int i = 0; i < members.size(); i++) {
+            final int index = i;
+            ChannelRepository.ChannelMember member = members.get(i);
+
+            directory.publicProfile(
+                    member.userId,
+                    new ChatDirectory.Callback<ChatDirectory.PublicProfile>() {
+                        @Override
+                        public void success(
+                                ChatDirectory.PublicProfile profile) {
+                            if (profile != null) {
+                                String name = profile.name == null
+                                        ? "" : profile.name.trim();
+                                String username = profile.username == null
+                                        ? "" : profile.username.trim();
+
+                                if (!name.isEmpty()) {
+                                    names[index] = name;
+                                }
+
+                                if (!username.isEmpty()) {
+                                    names[index] += " (@" + username + ")";
+                                }
+                            }
+
+                            finishMemberProfileLoad(
+                                    index, members, names, labels, remaining);
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            finishMemberProfileLoad(
+                                    index, members, names, labels, remaining);
+                        }
+                    });
+        }
+
+        status.setText("عدد المشتركين: " + members.size());
+    }
+
+    private String fallbackMemberName(String userId) {
+        if (userId == null || userId.trim().isEmpty()) {
+            return "مستخدم زاجل";
+        }
+
+        String id = userId.trim();
+        return "مستخدم " + id.substring(0, Math.min(8, id.length()));
+    }
+
+    private void finishMemberProfileLoad(
+            int index,
+            List<ChannelRepository.ChannelMember> members,
+            String[] names,
+            String[] labels,
+            int[] remaining) {
+        ChannelRepository.ChannelMember member = members.get(index);
+
+        labels[index] = names[index] + " — "
+                + ("owner".equals(member.role)
+                || member.userId.equals(channel.ownerId)
+                ? "المالك"
+                : "مشترك");
+
+        remaining[0]--;
+
+        if (remaining[0] == 0 && !isFinishing() && !isDestroyed()) {
+            runOnUiThread(() ->
+                    showMembersDialog(members, names, labels));
+        }
+    }
+
+    private void showMembersDialog(
+            List<ChannelRepository.ChannelMember> members,
+            String[] names,
+            String[] labels) {
         new AlertDialog.Builder(this)
                 .setTitle("مشتركو القناة")
-                .setItems(labels, (dialog, which) -> {
-                    ChannelRepository.ChannelMember member = members.get(which);
+                .setItems(labels, (dialog, which) ->
+                        showMemberActions(members.get(which), names[which]))
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
 
-                    if ("owner".equals(member.role)
-                            || member.userId.equals(channel.ownerId)) {
-                        toast("لا يمكن إزالة مالك القناة");
+    private void showMemberActions(
+            ChannelRepository.ChannelMember member,
+            String memberName) {
+        boolean owner = "owner".equals(member.role)
+                || member.userId.equals(channel.ownerId);
+
+        String[] actions = owner
+                ? new String[] {"عرض الملف الشخصي"}
+                : new String[] {"عرض الملف الشخصي", "إزالة المشترك"};
+
+        new AlertDialog.Builder(this)
+                .setTitle(memberName)
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) {
+                        startActivity(UserProfileActivity.intent(
+                                this, member.userId, memberName));
                         return;
                     }
 
-                    new AlertDialog.Builder(this)
-                            .setTitle("إزالة المشترك")
-                            .setMessage("هل تريد إزالة هذا المشترك من القناة؟")
-                            .setNegativeButton("إلغاء", null)
-                            .setPositiveButton("إزالة", (d, w) ->
-                                    container.channels.removeMember(
-                                            channel.id,
-                                            member.userId,
-                                            new ChannelRepository.Callback<Void>() {
-                                                @Override
-                                                public void success(Void value) {
-                                                    runOnUiThread(() -> {
-                                                        toast("تمت إزالة المشترك");
-                                                        loadMembers();
-                                                    });
-                                                }
+                    if (owner) {
+                        return;
+                    }
 
-                                                @Override
-                                                public void error(Exception error) {
-                                                    runOnUiThread(() ->
-                                                            toast("تعذرت إزالة المشترك"));
-                                                }
-                                            }))
-                            .show();
+                    confirmRemoveMember(member);
                 })
-                .setNegativeButton("إغلاق", null)
+                .setNegativeButton("إلغاء", null)
                 .show();
+    }
 
-        status.setText("عدد السجلات: " + members.size());
+    private void confirmRemoveMember(
+            ChannelRepository.ChannelMember member) {
+        new AlertDialog.Builder(this)
+                .setTitle("إزالة المشترك")
+                .setMessage("هل تريد إزالة هذا المشترك من القناة؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("إزالة", (dialog, which) ->
+                        container.channels.removeMember(
+                                channel.id,
+                                member.userId,
+                                new ChannelRepository.Callback<Void>() {
+                                    @Override
+                                    public void success(Void value) {
+                                        runOnUiThread(() -> {
+                                            toast("تمت إزالة المشترك");
+                                            loadMembers();
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() ->
+                                                toast("تعذرت إزالة المشترك"));
+                                    }
+                                }))
+                .show();
     }
 
     private void chooseAvatar() {
