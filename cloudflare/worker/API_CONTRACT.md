@@ -4,7 +4,7 @@ Status: Proposed specification
 API prefix: `/v1`  
 Backend: Cloudflare Workers  
 Database: Cloudflare D1  
-Media storage: Cloudflare R2  
+Media storage: Cloudflare B2  
 Authentication: Supabase Auth
 
 ## 1. Purpose
