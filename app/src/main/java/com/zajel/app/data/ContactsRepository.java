@@ -1,7 +1,5 @@
 package com.zajel.app.data;
 
-import com.zajel.app.domain.AppNotification;
-import com.zajel.app.domain.NotificationPreferences;
 import java.util.List;
 
 public interface ContactsRepository {
