@@ -30,7 +30,8 @@ public final class B2MediaStorageRepository
 
     private static final String PURPOSE_CHAT = "chat";
     private static final String PURPOSE_AVATAR = "avatar";
-
+    private static final String PURPOSE_CHANNEL_AVATAR = "channel-avatar";
+    
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int API_READ_TIMEOUT_MS = 20000;
     private static final int DOWNLOAD_READ_TIMEOUT_MS = 60000;
@@ -77,7 +78,26 @@ public final class B2MediaStorageRepository
                 MAX_FILE_BYTES
         );
     }
-
+    /**
+     * Uploads a channel avatar as permanent image media.
+     *
+     * @return the media ID in {@link StoredMedia#path}
+     */
+    public StoredMedia uploadChannelAvatar(
+            String bearerToken,
+            File file,
+            String path,
+            String mimeType
+    ) throws Exception {
+        return uploadInternal(
+                bearerToken,
+                file,
+                path,
+                mimeType,
+                PURPOSE_CHANNEL_AVATAR,
+                MAX_AVATAR_BYTES
+        );
+    }
     /**
      * Uploads a profile picture. The Worker stores it without the
      * 30-day expiry that applies to chat media.
