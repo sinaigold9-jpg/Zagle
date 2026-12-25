@@ -616,7 +616,11 @@ otpSection.addView(otpFeedback);
                         status.setText("أدخل الرمز لتأكيد حسابك.");
 
                     } else {
-                        openHome();
+                        if (registration) {
+    openProfileSetup();
+} else {
+    openHome();
+                        }
                     }
                 });
             }
@@ -669,7 +673,11 @@ otpSection.addView(otpFeedback);
                                         "تم التحقق. سجّل الدخول الآن.");
                             } else {
                                 awaitingOtp = false;
-                                openHome();
+                                if (registration) {
+    openProfileSetup();
+} else {
+    openHome();
+                                }
                             }
                         });
                     }
@@ -818,6 +826,17 @@ otpSection.addView(otpFeedback);
         finish();
     }
 
+    private void openProfileSetup() {
+    Intent intent = new Intent(this, ProfileSetupActivity.class);
+
+    intent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+
+    startActivity(intent);
+    finish();
+}
+    
     // ───────────── أدوات الواجهة ─────────────
 
     private EditText field(String hint) {
