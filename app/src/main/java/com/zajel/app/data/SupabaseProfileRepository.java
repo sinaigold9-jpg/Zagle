@@ -45,10 +45,12 @@ public final class SupabaseProfileRepository
     private static final int AVATAR_MAX_SIDE = 1024;
     private static final int AVATAR_JPEG_QUALITY = 85;
 
+                
     private static final String PROFILE_COLUMNS =
             "id,username,display_name,avatar_url,"
                     + "display_name_changed_at,username_changed_at,"
-                    + "birth_date,bio";
+                    + "birth_date,gender,bio";
+                
 
     private final Context appContext;
     private final SupabaseClient api;
