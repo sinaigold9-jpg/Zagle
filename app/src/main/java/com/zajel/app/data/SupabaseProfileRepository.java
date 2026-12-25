@@ -149,6 +149,7 @@ public final class SupabaseProfileRepository
                         Collections.emptyList(),
                         Collections.emptyList(),
                         nullableString(row, "birth_date"),
+                        nullableString(row, "gender"),
                         nullableString(row, "bio")
                 );
 
@@ -807,6 +808,7 @@ public final class SupabaseProfileRepository
                 stringArray(contacts, "emails"),
                 stringArray(contacts, "phones"),
                 nullableString(row, "birth_date"),
+                nullableString(row, "gender"),
                 nullableString(row, "bio")
         );
     }
