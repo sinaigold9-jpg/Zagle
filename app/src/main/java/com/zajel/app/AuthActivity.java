@@ -52,7 +52,8 @@ public final class AuthActivity extends Activity {
     private EditText password;
     private EditText confirmation;
     private EditText otpCode;
-
+    private TextView otpFeedback;
+    
     private TextView status;
     private Button primaryButton;
 
