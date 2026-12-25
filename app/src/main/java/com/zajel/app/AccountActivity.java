@@ -67,7 +67,9 @@ public final class AccountActivity extends BaseActivity {
     private TextView birthDateValue;
     private Button saveBirthDateButton;
     private String birthDate = "";
-
+    private TextView genderValue;
+    private String gender = "";
+    
     private TextView twoFactorValue;
     private Switch biometricSwitch;
     private boolean updatingSwitch;
@@ -180,6 +182,7 @@ public final class AccountActivity extends BaseActivity {
         buildUsernameCard();
         buildPrimaryCard();
         buildBirthDateCard();
+        buildGenderCard();
         buildSecurityCard();
 
         setContentView(root);
