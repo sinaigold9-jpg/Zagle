@@ -1,0 +1,4 @@
+project_id = "zajel"
+
+[functions.auth-email-otp]
+verify_jwt = false
