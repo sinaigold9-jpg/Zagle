@@ -273,4 +273,4 @@ public void verifySignUpOtp(
     private boolean isEmail(String value) {
         return value != null && value.contains("@");
     }
-            }
+}
