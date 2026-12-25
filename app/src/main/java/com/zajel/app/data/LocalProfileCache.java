@@ -16,10 +16,10 @@ import java.util.List;
  * Local (on-device) cache for the signed-in user's profile.
  *
  * Lets the name, username and avatar show immediately and without an
- * internet connection, like WhatsApp. Everything is keyed by user id so
- * accounts never see each other's data on the same phone.
- * Supabase stays the source of truth; the avatar image itself lives in
- * Backblaze and only a local copy is kept here.
+ * internet connection. Everything is keyed by user id so accounts
+ * never see each other's data on the same phone.
+ * Supabase stays the source of truth; the avatar image itself lives
+ * in Backblaze and only a local copy is kept here.
  */
 public final class LocalProfileCache {
 
@@ -55,6 +55,7 @@ public final class LocalProfileCache {
                     .put("additional_emails", toJson(profile.additionalEmails))
                     .put("additional_phones", toJson(profile.additionalPhones))
                     .put("birth_date", nz(profile.birthDate))
+                    .put("gender", nz(profile.gender))
                     .put("bio", nz(profile.bio));
 
             prefs.edit()
@@ -81,8 +82,10 @@ public final class LocalProfileCache {
             JSONObject value = new JSONObject(raw);
             List<String> emails = readArray(value, "additional_emails");
             List<String> phones = readArray(value, "additional_phones");
+
             String legacyEmail = value.optString("backup_email", "");
             String legacyPhone = value.optString("backup_phone", "");
+
             if (emails.isEmpty() && !legacyEmail.isEmpty()) {
                 emails.add(legacyEmail);
             }
@@ -100,6 +103,7 @@ public final class LocalProfileCache {
                     emails,
                     phones,
                     value.optString("birth_date", ""),
+                    value.optString("gender", ""),
                     value.optString("bio", "")
             );
         } catch (Exception error) {
