@@ -661,20 +661,17 @@ otpSection.addView(otpFeedback);
                         runOnUiThread(() -> {
                             setBusy(false);
 
-     if (session == null) {
-    otpFeedback.setText("✓ تم التحقق بنجاح");
-    otpFeedback.setTextColor(Color.GREEN);
-    status.setText("تم التحقق. سجّل الدخول الآن.");
-} else {
-    otpFeedback.setText("✓ تم التحقق بنجاح");
-    otpFeedback.setTextColor(Color.GREEN);
-    awaitingOtp = false;
-    openHome();
-                            }
+                                                        if (session == null) {
+                                otpFeedback.setText("✓ تم التحقق بنجاح");
+                                otpFeedback.setTextColor(Color.GREEN);
+                                status.setText(
+                                        "تم التحقق. سجّل الدخول الآن.");
+                            } else {
+                                otpFeedback.setText("✓ تم التحقق بنجاح");
+                                otpFeedback.setTextColor(Color.GREEN);
                                 awaitingOtp = false;
                                 openHome();
-                            }
-                        });
+                                                        }
                     }
 
                     @Override
