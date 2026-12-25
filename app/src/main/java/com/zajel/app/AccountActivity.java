@@ -301,6 +301,97 @@ public final class AccountActivity extends BaseActivity {
         box.addView(saveBirthDateButton, saveParams);
     }
 
+    private void buildGenderCard() {
+        LinearLayout box = section("الجنس");
+
+        genderValue = text("لم يتم تحديد الجنس", 15, ink, false);
+        genderValue.setPadding(0, dp(4), 0, dp(8));
+        box.addView(genderValue);
+
+        Button chooseGender = button("اختيار الجنس");
+        chooseGender.setOnClickListener(v -> {
+            String[] labels = {
+                    "ذكر",
+                    "أنثى",
+                    "مخصص",
+                    "مسح الاختيار"
+            };
+
+            new AlertDialog.Builder(this)
+                    .setTitle("اختر الجنس")
+                    .setItems(labels, (dialog, which) -> {
+                        String selected;
+
+                        switch (which) {
+                            case 0:
+                                selected = "male";
+                                break;
+                            case 1:
+                                selected = "female";
+                                break;
+                            case 2:
+                                selected = "custom";
+                                break;
+                            default:
+                                selected = "";
+                                break;
+                        }
+
+                        saveGender(selected);
+                    })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+        });
+
+        box.addView(
+                chooseGender,
+                new LinearLayout.LayoutParams(-1, dp(46)));
+    }
+
+    private void saveGender(String selected) {
+        if (profile == null || busy) {
+            return;
+        }
+
+        setBusy(true);
+
+        container.profiles.updateGender(
+                selected,
+                new ProfileRepository.Callback<Profile>() {
+                    @Override
+                    public void success(Profile saved) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+
+                            if (saved != null) {
+                                applyProfile(saved);
+                            }
+
+                            toast(selected.isEmpty()
+                                    ? "تم مسح الجنس"
+                                    : "تم حفظ الجنس");
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (!alive()) {
+                                return;
+                            }
+
+                            setBusy(false);
+                            showError(
+                                    "تعذر حفظ الجنس. تحقق من اتصالك وحاول مجددًا.");
+                        });
+                    }
+                });
+    } 
+    
     private void buildSecurityCard() {
         LinearLayout box = section("الأمان");
 
@@ -455,8 +546,17 @@ public final class AccountActivity extends BaseActivity {
         profile = value;
 
         nameField.setText(value.displayName);
-        usernameField.setText(value.username);
+        usernameField.setText(value.username); 
         birthDate = value.birthDate;
+        
+        gender = value.gender == null ? "" : value.gender;
+
+        genderValue.setText(
+                gender.equals("male") ? "ذكر"
+                        : gender.equals("female") ? "أنثى"
+                        : gender.equals("custom") ? "مخصص"
+                        : "لم يتم تحديد الجنس");
+        
         birthDateValue.setText(birthDate.isEmpty()
                 ? "لم يتم تحديد تاريخ الميلاد" : displayBirthDate(birthDate));
 
