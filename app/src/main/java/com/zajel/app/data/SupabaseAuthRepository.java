@@ -171,47 +171,44 @@ public void resendSignUpOtp(
         }
     });
 }
+        @Override
+    public void verifySignUpOtp(
+            String identifier,
+            String token,
+            Callback<UserSession> callback) {
 
-    @Override
-public void verifySignUpOtp(
-        String identifier,
-        String token,
-        Callback<UserSession> callback) {
+        executor.execute(() -> {
+            try {
+                if (!isEmail(identifier)) {
+                    throw new IllegalArgumentException(
+                            "التحقق متاح باستخدام البريد الإلكتروني فقط."
+                    );
+                }
 
-    if (!isEmail(identifier)) {
-    throw new IllegalArgumentException(
-            "التحقق متاح باستخدام البريد الإلكتروني فقط."
-    );
-}
+                JSONObject body = new JSONObject()
+                        .put("email", identifier.trim().toLowerCase(
+                                java.util.Locale.ROOT))
+                        .put("token", token.trim())
+                        .put("type", "signup");
 
-JSONObject body = new JSONObject()
-        .put("email", identifier.trim().toLowerCase(
-                java.util.Locale.ROOT))
-        .put("token", token.trim())
-        .put("type", "signup");
-                    )
-                    .put("token", token.trim())
-                    .put("type", email ? "signup" : "sms");
-
-            JSONObject response = api.request(
-                    "POST",
-                    "/auth/v1/verify",
-                    null,
-                    body
-            );
-
-            String accessToken =
-                    response.optString("access_token", "").trim();
-
-            if (accessToken.isEmpty()) {
-                throw new IllegalStateException(
-                        "تم التحقق، لكن لم تُرجع الخدمة جلسة دخول."
+                JSONObject response = api.request(
+                        "POST",
+                        "/auth/v1/verify",
+                        null,
+                        body
                 );
-            }
 
-            UserSession verifiedSession = session(response);
+                String accessToken =
+                        response.optString("access_token", "").trim();
 
-            if (email) {
+                if (accessToken.isEmpty()) {
+                    throw new IllegalStateException(
+                            "تم التحقق، لكن لم تُرجع الخدمة جلسة دخول."
+                    );
+                }
+
+                UserSession verifiedSession = session(response);
+
                 String password = pendingSignupPassword;
 
                 if (password == null || password.isEmpty()) {
@@ -231,15 +228,14 @@ JSONObject body = new JSONObject()
                 );
 
                 pendingSignupPassword = null;
+
+                callback.success(save(verifiedSession));
+
+            } catch (Exception error) {
+                callback.error(error);
             }
-
-            callback.success(save(verifiedSession));
-
-        } catch (Exception error) {
-            callback.error(error);
-        }
-    });
-}
+        });
+    }
 
     @Override
     public void signOut() {
