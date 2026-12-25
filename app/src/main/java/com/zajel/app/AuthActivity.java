@@ -438,7 +438,9 @@ public final class AuthActivity extends Activity {
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
-
+otpFeedback = text("", 14, color(R.color.zajel_muted));
+otpFeedback.setGravity(Gravity.CENTER);
+otpSection.addView(otpFeedback);
             Button confirmOtp = button("تأكيد الرمز");
             otpSection.addView(confirmOtp);
             confirmOtp.setOnClickListener(v -> verifyOtp());
@@ -659,10 +661,16 @@ public final class AuthActivity extends Activity {
                         runOnUiThread(() -> {
                             setBusy(false);
 
-                            if (session == null) {
-                                status.setText(
-                                        "تم التحقق. سجّل الدخول الآن.");
-                            } else {
+     if (session == null) {
+    otpFeedback.setText("✓ تم التحقق بنجاح");
+    otpFeedback.setTextColor(Color.GREEN);
+    status.setText("تم التحقق. سجّل الدخول الآن.");
+} else {
+    otpFeedback.setText("✓ تم التحقق بنجاح");
+    otpFeedback.setTextColor(Color.GREEN);
+    awaitingOtp = false;
+    openHome();
+                            }
                                 awaitingOtp = false;
                                 openHome();
                             }
@@ -673,7 +681,9 @@ public final class AuthActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            status.setText(friendly(error));
+                            otpFeedback.setText("✕ فشل التحقق");
+otpFeedback.setTextColor(Color.RED);
+status.setText(friendly(error));
                         });
                     }
                 });
