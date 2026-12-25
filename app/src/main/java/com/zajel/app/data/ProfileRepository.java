@@ -43,7 +43,9 @@ public interface ProfileRepository {
             String birthDate,
             Callback<Profile> cb
     );
-
+    
+    /** Updates the optional gender field for the current profile. */
+    void updateGender(String gender, Callback<Profile> cb);
     void updateBio(String bio, Callback<Profile> cb);
 
     /** The profile saved on this device, or null. Safe on the UI thread. */
