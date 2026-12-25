@@ -316,6 +316,55 @@ public final class SupabaseProfileRepository
                 callback.error(error);
             }
         });
+    }             
+                
+    @Override
+    public void updateGender(
+            String gender,
+            Callback<Profile> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                UserSession session = requireSession();
+
+                if (!NetworkStatus.isOnline(appContext)) {
+                    throw new IOException(
+                            "لا يوجد اتصال بالإنترنت. "
+                                    + "لا يمكن حفظ الجنس الآن."
+                    );
+                }
+
+                String value = gender == null ? "" : gender.trim();
+
+                if (!value.isEmpty()
+                        && !value.equals("male")
+                        && !value.equals("female")
+                        && !value.equals("custom")) {
+                    throw new IllegalArgumentException(
+                            "اختيار الجنس غير صالح."
+                    );
+                }
+
+                JSONObject body = new JSONObject().put(
+                        "gender",
+                        value.isEmpty() ? JSONObject.NULL : value
+                );
+
+                api.request(
+                        "PATCH",
+                        profilePath(session),
+                        session.accessToken,
+                        body
+                );
+
+                Profile saved = fetch(session);
+                cache.save(session.userId, saved);
+                callback.success(saved);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
     }
 
     @Override
