@@ -53,13 +53,16 @@ public final class SupabaseAuthRepository implements AuthRepository {
 
         executor.execute(() -> {
             try {
-                String field = isEmail(identifier)
-                        ? "email"
-                        : "phone";
+                if (!isEmail(identifier)) {
+    throw new IllegalArgumentException(
+            "تسجيل الدخول متاح باستخدام البريد الإلكتروني فقط."
+    );
+}
 
-                JSONObject body = new JSONObject()
-                        .put(field, identifier.trim())
-                        .put("password", password);
+JSONObject body = new JSONObject()
+        .put("email", identifier.trim().toLowerCase(
+                java.util.Locale.ROOT))
+        .put("password", password);
 
                 JSONObject response = api.request(
                         "POST",
@@ -175,14 +178,17 @@ public void verifySignUpOtp(
         String token,
         Callback<UserSession> callback) {
 
-    executor.execute(() -> {
-        try {
-            boolean email = isEmail(identifier);
+    if (!isEmail(identifier)) {
+    throw new IllegalArgumentException(
+            "التحقق متاح باستخدام البريد الإلكتروني فقط."
+    );
+}
 
-            JSONObject body = new JSONObject()
-                    .put(
-                            email ? "email" : "phone",
-                            identifier.trim()
+JSONObject body = new JSONObject()
+        .put("email", identifier.trim().toLowerCase(
+                java.util.Locale.ROOT))
+        .put("token", token.trim())
+        .put("type", "signup");
                     )
                     .put("token", token.trim())
                     .put("type", email ? "signup" : "sms");
