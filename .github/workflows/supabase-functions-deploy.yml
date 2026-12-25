@@ -24,13 +24,14 @@ jobs:
 
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate deployment secrets
+      - name: Validate secrets and derive project ref
+        id: validate
         shell: bash
         run: |
           set -euo pipefail
@@ -40,10 +41,18 @@ jobs:
             exit 1
           fi
 
-          if [[ -z "${SUPABASE_PROJECT_REF:-}" ]]; then
-            echo "::error::Missing SUPABASE_PROJECT_REF secret."
+          if [[ -z "${SUPABASE_URL:-}" ]]; then
+            echo "::error::Missing SUPABASE_URL secret."
             exit 1
           fi
+
+          if [[ ! "$SUPABASE_URL" =~ ^https://([a-z0-9]+)\.supabase\.co/?$ ]]; then
+            echo "::error::SUPABASE_URL must be https://<project-ref>.supabase.co"
+            exit 1
+          fi
+
+          project_ref="${BASH_REMATCH[1]}"
+          echo "project_ref=$project_ref" >> "$GITHUB_OUTPUT"
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
@@ -54,7 +63,10 @@ jobs:
         run: supabase config validate
 
       - name: Deploy auth-email-otp
+        env:
+          SUPABASE_PROJECT_REF: ${{ steps.validate.outputs.project_ref }}
         run: |
+          set -euo pipefail
           supabase functions deploy auth-email-otp \
             --project-ref "$SUPABASE_PROJECT_REF" \
             --yes
