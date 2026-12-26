@@ -14,6 +14,11 @@ import com.zajel.app.data.GroupRepository;
 import com.zajel.app.domain.GroupMember;
 
 import java.util.List;
+import android.content.Intent;
+import android.widget.Toast;
+
+import com.zajel.app.data.SecureSessionStore;
+import com.zajel.app.domain.UserSession;
 
 public final class GroupDetailsActivity extends BaseActivity {
 
@@ -32,7 +37,10 @@ public final class GroupDetailsActivity extends BaseActivity {
     private AppContainer container;
     private LinearLayout membersList;
     private TextView status;
-
+    private LinearLayout managementActions;
+    private String currentUserId = "";
+    private String currentUserRole = "";
+    
     private String groupId;
     private int ink;
     private int muted;
@@ -53,7 +61,16 @@ public final class GroupDetailsActivity extends BaseActivity {
         divider = getColor(R.color.zajel_divider);
 
         container = ((ZajelApplication) getApplication()).container();
+try {
+    UserSession session = new SecureSessionStore(this).read();
 
+    if (session != null && session.userId != null) {
+        currentUserId = session.userId.trim();
+    }
+} catch (Exception e) {
+    currentUserId = "";
+}
+        
         groupId = getIntent().getStringExtra(EXTRA_GROUP_ID);
 
         if (groupId == null || groupId.trim().isEmpty()) {
@@ -123,7 +140,11 @@ public final class GroupDetailsActivity extends BaseActivity {
         }
 
         content.addView(messageCard(description));
-
+managementActions = new LinearLayout(this);
+managementActions.setOrientation(LinearLayout.VERTICAL);
+managementActions.setVisibility(View.GONE);
+content.addView(managementActions);
+        
         TextView membersHeading = text("أعضاء المجموعة", 19, ink, true);
         membersHeading.setPadding(0, dp(24), 0, dp(10));
         content.addView(membersHeading);
@@ -166,7 +187,24 @@ public final class GroupDetailsActivity extends BaseActivity {
                             }
 
                             membersList.removeAllViews();
+currentUserRole = "";
 
+if (values != null) {
+    for (GroupMember member : values) {
+        if (member != null
+                && member.userId != null
+                && member.userId.trim().equals(currentUserId)) {
+            currentUserRole = member.role == null
+                    ? ""
+                    : member.role.trim().toLowerCase(
+                            java.util.Locale.ROOT);
+            break;
+        }
+    }
+}
+
+showManagementActions();
+                            
                             if (values == null || values.isEmpty()) {
                                 status.setText(
                                         "لا يوجد أعضاء لعرضهم حاليًا.");
@@ -200,7 +238,62 @@ public final class GroupDetailsActivity extends BaseActivity {
                     }
                 });
     }
+private void showManagementActions() {
+    if (managementActions == null) {
+        return;
+    }
 
+    managementActions.removeAllViews();
+
+    boolean canManage = "owner".equals(currentUserRole)
+            || "admin".equals(currentUserRole);
+
+    if (!canManage || currentUserId.isEmpty()) {
+        managementActions.setVisibility(View.GONE);
+        return;
+    }
+
+    managementActions.setVisibility(View.VISIBLE);
+
+    TextView membersButton = text(
+            "إدارة الأعضاء",
+            15, accent, true);
+    membersButton.setPadding(
+            dp(14), dp(14), dp(14), dp(14));
+    membersButton.setBackgroundColor(surface);
+    membersButton.setOnClickListener(v -> {
+        Intent intent = new Intent(
+                this, GroupManagementActivity.class);
+        intent.putExtra(
+                GroupManagementActivity.EXTRA_GROUP_ID,
+                groupId);
+        intent.putExtra(
+                GroupManagementActivity.EXTRA_GROUP_TITLE,
+                getIntent().getStringExtra(EXTRA_GROUP_TITLE));
+        startActivity(intent);
+    });
+    managementActions.addView(membersButton);
+
+    TextView requestsButton = text(
+            "طلبات الانضمام",
+            15, accent, true);
+    requestsButton.setPadding(
+            dp(14), dp(14), dp(14), dp(14));
+    requestsButton.setBackgroundColor(surface);
+    requestsButton.setOnClickListener(v -> {
+        Intent intent = new Intent(
+                this, GroupJoinRequestsActivity.class);
+        intent.putExtra(
+                GroupJoinRequestsActivity.EXTRA_GROUP_ID,
+                groupId);
+        intent.putExtra(
+                GroupJoinRequestsActivity.EXTRA_GROUP_TITLE,
+                getIntent().getStringExtra(EXTRA_GROUP_TITLE));
+        startActivity(intent);
+    });
+    managementActions.addView(requestsButton);
+}
+    
     private View memberCard(GroupMember member) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
