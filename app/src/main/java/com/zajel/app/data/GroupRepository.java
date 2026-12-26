@@ -59,6 +59,16 @@ public interface GroupRepository {
     );
 
     /**
+     * Save the group description through a secured Supabase RPC.
+     * Only the group owner is authorized to edit the description.
+     */
+    void updateGroupDescription(
+            String groupId,
+            String description,
+            Callback<String> cb
+    );
+
+    /**
      * Change a group's member role.
      * The backend enforces owner/admin permissions.
      */
