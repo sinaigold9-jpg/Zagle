@@ -13,6 +13,12 @@ import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.GroupRepository;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import com.zajel.app.data.ProfileRepository;
+import com.zajel.app.domain.Profile;
+import com.zajel.app.ui.AvatarLoader;
 
 import java.util.List;
 
@@ -237,7 +243,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         }
     }
 
-    private View requestCard(
+        private View requestCard(
             GroupRepository.JoinRequest request) {
 
         LinearLayout card = new LinearLayout(this);
@@ -245,26 +251,89 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         card.setPadding(dp(15), dp(14), dp(15), dp(14));
         card.setBackgroundColor(surface);
 
+        LinearLayout profileRow = new LinearLayout(this);
+        profileRow.setOrientation(LinearLayout.HORIZONTAL);
+        profileRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout avatarBox = new FrameLayout(this);
+        LinearLayout.LayoutParams avatarParams =
+                new LinearLayout.LayoutParams(dp(48), dp(48));
+        avatarParams.setMargins(0, 0, dp(12), 0);
+        profileRow.addView(avatarBox, avatarParams);
+
+        ImageView avatar = new ImageView(this);
+        FrameLayout.LayoutParams imageParams =
+                new FrameLayout.LayoutParams(-1, -1);
+        avatarBox.addView(avatar, imageParams);
+
+        TextView initial = text("؟", 18, ink, true);
+        initial.setGravity(Gravity.CENTER);
+        initial.setBackground(round(surface, dp(24)));
+
+        FrameLayout.LayoutParams initialParams =
+                new FrameLayout.LayoutParams(-1, -1);
+        avatarBox.addView(initial, initialParams);
+
         TextView user = text(
-                "معرّف المستخدم: " + safe(request.userId),
+                "جارٍ تحميل الاسم...",
                 15, ink, true);
-        card.addView(user);
+        profileRow.addView(
+                user,
+                new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView created = text(
-                "تاريخ الطلب: " + safe(request.createdAt),
-                12, muted, false);
-        created.setPadding(0, dp(7), 0, dp(4));
-        card.addView(created);
+        card.addView(profileRow);
 
-        TextView pending = text(
-                "الحالة: بانتظار المراجعة",
-                12, muted, false);
-        pending.setPadding(0, dp(2), 0, dp(12));
-        card.addView(pending);
+        container.profiles.getById(
+                request.userId,
+                new ProfileRepository.Callback<Profile>() {
+
+                    @Override
+                    public void success(Profile profile) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            String displayName = profile == null
+                                    || profile.displayName == null
+                                    ? ""
+                                    : profile.displayName.trim();
+
+                            if (displayName.isEmpty()) {
+                                displayName = "مستخدم زاجل";
+                            }
+
+                            user.setText(displayName);
+
+                            AvatarLoader.get(
+                                    GroupJoinRequestsActivity.this)
+                                    .bind(
+                                            avatar,
+                                            initial,
+                                            profile == null
+                                                    ? ""
+                                                    : profile.avatarUrl,
+                                            displayName);
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+
+                            user.setText("مستخدم زاجل");
+                            initial.setText("؟");
+                        });
+                    }
+                });
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(12), 0, 0);
 
         TextView approve = actionText("قبول الطلب", accent);
         approve.setOnClickListener(v ->
@@ -290,7 +359,7 @@ public final class GroupJoinRequestsActivity extends BaseActivity {
         card.setLayoutParams(params);
 
         return card;
-    }
+        }
 
     private void confirmReview(
             GroupRepository.JoinRequest request,
