@@ -131,7 +131,10 @@ public final class ChatActivity extends BaseActivity {
             handler.postDelayed(this, 500);
         }
     };
-
+    private boolean isGroupChat() {
+        return groupId != null && !groupId.trim().isEmpty();
+    }
+    
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
