@@ -699,9 +699,18 @@ public final class AuthActivity extends Activity {
                         runOnUiThread(() -> {
                             setBusy(false);
 
-                            otpSuccessIcon.setVisibility(View.VISIBLE);
-                            otpFeedback.setText("تم التحقق بنجاح");
-                            otpFeedback.setTextColor(Color.rgb(28, 145, 75));
+                            otpSuccessIcon.setText("✓");
+otpSuccessIcon.setTextColor(Color.rgb(28, 145, 75));
+
+GradientDrawable successCircle = new GradientDrawable();
+successCircle.setShape(GradientDrawable.OVAL);
+successCircle.setColor(Color.rgb(232, 248, 237));
+successCircle.setStroke(dp(2), Color.rgb(28, 145, 75));
+otpSuccessIcon.setBackground(successCircle);
+otpSuccessIcon.setVisibility(View.VISIBLE);
+
+otpFeedback.setText("تم التحقق بنجاح");
+otpFeedback.setTextColor(Color.rgb(28, 145, 75));
 
                             if (session == null) {
                                 status.setText(
@@ -728,10 +737,19 @@ public final class AuthActivity extends Activity {
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            otpSuccessIcon.setVisibility(View.GONE);
-                            otpFeedback.setText("تعذر التحقق من الرمز");
-                            otpFeedback.setTextColor(Color.rgb(200, 55, 55));
-                            status.setText(friendly(error));
+                            otpSuccessIcon.setText("×");
+otpSuccessIcon.setTextColor(Color.rgb(200, 55, 55));
+
+GradientDrawable errorCircle = new GradientDrawable();
+errorCircle.setShape(GradientDrawable.OVAL);
+errorCircle.setColor(Color.rgb(253, 235, 235));
+errorCircle.setStroke(dp(2), Color.rgb(200, 55, 55));
+otpSuccessIcon.setBackground(errorCircle);
+otpSuccessIcon.setVisibility(View.VISIBLE);
+
+otpFeedback.setText("تعذر التحقق من الرمز");
+otpFeedback.setTextColor(Color.rgb(200, 55, 55));
+status.setText(friendly(error));
                         });
                     }
                 });
