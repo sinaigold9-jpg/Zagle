@@ -71,8 +71,16 @@ if (cached != null) {
                         }
 
                         if (p == null) {
-                            bio.setText("هذا الملف غير متاح.");
-                            return;
+    directory.clearCachedPublicProfile(userId);
+
+    name.setText("مستخدم زاجل");
+    username.setText("");
+    bio.setText("هذا الملف غير متاح.");
+
+    image.setImageDrawable(null);
+    initial.setText("م");
+
+    return;
                         }
 
                         if (!p.name.isEmpty()) {
