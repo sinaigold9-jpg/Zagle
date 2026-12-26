@@ -34,8 +34,24 @@ public final class PeerRows {
     public void bind(
             String conversationId, View row, FrameLayout avatarBox,
             TextView initial, TextView name, String preview) {
-                ImageView image = new ImageView(context);
-        avatarBox.addView(image, new FrameLayout.LayoutParams(-1, -1));
+                ImageView image = null;
+
+        for (int i = 0; i < avatarBox.getChildCount(); i++) {
+            View child = avatarBox.getChildAt(i);
+
+            if (child instanceof ImageView) {
+                image = (ImageView) child;
+                break;
+            }
+        }
+
+        if (image == null) {
+            image = new ImageView(context);
+            avatarBox.addView(
+                    image, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        final ImageView avatarImage = image;
 
         Runnable apply = () -> {
             ChatDirectory.Entry entry = entries.get(conversationId);
@@ -48,7 +64,7 @@ public final class PeerRows {
             row.setTag(entry.peerName + " " + preview);
 
             AvatarLoader.get(context).bind(
-                    image, initial, entry.peerAvatar, entry.peerName);
+                    avatarImage, initial, entry.peerAvatar, entry.peerName);
         };
 
         apply.run();
