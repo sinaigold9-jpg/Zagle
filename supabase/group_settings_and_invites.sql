@@ -10,7 +10,14 @@ alter table public.groups
 alter table public.groups
   add column if not exists members_can_edit_info boolean not null default false;
 
-create or replace function public.get_group_settings(p_group_id uuid)
+
+-- =========================================================
+-- Get group settings: owner and group members
+-- =========================================================
+
+create or replace function public.get_group_settings(
+  p_group_id uuid
+)
 returns table (
   group_id uuid,
   title text,
@@ -38,7 +45,8 @@ begin
     from public.groups g
     where g.id = p_group_id
       and g.owner_id = auth.uid()
-  ) and not exists (
+  )
+  and not exists (
     select 1
     from public.group_members gm
     where gm.group_id = p_group_id
@@ -60,6 +68,11 @@ begin
   where g.id = p_group_id;
 end;
 $$;
+
+
+-- =========================================================
+-- Update group settings: owner and administrators
+-- =========================================================
 
 create or replace function public.update_group_settings(
   p_group_id uuid,
@@ -104,7 +117,8 @@ begin
   for update;
 
   if not found then
-    raise exception 'Only the group owner or an administrator can change settings';
+    raise exception
+      'Only the group owner or an administrator can change settings';
   end if;
 
   update public.groups
@@ -119,8 +133,11 @@ begin
 end;
 $$;
 
--- Save the group description.
--- Only the group owner may change it.
+
+-- =========================================================
+-- Update group description: owner and administrators
+-- Description may be empty or contain up to 2000 characters.
+-- =========================================================
 
 create or replace function public.update_group_description(
   p_group_id uuid,
@@ -150,11 +167,21 @@ begin
   perform 1
   from public.groups g
   where g.id = p_group_id
-    and g.owner_id = v_user_id
+    and (
+      g.owner_id = v_user_id
+      or exists (
+        select 1
+        from public.group_members gm
+        where gm.group_id = p_group_id
+          and gm.user_id = v_user_id
+          and gm.role = 'admin'
+      )
+    )
   for update;
 
   if not found then
-    raise exception 'Only the group owner can edit the description';
+    raise exception
+      'Only the group owner or an administrator can edit the description';
   end if;
 
   update public.groups
@@ -167,6 +194,12 @@ begin
   return p_group_id;
 end;
 $$;
+
+
+-- =========================================================
+-- Add a group member: owner, administrators, or members
+-- when members_can_invite is enabled.
+-- =========================================================
 
 create or replace function public.add_group_member(
   p_group_id uuid,
@@ -195,8 +228,14 @@ begin
     raise exception 'You cannot invite yourself';
   end if;
 
-  select g.owner_id, g.conversation_id, g.members_can_invite
-  into v_owner_id, v_conversation_id, v_members_can_invite
+  select
+    g.owner_id,
+    g.conversation_id,
+    g.members_can_invite
+  into
+    v_owner_id,
+    v_conversation_id,
+    v_members_can_invite
   from public.groups g
   where g.id = p_group_id
   for update;
@@ -243,7 +282,8 @@ begin
     where (
       b.blocker_id = v_user_id
       and b.blocked_id = p_member_user_id
-    ) or (
+    )
+    or (
       b.blocker_id = p_member_user_id
       and b.blocked_id = v_user_id
     )
@@ -258,13 +298,15 @@ begin
       on (
         b.blocker_id = p_member_user_id
         and b.blocked_id = gm.user_id
-      ) or (
+      )
+      or (
         b.blocker_id = gm.user_id
         and b.blocked_id = p_member_user_id
       )
     where gm.group_id = p_group_id
   ) then
-    raise exception 'This invitation conflicts with a block involving a group member';
+    raise exception
+      'This invitation conflicts with a block involving a group member';
   end if;
 
   if exists (
@@ -276,19 +318,38 @@ begin
     raise exception 'user_disallows_group_invites';
   end if;
 
-  insert into public.group_members (group_id, user_id, role)
-  values (p_group_id, p_member_user_id, 'member')
+  insert into public.group_members (
+    group_id,
+    user_id,
+    role
+  )
+  values (
+    p_group_id,
+    p_member_user_id,
+    'member'
+  )
   on conflict (group_id, user_id) do nothing;
 
   insert into public.conversation_members (
-    conversation_id, user_id, role
+    conversation_id,
+    user_id,
+    role
   )
-  values (v_conversation_id, p_member_user_id, 'member')
+  values (
+    v_conversation_id,
+    p_member_user_id,
+    'member'
+  )
   on conflict (conversation_id, user_id) do nothing;
 
   return p_group_id;
 end;
 $$;
+
+
+-- =========================================================
+-- Permissions
+-- =========================================================
 
 revoke all on function public.update_group_description(
   uuid, text
@@ -297,6 +358,7 @@ revoke all on function public.update_group_description(
 grant execute on function public.update_group_description(
   uuid, text
 ) to authenticated;
+
 
 revoke all on function public.get_group_settings(uuid)
 from public, anon;
@@ -307,6 +369,7 @@ revoke all on function public.update_group_settings(
 
 revoke all on function public.add_group_member(uuid, uuid)
 from public, anon;
+
 
 grant execute on function public.get_group_settings(uuid)
 to authenticated;
