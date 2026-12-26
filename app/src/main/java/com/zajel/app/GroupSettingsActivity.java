@@ -488,7 +488,114 @@ private View settingCard(
 
     return card;
 }
+    
+private void showDescriptionEditor() {
+    if (!isManager) {
+        return;
+    }
 
+    EditText input = new EditText(this);
+    input.setText(
+            groupDescription == null
+                    || "null".equalsIgnoreCase(
+                            groupDescription.trim())
+                    ? ""
+                    : groupDescription
+    );
+    input.setHint("اكتب نبذة عن المجموعة");
+    input.setMinLines(3);
+    input.setMaxLines(6);
+    input.setGravity(Gravity.TOP | Gravity.START);
+    input.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+    AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("نبذة عن المجموعة")
+            .setView(input)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ", null)
+            .create();
+
+    dialog.setOnShowListener(ignored ->
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+                        String description =
+                                input.getText().toString().trim();
+
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setEnabled(false);
+
+                        container.groups.updateGroupDescription(
+                                groupId,
+                                description,
+                                new GroupRepository.Callback<String>() {
+                                    @Override
+                                    public void success(String result) {
+                                        runOnUiThread(() -> {
+                                            if (isFinishing()
+                                                    || isDestroyed()) {
+                                                return;
+                                            }
+
+                                            groupDescription = description;
+                                            dialog.dismiss();
+                                            renderSettings();
+
+                                            Toast.makeText(
+                                                    GroupSettingsActivity.this,
+                                                    "تم تحديث نبذة المجموعة.",
+                                                    Toast.LENGTH_SHORT
+                                            ).show();
+                                        });
+                                    }
+
+                                    @Override
+                                    public void error(Exception error) {
+                                        runOnUiThread(() -> {
+                                            if (isFinishing()
+                                                    || isDestroyed()) {
+                                                return;
+                                            }
+
+                                            dialog.getButton(
+                                                    AlertDialog.BUTTON_POSITIVE
+                                            ).setEnabled(true);
+
+                                            new AlertDialog.Builder(
+                                                    GroupSettingsActivity.this
+                                            )
+                                                    .setTitle("تعذّر حفظ النبذة")
+                                                    .setMessage(
+                                                            descriptionErrorMessage(
+                                                                    error
+                                                            )
+                                                    )
+                                                    .setPositiveButton(
+                                                            "حسنًا", null
+                                                    )
+                                                    .show();
+                                        });
+                                    }
+                                });
+                    })
+    );
+
+    dialog.show();
+}
+
+private String descriptionErrorMessage(Exception error) {
+    String details = error == null || error.getMessage() == null
+            ? ""
+            : error.getMessage().toLowerCase(Locale.ROOT);
+
+    if (details.contains("description must not exceed 2000 characters")
+            || details.contains("نبذة المجموعة طويلة")
+            || details.contains("2000 characters")) {
+        return "لم تُحفظ النبذة لأنها طويلة جدًا. اختصرها ثم حاول مرة أخرى.";
+    }
+
+    return "تعذّر حفظ النبذة الآن. تحقق من اتصالك وحاول مرة أخرى.";
+}
+    
     private void openActivity(Class<?> activityClass) {
         if (!isManager) {
             Toast.makeText(
