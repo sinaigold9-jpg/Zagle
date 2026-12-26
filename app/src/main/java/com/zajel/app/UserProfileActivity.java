@@ -42,8 +42,27 @@ public final class UserProfileActivity extends BaseActivity {
         build();
         String fallback = getIntent().getStringExtra(EXTRA_NAME);
         name.setText(fallback == null ? "مستخدم زاجل" : fallback);
+ChatDirectory directory = new ChatDirectory(this);
 
-        new ChatDirectory(this).publicProfile(userId,
+ChatDirectory.PublicProfile cached =
+        directory.cachedPublicProfile(userId);
+
+if (cached != null) {
+    if (!cached.name.isEmpty()) {
+        name.setText(cached.name);
+    }
+
+    username.setText(cached.username.isEmpty()
+            ? "" : "@" + cached.username);
+
+    bio.setText(cached.bio);
+
+    AvatarLoader.get(this).bind(
+            image, initial, cached.avatar,
+            name.getText().toString());
+}
+        
+        directory.publicProfile(userId,
                 new ChatDirectory.Callback<ChatDirectory.PublicProfile>() {
                     @Override
                     public void success(ChatDirectory.PublicProfile p) {
