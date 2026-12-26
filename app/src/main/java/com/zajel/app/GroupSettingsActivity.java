@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.EditText;
 import android.widget.Toast;
 
 import com.zajel.app.core.AppContainer;
@@ -332,11 +333,18 @@ public final class GroupSettingsActivity extends BaseActivity {
                         : groupDescription.trim();
 
         content.addView(settingCard(
-                "وصف المجموعة",
-                description,
-                "الوصف الحالي المسجل للمجموعة.",
-                null
-        ));
+        "نبذة عن المجموعة",
+        description,
+        isManager
+                ? "أضف نبذة المجموعة أو حدّثها."
+                : "نبذة المجموعة الحالية.",
+        isManager ? this::showDescriptionEditor : null,
+        isManager
+                ? (description.equals("لا يوجد وصف للمجموعة.")
+                        ? "إضافة نبذة"
+                        : "تعديل النبذة")
+                : ""
+));
 
         content.addView(settingCard(
                 "خصوصية المجموعة",
@@ -429,47 +437,57 @@ public final class GroupSettingsActivity extends BaseActivity {
         content.addView(notice);
     }
 
-    private View settingCard(
-            String title,
-            String value,
-            String description,
-            Runnable action
-    ) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackgroundColor(surface);
+private View settingCard(
+        String title,
+        String value,
+        String description,
+        Runnable action
+) {
+    return settingCard(title, value, description, action, "فتح");
+}
 
-        card.addView(text(title, 15, ink, true));
+private View settingCard(
+        String title,
+        String value,
+        String description,
+        Runnable action,
+        String actionLabel
+) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(14), dp(13), dp(14), dp(13));
+    card.setBackgroundColor(surface);
 
-        TextView valueView = text(value, 14, accent, true);
-        valueView.setPadding(0, dp(7), 0, 0);
-        card.addView(valueView);
+    card.addView(text(title, 15, ink, true));
 
-        TextView descriptionView = text(
-                description, 12, muted, false
-        );
-        descriptionView.setPadding(0, dp(5), 0, 0);
-        card.addView(descriptionView);
+    TextView valueView = text(value, 14, accent, true);
+    valueView.setPadding(0, dp(7), 0, 0);
+    card.addView(valueView);
 
-        if (action != null) {
-            TextView actionView = text("فتح", 13, accent, true);
-            actionView.setGravity(Gravity.END);
-            actionView.setPadding(0, dp(12), 0, 0);
-            card.addView(actionView);
+    TextView descriptionView = text(
+            description, 12, muted, false
+    );
+    descriptionView.setPadding(0, dp(5), 0, 0);
+    card.addView(descriptionView);
 
-            card.setClickable(true);
-            card.setFocusable(true);
-            card.setOnClickListener(v -> action.run());
-        }
+    if (action != null) {
+        TextView actionView = text(actionLabel, 13, accent, true);
+        actionView.setGravity(Gravity.END);
+        actionView.setPadding(0, dp(12), 0, 0);
+        card.addView(actionView);
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(9);
-        card.setLayoutParams(params);
-
-        return card;
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> action.run());
     }
+
+    LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(-1, -2);
+    params.bottomMargin = dp(9);
+    card.setLayoutParams(params);
+
+    return card;
+}
 
     private void openActivity(Class<?> activityClass) {
         if (!isManager) {
