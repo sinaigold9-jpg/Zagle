@@ -17,6 +17,13 @@ import com.zajel.app.data.SecureSessionStore;
 import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.UserSession;
 
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import com.zajel.app.data.ProfileRepository;
+import com.zajel.app.domain.Profile;
+import com.zajel.app.ui.AvatarLoader;
+
 import java.util.List;
 import java.util.Locale;
 
@@ -349,58 +356,173 @@ public final class GroupManagementActivity extends BaseActivity {
             refreshButton.setAlpha(enabled ? 1f : 0.5f);
         }
     }
+    
+private View memberCard(GroupMember member) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(dp(14), dp(12), dp(14), dp(12));
+    card.setBackgroundColor(surface);
+    card.setClickable(true);
+    card.setFocusable(true);
 
-    private View memberCard(GroupMember member) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setBackgroundColor(surface);
+    FrameLayout avatarBox = new FrameLayout(this);
 
-        LinearLayout details = new LinearLayout(this);
-        details.setOrientation(LinearLayout.VERTICAL);
+    TextView avatarInitial = text("م", 18, accent, true);
+    avatarInitial.setGravity(Gravity.CENTER);
+    avatarInitial.setBackground(round(surface, dp(24)));
 
-        TextView role = text(
-                roleLabel(member.role), 12, muted, false
-        );
-        role.setPadding(0, dp(5), 0, 0);
-        details.addView(role);
+    ImageView avatarImage = new ImageView(this);
 
-        card.addView(
-                details,
-                new LinearLayout.LayoutParams(0, -2, 1f)
-        );
+    avatarBox.addView(
+            avatarInitial,
+            new FrameLayout.LayoutParams(-1, -1)
+    );
+    avatarBox.addView(
+            avatarImage,
+            new FrameLayout.LayoutParams(-1, -1)
+    );
 
-        if (isSelfAdmin(member)) {
-            TextView manage = text(
-                    "الرجوع لعضو",
-                    13,
-                    accent,
-                    true
-            );
-            manage.setGravity(Gravity.CENTER);
-            manage.setPadding(dp(12), dp(10), dp(12), dp(10));
-            manage.setOnClickListener(
-                    v -> confirmSelfDemotion(member)
-            );
-            card.addView(manage);
-        } else if (canManageMember(member)) {
-        
-            TextView manage = text("إدارة", 13, accent, true);
-            manage.setGravity(Gravity.CENTER);
-            manage.setPadding(dp(12), dp(10), dp(12), dp(10));
-            manage.setOnClickListener(
-                    v -> showManagementMenu(member));
-            card.addView(manage);
+    LinearLayout.LayoutParams avatarParams =
+            new LinearLayout.LayoutParams(dp(48), dp(48));
+    avatarParams.setMargins(0, 0, dp(12), 0);
+    card.addView(avatarBox, avatarParams);
+
+    LinearLayout details = new LinearLayout(this);
+    details.setOrientation(LinearLayout.VERTICAL);
+
+    TextView name = text("مستخدم زاجل", 15, ink, true);
+    details.addView(name);
+
+    TextView role = text(
+            roleLabel(member.role), 12, muted, false
+    );
+    role.setPadding(0, dp(5), 0, 0);
+    details.addView(role);
+
+    card.addView(
+            details,
+            new LinearLayout.LayoutParams(0, -2, 1f)
+    );
+
+    bindMemberProfile(
+            member, name, avatarImage, avatarInitial
+    );
+
+    card.setOnClickListener(v -> {
+        if (member.userId == null
+                || member.userId.trim().isEmpty()) {
+            return;
         }
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(8);
-        card.setLayoutParams(params);
+        startActivity(UserProfileActivity.intent(
+                GroupManagementActivity.this,
+                member.userId.trim(),
+                name.getText().toString()
+        ));
+    });
 
-        return card;
+    if (isSelfAdmin(member)) {
+        TextView manage = text(
+                "الرجوع لعضو", 13, accent, true
+        );
+        manage.setGravity(Gravity.CENTER);
+        manage.setPadding(dp(12), dp(10), dp(12), dp(10));
+        manage.setOnClickListener(
+                v -> confirmSelfDemotion(member)
+        );
+        card.addView(manage);
+
+    } else if (canManageMember(member)) {
+        TextView manage = text("إدارة", 13, accent, true);
+        manage.setGravity(Gravity.CENTER);
+        manage.setPadding(dp(12), dp(10), dp(12), dp(10));
+        manage.setOnClickListener(
+                v -> showManagementMenu(member)
+        );
+        card.addView(manage);
     }
+
+    LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(-1, -2);
+    params.bottomMargin = dp(8);
+    card.setLayoutParams(params);
+
+    return card;
+}
+
+private void bindMemberProfile(
+        GroupMember member,
+        TextView nameView,
+        ImageView avatarImage,
+        TextView avatarInitial
+)
+    
+    if (member == null
+            || member.userId == null
+            || member.userId.trim().isEmpty()) {
+        return;
+    }
+
+    String memberId = member.userId.trim();
+
+    Profile cached = container.profiles.cached(memberId);
+
+    if (cached != null) {
+        applyMemberProfile(
+                cached, nameView, avatarImage, avatarInitial
+        );
+    }
+
+    container.profiles.getById(
+            memberId,
+            new ProfileRepository.Callback<Profile>() {
+                @Override
+                public void success(Profile profile) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()
+                                || profile == null) {
+                            return;
+                        }
+
+                        applyMemberProfile(
+                                profile,
+                                nameView,
+                                avatarImage,
+                                avatarInitial
+                        );
+                    });
+                }
+
+                @Override
+                public void error(Exception error) {
+                    // نحتفظ بالاسم الافتراضي أو البيانات المخزنة.
+                }
+            }
+    );
+}
+
+private void applyMemberProfile(
+        Profile profile,
+        TextView nameView,
+        ImageView avatarImage,
+        TextView avatarInitial
+) {
+    String displayName =
+            profile.displayName == null
+                    || profile.displayName.trim().isEmpty()
+                    ? "مستخدم زاجل"
+                    : profile.displayName.trim();
+
+    nameView.setText(displayName);
+
+    AvatarLoader.get(this).bind(
+            avatarImage,
+            avatarInitial,
+            profile.avatarUrl,
+            displayName
+    );
+}
 
     private boolean isSelfAdmin(GroupMember member) {
         return member != null
