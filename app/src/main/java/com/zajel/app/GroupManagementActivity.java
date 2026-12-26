@@ -375,14 +375,26 @@ public final class GroupManagementActivity extends BaseActivity {
                 new LinearLayout.LayoutParams(0, -2, 1f)
         );
 
-        if (canManageMember(member)) {
+        if (isSelfAdmin(member)) {
+            TextView manage = text(
+                    "الرجوع لعضو",
+                    13,
+                    accent,
+                    true
+            );
+            manage.setGravity(Gravity.CENTER);
+            manage.setPadding(dp(12), dp(10), dp(12), dp(10));
+            manage.setOnClickListener(
+                    v -> confirmSelfDemotion(member)
+            );
+            card.addView(manage);
+        } else if (canManageMember(member)) {
+        
             TextView manage = text("إدارة", 13, accent, true);
             manage.setGravity(Gravity.CENTER);
             manage.setPadding(dp(12), dp(10), dp(12), dp(10));
-
             manage.setOnClickListener(
                     v -> showManagementMenu(member));
-
             card.addView(manage);
         }
 
@@ -392,6 +404,38 @@ public final class GroupManagementActivity extends BaseActivity {
         card.setLayoutParams(params);
 
         return card;
+    }
+
+    private boolean isSelfAdmin(GroupMember member) {
+        return member != null
+                && member.userId != null
+                && currentUserId.equals(member.userId.trim())
+                && "admin".equals(currentUserRole)
+                && "admin".equals(normalizeRole(member.role));
+    }
+
+    private void confirmSelfDemotion(GroupMember member) {
+        if (!isSelfAdmin(member)) {
+            Toast.makeText(
+                    this,
+                    "يمكنك خفض رتبتك أنت فقط.",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("الرجوع إلى عضو عادي")
+                .setMessage(
+                        "هل تريد إلغاء صلاحيات المسؤول والعودة إلى عضو عادي؟"
+                )
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton(
+                        "تأكيد",
+                        (dialog, which) ->
+                                changeMemberRole(member, "member")
+                )
+                .show();
     }
 
     private boolean isManager() {
@@ -426,8 +470,7 @@ public final class GroupManagementActivity extends BaseActivity {
         // المالك يدير الأعضاء والمسؤولين.
         if (isOwner()) {
             return "member".equals(targetRole)
-                    || "admin".equals(targetRole)
-                    || "moderator".equals(targetRole);
+                    || "admin".equals(targetRole);
         }
 
         // المسؤول يدير الأعضاء العاديين فقط.
@@ -449,8 +492,7 @@ public final class GroupManagementActivity extends BaseActivity {
 
         if (isOwner()) {
             String roleAction = "admin".equals(targetRole)
-                    || "moderator".equals(targetRole)
-                    ? "إعادة العضو إلى عضو عادي"
+                    ? "إعادة المسؤول إلى عضو عادي"
                     : "ترقية العضو إلى مسؤول";
 
             String[] options = {
@@ -462,11 +504,9 @@ public final class GroupManagementActivity extends BaseActivity {
                     .setTitle("إدارة العضو")
                     .setItems(options, (dialog, which) -> {
                         if (which == 0) {
-                            String newRole =
-                                    "admin".equals(targetRole)
-                                            || "moderator".equals(targetRole)
-                                            ? "member"
-                                            : "admin";
+                            String newRole = "admin".equals(targetRole)
+                                    ? "member"
+                                    : "admin";
 
                             confirmRoleChange(member, newRole);
                         } else if (which == 1) {
@@ -525,10 +565,14 @@ public final class GroupManagementActivity extends BaseActivity {
             GroupMember member,
             String newRole
     ) {
+        boolean selfDemotion =
+                isSelfAdmin(member)
+                        && "member".equals(newRole);
+
         if (operationInProgress
                 || loading
-                || !isOwner()
-                || !canManageMember(member)) {
+                || !(selfDemotion
+                || (isOwner() && canManageMember(member)))) {
             return;
         }
 
@@ -601,14 +645,14 @@ public final class GroupManagementActivity extends BaseActivity {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
-    
+
     private void removeMember(GroupMember member) {
         if (operationInProgress
                 || loading
                 || !canManageMember(member)) {
             return;
         }
-        
+
         operationInProgress = true;
         setRefreshEnabled(false);
 
@@ -634,7 +678,7 @@ public final class GroupManagementActivity extends BaseActivity {
                             loadMembers();
                         });
                     }
-                    
+
                     @Override
                     public void error(Exception error) {
                         runOnUiThread(() -> {
@@ -654,7 +698,7 @@ public final class GroupManagementActivity extends BaseActivity {
                 }
         );
     }
-    
+
     private void showOperationError(
             String title,
             Exception error
@@ -674,18 +718,16 @@ public final class GroupManagementActivity extends BaseActivity {
                 return "مالك المجموعة";
             case "admin":
                 return "مسؤول";
-            case "moderator":
-                return "مشرف";
             case "member":
             default:
                 return "عضو";
         }
     }
-    
+
     private String errorMessage(Exception error) {
         return "تعذر إتمام العملية. تحقق من اتصالك وحاول مرة أخرى.";
     }
-    
+
     private void showMessage(String title, String message) {
         new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -706,7 +748,7 @@ public final class GroupManagementActivity extends BaseActivity {
         );
         return line;
     }
-    
+
     private TextView text(
             String value,
             float size,
@@ -724,6 +766,7 @@ public final class GroupManagementActivity extends BaseActivity {
 
         return view;
     }
+
     private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
