@@ -15,6 +15,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -100,6 +102,34 @@ public final class SupabaseChatRepository implements ChatRepository {
                 );
 
                 JSONArray rows = r.optJSONArray("rows");
+                Map<String, JSONObject> directoryByConversation =
+        new HashMap<>();
+
+JSONObject directoryResponse = api.request(
+        "POST",
+        "/rest/v1/rpc/my_conversation_directory",
+        u.accessToken,
+        new JSONObject()
+);
+
+JSONArray directoryRows =
+        directoryResponse.optJSONArray("rows");
+
+if (directoryRows != null) {
+    for (int i = 0; i < directoryRows.length(); i++) {
+        JSONObject entry = directoryRows.optJSONObject(i);
+
+        if (entry != null) {
+            String conversationId =
+                    entry.optString("conversation_id", "");
+
+            if (!conversationId.isEmpty()) {
+                directoryByConversation.put(
+                        conversationId, entry);
+            }
+        }
+    }
+}
                 List<Conversation> out = new ArrayList<>();
 
                 if (rows != null) {
@@ -137,70 +167,18 @@ public final class SupabaseChatRepository implements ChatRepository {
                         String peerAvatar = "";
 
                         if (c.optBoolean("is_direct", false)) {
-                            JSONObject members = api.request(
-                                    "GET",
-                                    "/rest/v1/conversation_members"
-                                            + "?conversation_id=eq."
-                                            + c.optString("id")
-                                            + "&select=user_id",
-                                    u.accessToken,
-                                    null
-                            );
+    JSONObject directoryEntry =
+            directoryByConversation.get(c.optString("id"));
 
-                            JSONArray memberRows =
-                                    members.optJSONArray("rows");
+    if (directoryEntry != null) {
+        peerId = directoryEntry.optString("peer_id", "");
+        peerName = directoryEntry.optString("peer_name", "");
+        peerAvatar = directoryEntry.optString("peer_avatar", "");
+    }
 
-                            if (memberRows != null) {
-                                for (int m = 0;
-                                     m < memberRows.length();
-                                     m++) {
-                                    JSONObject memberRow =
-        memberRows.optJSONObject(m);
-if (memberRow == null) {
-    continue;
-}
-
-String memberId =
-        memberRow.optString("user_id");
-                                    if (!memberId.isEmpty()
-                                            && !memberId.equals(u.userId)) {
-                                        peerId = memberId;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if (!peerId.isEmpty()) {
-                                JSONObject profileResponse = api.request(
-                                        "GET",
-                                        "/rest/v1/profiles"
-                                                + "?id=eq."
-                                                + peerId
-                                                + "&select=id,display_name,"
-                                                + "avatar_url&limit=1",
-                                        u.accessToken,
-                                        null
-                                );
-                                JSONArray profileRows =
-                                        profileResponse.optJSONArray("rows");
-                                if (profileRows != null
-                                        && profileRows.length() > 0) {
-                                    JSONObject profile =
-                                            profileRows.optJSONObject(0);
-                                    if (profile != null) {
-                                        peerName =
-                                                profile.optString(
-                                                        "display_name", "");
-                                        peerAvatar =
-                                                profile.optString(
-                                                        "avatar_url", "");
-                                    }
-                                }
-                            }
-
-                            if (!peerName.isEmpty()) {
-                                c.put("title", peerName);
-                            }
+    if (!peerName.isEmpty()) {
+        c.put("title", peerName);
+    }
                         }
 
                         out.add(new Conversation(
