@@ -360,10 +360,6 @@ public final class GroupManagementActivity extends BaseActivity {
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
 
-        String userId = "معرّف العضو: " + member.userId.trim();
-
-        details.addView(text(userId, 13, ink, true));
-
         TextView role = text(
                 roleLabel(member.role), 12, muted, false
         );
