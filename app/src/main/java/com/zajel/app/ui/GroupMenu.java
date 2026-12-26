@@ -10,11 +10,10 @@ import android.view.View;
 import android.widget.PopupMenu;
 import android.widget.Toast;
 
-import com.zajel.app.GroupJoinRequestsActivity;
-import com.zajel.app.GroupManagementActivity;
-import com.zajel.app.GroupSettingsActivity;
+import com.zajel.app.GroupDetailsActivity;
 import com.zajel.app.ZajelApplication;
 import com.zajel.app.core.AppContainer;
+import com.zajel.app.core.ShareLinks;
 import com.zajel.app.data.ChatDirectory;
 import com.zajel.app.data.GroupRepository;
 import com.zajel.app.domain.GroupMember;
@@ -22,12 +21,13 @@ import com.zajel.app.domain.UserSession;
 
 import java.util.List;
 
-/** قائمة الثلاث نقاط: الخيارات حسب دور المستخدم. */
+/** قائمة الثلاث نقاط للمجموعة. */
 final class GroupMenu {
 
     private final Activity activity;
     private final View anchor;
-    private final String groupId, title;
+    private final String groupId;
+    private final String title;
     private final AppContainer container;
 
     GroupMenu(Activity activity, View anchor,
@@ -47,7 +47,8 @@ final class GroupMenu {
                 new GroupRepository.Callback<List<GroupMember>>() {
                     @Override
                     public void success(List<GroupMember> members) {
-                        activity.runOnUiThread(() -> open(members));
+                        activity.runOnUiThread(
+                                () -> open(members));
                     }
 
                     @Override
@@ -70,85 +71,83 @@ final class GroupMenu {
         UserSession session = container.auth.current();
         String role = "";
 
-        if (session != null && members != null) {
+        if (session != null && session.userId != null
+                && members != null) {
             for (GroupMember member : members) {
-                if (session.userId.equals(member.userId)) {
+                if (member != null
+                        && session.userId.equals(member.userId)) {
                     role = member.role;
                     break;
                 }
             }
         }
 
-        boolean manager = "owner".equals(role) || "admin".equals(role);
-
         PopupMenu popup = new PopupMenu(activity, anchor);
         Menu menu = popup.getMenu();
 
+        add(menu, "معلومات المجموعة", () -> {
+            Intent intent = new Intent(
+                    activity, GroupDetailsActivity.class);
+
+            intent.putExtra(
+                    GroupDetailsActivity.EXTRA_GROUP_ID, groupId);
+
+            intent.putExtra(
+                    GroupDetailsActivity.EXTRA_GROUP_TITLE, title);
+
+            activity.startActivity(intent);
+        });
+
         SharedPreferences prefs =
                 activity.getPreferences(Context.MODE_PRIVATE);
+
         String key = "group_muted_" + groupId;
         boolean muted = prefs.getBoolean(key, false);
 
         add(menu, muted ? "إلغاء الكتم" : "كتم", () -> {
             prefs.edit().putBoolean(key, !muted).apply();
-            toast(muted ? "تم إلغاء الكتم" : "تم الكتم على هذا الجهاز");
+
+            toast(muted
+                    ? "تم إلغاء الكتم"
+                    : "تم الكتم");
         });
+        
+        add(menu, "مشاركة المجموعة", this::shareGroup);
 
-        add(menu, "أعضاء المجموعة", () -> showMembers(members));
+        add(menu, "مغادرة المجموعة", () -> {
+            if ("owner".equals(role)) {
+                new AlertDialog.Builder(activity)
+                        .setTitle("مغادرة المجموعة")
+                        .setMessage(
+                                "يجب نقل ملكية المجموعة قبل مغادرتها.")
+                        .setPositiveButton("حسنًا", null)
+                        .show();
+                return;
+            }
 
-        if (manager) {
-            add(menu, "إدارة الأعضاء",
-                    () -> start(GroupManagementActivity.class,
-                            GroupManagementActivity.EXTRA_GROUP_ID,
-                            GroupManagementActivity.EXTRA_GROUP_TITLE));
-            add(menu, "طلبات الانضمام",
-                    () -> start(GroupJoinRequestsActivity.class,
-                            GroupJoinRequestsActivity.EXTRA_GROUP_ID,
-                            GroupJoinRequestsActivity.EXTRA_GROUP_TITLE));
-            add(menu, "إعدادات المجموعة",
-                    () -> start(GroupSettingsActivity.class,
-                            GroupSettingsActivity.EXTRA_GROUP_ID,
-                            GroupSettingsActivity.EXTRA_GROUP_TITLE));
-        }
-
-        // المالك لا يغادر قبل نقل الملكية.
-        if (!role.isEmpty() && !"owner".equals(role)) {
-            add(menu, "مغادرة المجموعة", this::confirmLeave);
-        }
+            confirmLeave();
+        });
 
         popup.show();
     }
 
-    private void add(Menu menu, String label, Runnable action) {
-        menu.add(label).setOnMenuItemClickListener(item -> {
-            action.run();
-            return true;
-        });
-    }
+    private void shareGroup() {
+        String link = ShareLinks.build(
+                ShareLinks.Kind.GROUP, groupId);
 
-    private void start(Class<?> target, String idKey, String titleKey) {
-        activity.startActivity(new Intent(activity, target)
-                .putExtra(idKey, groupId)
-                .putExtra(titleKey, title));
-    }
-
-    private void showMembers(List<GroupMember> members) {
-        StringBuilder text = new StringBuilder();
-
-        if (members != null) {
-            for (GroupMember member : members) {
-                String role = "owner".equals(member.role) ? "المالك"
-                        : "admin".equals(member.role) ? "مسؤول" : "عضو";
-                text.append(member.userId).append(" — ")
-                        .append(role).append('\n');
-            }
+        if (link == null) {
+            toast("تعذر إنشاء رابط المجموعة.");
+            return;
         }
 
-        new AlertDialog.Builder(activity)
-                .setTitle("أعضاء المجموعة")
-                .setMessage(text.toString().trim())
-                .setPositiveButton("إغلاق", null)
-                .show();
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(
+                Intent.EXTRA_TEXT,
+                title + "\n" + link);
+
+        activity.startActivity(
+                Intent.createChooser(intent, "مشاركة المجموعة"));
     }
 
     private void confirmLeave() {
@@ -156,8 +155,9 @@ final class GroupMenu {
                 .setTitle("مغادرة المجموعة")
                 .setMessage("هل تريد مغادرة " + title + "؟")
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("مغادرة", (d, w) ->
-                        new ChatDirectory(activity).leaveGroup(groupId,
+                .setPositiveButton("مغادرة", (dialog, which) ->
+                        new ChatDirectory(activity).leaveGroup(
+                                groupId,
                                 new ChatDirectory.Callback<Void>() {
                                     @Override
                                     public void success(Void value) {
@@ -173,7 +173,15 @@ final class GroupMenu {
                 .show();
     }
 
+    private void add(Menu menu, String label, Runnable action) {
+        menu.add(label).setOnMenuItemClickListener(item -> {
+            action.run();
+            return true;
+        });
+    }
+
     private void toast(String message) {
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                activity, message, Toast.LENGTH_SHORT).show();
     }
 }
