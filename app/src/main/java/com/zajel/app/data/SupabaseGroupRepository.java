@@ -333,10 +333,10 @@ public final class SupabaseGroupRepository implements GroupRepository {
                 requireId(groupId, "معرّف المجموعة");
 
                 if (description != null
-                        && description.length() > 2000) {
-                    throw new IllegalArgumentException(
-                            "النبذة يجب ألا تتجاوز 2000 حرف."
-                    );
+        && description.length() > 2000) {
+    throw new IllegalArgumentException(
+            "النبذة يجب ألا تتجاوز 2000 حرف."
+    );
                 }
 
                 JSONObject payload = new JSONObject()
