@@ -53,16 +53,18 @@ public final class ChatDirectory {
     private final SupabaseClient api;
     private final SecureSessionStore sessions;
     private final SharedPreferences cache;
-
+    private final SharedPreferences profileCache;
+    
     public ChatDirectory(Context context) {
         Context app = context.getApplicationContext();
         api = new SupabaseClient(app);
         sessions = new SecureSessionStore(app);
         cache = app.getSharedPreferences(
                 "zajel_chat_directory", Context.MODE_PRIVATE);
+    profileCache = app.getSharedPreferences(
+        "zajel_public_profiles", Context.MODE_PRIVATE);
     }
-
-    /** آخر نسخة محفوظة على الجهاز، بمفتاح معرّف المحادثة. */
+     /** آخر نسخة محفوظة على الجهاز، بمفتاح معرّف المحادثة. */
     public Map<String, Entry> cached() {
         try {
             UserSession user = sessions.read();
@@ -77,7 +79,26 @@ public final class ChatDirectory {
 
         return new HashMap<>();
     }
+public PublicProfile cachedPublicProfile(String userId) {
+    try {
+        UserSession user = sessions.read();
 
+        if (user == null || userId == null || userId.trim().isEmpty()) {
+            return null;
+        }
+
+        String key = user.userId + ":" + userId.trim();
+        String saved = profileCache.getString(key, null);
+
+        if (saved != null) {
+            return new PublicProfile(new JSONObject(saved));
+        }
+    } catch (Exception ignored) {
+        // الكاش اختياري.
+    }
+
+    return null;
+}
     public void load(Callback<Map<String, Entry>> callback) {
         run(user -> {
             JSONArray rows = rpc(user, "my_conversation_directory",
@@ -95,13 +116,21 @@ public final class ChatDirectory {
     public void publicProfile(
             String userId, Callback<PublicProfile> callback) {
         run(user -> {
-            JSONArray rows = rpc(user, "get_public_profile",
-                    new JSONObject().put("p_user_id", userId))
-                    .optJSONArray("rows");
+    JSONArray rows = rpc(user, "get_public_profile",
+            new JSONObject().put("p_user_id", userId))
+            .optJSONArray("rows");
 
-            JSONObject row = rows == null ? null : rows.optJSONObject(0);
-            return row == null ? null : new PublicProfile(row);
-        }, callback);
+    JSONObject row = rows == null ? null : rows.optJSONObject(0);
+
+    if (row == null) {
+        return null;
+    }
+
+    String key = user.userId + ":" + userId.trim();
+    profileCache.edit().putString(key, row.toString()).apply();
+
+    return new PublicProfile(row);
+}, callback);
     }
 
     public void leaveGroup(String groupId, Callback<Void> callback) {
