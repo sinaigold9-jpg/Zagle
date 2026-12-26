@@ -22,7 +22,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,8 +31,6 @@ import com.zajel.app.core.AppContainer;
 import com.zajel.app.core.NetworkStatus;
 import com.zajel.app.data.CallRepository;
 import com.zajel.app.data.ChatRepository;
-import com.zajel.app.data.GroupRepository;
-import com.zajel.app.domain.GroupMember;
 import com.zajel.app.domain.CallInfo;
 import com.zajel.app.domain.CallMessage;
 import com.zajel.app.domain.Message;
@@ -92,9 +89,6 @@ public final class ChatActivity extends BaseActivity {
     private String peerName;
     private String currentUserId;
     private String groupId;
-    private String currentGroupRole = "member";
-
-    private ImageButton groupMenuButton;
 
     private LinearLayout messagesContainer;
     private ScrollView messagesScroll;
@@ -186,9 +180,6 @@ public final class ChatActivity extends BaseActivity {
         startIncomingCallPolling();
         startMessagePolling();
 
-        if (isGroupChat()) {
-            loadCurrentGroupRole();
-        }
     }
 
     @Override
@@ -331,258 +322,6 @@ public final class ChatActivity extends BaseActivity {
                 name -> conversationTitle = name).attach();
 
         return header;
-    }
-
-    private boolean isGroupChat() {
-        return groupId != null && !groupId.trim().isEmpty();
-    }
-
-    private boolean isGroupManager() {
-        String role = currentGroupRole == null
-                ? ""
-                : currentGroupRole.trim().toLowerCase(Locale.ROOT);
-
-        return "owner".equals(role)
-                || "مالك".equals(role)
-                || "admin".equals(role)
-                || "administrator".equals(role)
-                || "مسؤول".equals(role)
-                || "مدير".equals(role);
-    }
-
-    private void loadCurrentGroupRole() {
-        container.groups.members(
-                groupId,
-                new GroupRepository.Callback<List<GroupMember>>() {
-                    @Override
-                    public void success(List<GroupMember> members) {
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-
-                            currentGroupRole = "member";
-
-                            if (members != null) {
-                                for (GroupMember member : members) {
-                                    if (member != null
-                                            && currentUserId != null
-                                            && currentUserId.equals(
-                                                    member.userId)) {
-                                        currentGroupRole =
-                                                member.role == null
-                                                        ? "member"
-                                                        : member.role;
-                                        break;
-                                    }
-                                }
-                            }
-
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> {
-                            currentGroupRole = "member";
-                        });
-                    }
-                });
-    }
-
-    private void showGroupMemberMenu() {
-        if (!isGroupChat() || groupMenuButton == null) {
-            return;
-        }
-
-        PopupMenu menu = new PopupMenu(this, groupMenuButton);
-
-        menu.getMenu().add("عرض الأعضاء")
-                .setOnMenuItemClickListener(item -> {
-                    showGroupMembers();
-                    return true;
-                });
-
-        if (isGroupManager()) {
-            menu.getMenu().add("إدارة الأعضاء")
-                    .setOnMenuItemClickListener(item -> {
-                    Intent intent = new Intent(
-                            ChatActivity.this,
-                            GroupManagementActivity.class);
-
-                    intent.putExtra(
-                            GroupManagementActivity.EXTRA_GROUP_ID,
-                            groupId);
-                    intent.putExtra(
-                            GroupManagementActivity.EXTRA_GROUP_TITLE,
-                            conversationTitle);
-
-                    startActivity(intent);
-                    return true;
-                });
-
-            menu.getMenu().add("طلبات الانضمام")
-                    .setOnMenuItemClickListener(item -> {
-                    Intent intent = new Intent(
-                            ChatActivity.this,
-                            GroupJoinRequestsActivity.class);
-
-                    intent.putExtra(
-                            GroupJoinRequestsActivity.EXTRA_GROUP_ID,
-                            groupId);
-                    intent.putExtra(
-                            GroupJoinRequestsActivity.EXTRA_GROUP_TITLE,
-                            conversationTitle);
-
-                    startActivity(intent);
-                    return true;
-                });
-
-            menu.getMenu().add("إعدادات المجموعة")
-                    .setOnMenuItemClickListener(item -> {
-                    Intent intent = new Intent(
-                            ChatActivity.this,
-                            GroupSettingsActivity.class);
-
-                    intent.putExtra(
-                            GroupSettingsActivity.EXTRA_GROUP_ID,
-                            groupId);
-                    intent.putExtra(
-                            GroupSettingsActivity.EXTRA_GROUP_TITLE,
-                            conversationTitle);
-
-                    startActivity(intent);
-                    return true;
-                });
-        }
-
-        boolean mutedNow = getPreferences(Context.MODE_PRIVATE)
-                .getBoolean("group_muted_" + groupId, false);
-        menu.getMenu().add(mutedNow ? "إلغاء كتم المجموعة" : "كتم المجموعة")
-                .setOnMenuItemClickListener(item -> {
-                    boolean mute = !mutedNow;
-                    container.groups.setMuted(
-                            groupId,
-                            mute,
-                            new GroupRepository.Callback<String>() {
-                                @Override
-                                public void success(String value) {
-                                    runOnUiThread(() -> {
-                                        getPreferences(Context.MODE_PRIVATE).edit()
-                                                .putBoolean(
-                                                        "group_muted_" + groupId,
-                                                        mute)
-                                                .apply();
-                                        Toast.makeText(
-                                                ChatActivity.this,
-                                                mute
-                                                        ? "تم كتم المجموعة"
-                                                        : "تم إلغاء كتم المجموعة",
-                                                Toast.LENGTH_SHORT).show();
-                                    });
-                                }
-
-                                @Override
-                                public void error(Exception error) {
-                                    runOnUiThread(() ->
-                                            showError("تعذر تغيير كتم المجموعة."));
-                                }
-                            });
-                    return true;
-                });
-
-        menu.getMenu().add("مغادرة المجموعة")
-                .setOnMenuItemClickListener(item -> {
-                    new AlertDialog.Builder(this)
-                            .setTitle("مغادرة المجموعة")
-                            .setMessage("هل تريد مغادرة هذه المجموعة؟")
-                            .setNegativeButton("إلغاء", null)
-                            .setPositiveButton("مغادرة", (dialog, which) ->
-                                    leaveGroup())
-                            .show();
-                    return true;
-                });
-
-        menu.show();
-    }
-
-    private void leaveGroup() {
-        container.groups.leave(
-                groupId,
-                new GroupRepository.Callback<String>() {
-                    @Override
-                    public void success(String value) {
-                        runOnUiThread(() -> {
-                            Toast.makeText(
-                                    ChatActivity.this,
-                                    "تمت مغادرة المجموعة",
-                                    Toast.LENGTH_SHORT).show();
-                            finish();
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() ->
-                                showError(error.getMessage() == null
-                                        || error.getMessage().trim().isEmpty()
-                                        ? "تعذر مغادرة المجموعة."
-                                        : error.getMessage()));
-                    }
-                });
-    }
-
-    private void showGroupMembers() {
-        container.groups.members(
-                groupId,
-                new GroupRepository.Callback<List<GroupMember>>() {
-                    @Override
-                    public void success(List<GroupMember> members) {
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-
-                            StringBuilder details = new StringBuilder();
-
-                            if (members != null) {
-                                for (GroupMember member : members) {
-                                    if (member == null) {
-                                        continue;
-                                    }
-
-                                    details.append(
-                                            member.userId == null
-                                                    ? "عضو"
-                                                    : member.userId);
-                                    details.append(" — ");
-                                    details.append(
-                                            member.role == null
-                                                    ? "member"
-                                                    : member.role);
-                                    details.append("\n");
-                                }
-                            }
-
-                            if (details.length() == 0) {
-                                details.append(
-                                        "لا يوجد أعضاء لعرضهم.");
-                            }
-
-                            new AlertDialog.Builder(ChatActivity.this)
-                                    .setTitle("أعضاء المجموعة")
-                                    .setMessage(details.toString().trim())
-                                    .setPositiveButton("إغلاق", null)
-                                    .show();
-                        });
-                    }
-
-                    @Override
-                    public void error(Exception error) {
-                        runOnUiThread(() -> showError(
-                                "تعذر تحميل أعضاء المجموعة."));
-                    }
-                });
     }
     
     private LinearLayout buildComposer() {
