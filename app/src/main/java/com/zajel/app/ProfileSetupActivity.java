@@ -139,7 +139,7 @@ public final class ProfileSetupActivity extends BaseActivity {
         intro.setPadding(dp(4), dp(4), dp(4), dp(20));
         content.addView(intro);
 
-        LinearLayout avatarSection = section("الصورة الشخصية");
+        LinearLayout avatarSection = section(content, "الصورة الشخصية");
 
         avatarView = new ImageView(this);
         avatarView.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -170,7 +170,7 @@ public final class ProfileSetupActivity extends BaseActivity {
 
         content.addView(avatarSection);
 
-        LinearLayout usernameSection = section("اسم المستخدم");
+        LinearLayout usernameSection = section(content, "اسم المستخدم");
 
         usernameField = field("مثال: mohamed_123");
         usernameField.setSingleLine(true);
@@ -203,8 +203,7 @@ public final class ProfileSetupActivity extends BaseActivity {
                         12, muted, false));
 
         content.addView(usernameSection);
-
-        LinearLayout birthdaySection = section("تاريخ الميلاد");
+                LinearLayout birthdaySection = section(content, "تاريخ الميلاد");
 
         birthDateValue = text("لم يتم تحديد تاريخ الميلاد", 15, ink, false);
         birthdaySection.addView(birthDateValue);
@@ -217,7 +216,7 @@ public final class ProfileSetupActivity extends BaseActivity {
 
         content.addView(birthdaySection);
 
-        LinearLayout genderSection = section("الجنس");
+        LinearLayout genderSection = section(content, "الجنس");
 
         genderValue = text("لم يتم تحديد الجنس", 15, ink, false);
         genderSection.addView(genderValue);
@@ -307,7 +306,7 @@ public final class ProfileSetupActivity extends BaseActivity {
         showCachedAvatar();
         refreshSaveButton();
     }
-  
+
     private void chooseAvatar() {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
@@ -402,8 +401,7 @@ public final class ProfileSetupActivity extends BaseActivity {
         dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         dialog.show();
     }
-
-    private void chooseGender() {
+        private void chooseGender() {
         String[] labels = {"ذكر", "أنثى", "مخصص"};
 
         new android.app.AlertDialog.Builder(this)
@@ -558,7 +556,7 @@ public final class ProfileSetupActivity extends BaseActivity {
                     }
                 });
     }
-  
+
     private void saveGenderValue() {
         if (gender.equals(profile.gender)) {
             saveAvatar();
@@ -589,8 +587,7 @@ public final class ProfileSetupActivity extends BaseActivity {
                     }
                 });
     }
-
-    private void saveAvatar() {
+        private void saveAvatar() {
         if (selectedAvatar == null) {
             finishSave();
             return;
@@ -702,7 +699,7 @@ public final class ProfileSetupActivity extends BaseActivity {
         }
     }
 
-    private LinearLayout section(String title) {
+    private LinearLayout section(LinearLayout parent, String title) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(14), dp(12), dp(14), dp(14));
@@ -715,7 +712,7 @@ public final class ProfileSetupActivity extends BaseActivity {
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
-        root.addView(box, params);
+        parent.addView(box, params);
 
         return box;
     }
