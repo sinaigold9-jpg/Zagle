@@ -1,3 +1,4 @@
+
 package com.zajel.app;
 
 import android.app.AlertDialog;
@@ -7,6 +8,8 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,9 +18,13 @@ import android.content.Intent;
 
 import com.zajel.app.core.AppContainer;
 import com.zajel.app.data.GroupRepository;
+import com.zajel.app.data.ProfileRepository;
 import com.zajel.app.data.SecureSessionStore;
+import com.zajel.app.domain.Group;
 import com.zajel.app.domain.GroupMember;
+import com.zajel.app.domain.Profile;
 import com.zajel.app.domain.UserSession;
+import com.zajel.app.ui.AvatarLoader;
 
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +50,10 @@ public final class GroupDetailsActivity extends BaseActivity {
     private EditText descriptionInput;
     private TextView saveDescriptionButton;
     private TextView descriptionView;
+    private TextView groupTitleView;
+    private TextView groupPrivacyView;
+    private ImageView groupAvatarImage;
+    private TextView groupAvatarInitial;
 
     private String groupId;
     private String currentUserId = "";
@@ -92,6 +103,7 @@ public final class GroupDetailsActivity extends BaseActivity {
         groupId = groupId.trim();
 
         buildScreen();
+        loadGroupInfo();
         loadMembers();
     }
 
@@ -115,11 +127,32 @@ public final class GroupDetailsActivity extends BaseActivity {
             title = "تفاصيل المجموعة";
         }
 
-        TextView heading = text(title, 19, ink, true);
-        heading.setGravity(Gravity.CENTER);
+        FrameLayout avatarFrame = new FrameLayout(this);
+        avatarFrame.setBackground(
+                round(getColor(R.color.zajel_input), dp(22)));
+
+        groupAvatarInitial = text(
+                title.substring(0, 1), 16, accent, true);
+        groupAvatarInitial.setGravity(Gravity.CENTER);
+
+        groupAvatarImage = new ImageView(this);
+
+        avatarFrame.addView(
+                groupAvatarInitial,
+                new FrameLayout.LayoutParams(-1, -1));
+        avatarFrame.addView(
+                groupAvatarImage,
+                new FrameLayout.LayoutParams(-1, -1));
 
         header.addView(
-                heading,
+                avatarFrame,
+                new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        groupTitleView = text(title, 19, ink, true);
+        groupTitleView.setGravity(Gravity.CENTER);
+
+        header.addView(
+                groupTitleView,
                 new LinearLayout.LayoutParams(0, -2, 1f));
 
         root.addView(header);
@@ -144,11 +177,11 @@ public final class GroupDetailsActivity extends BaseActivity {
         boolean isPrivate = getIntent().getBooleanExtra(
                 EXTRA_GROUP_PRIVATE, false);
 
-        TextView privacy = text(
+        groupPrivacyView = text(
                 isPrivate ? "مجموعة خاصة" : "مجموعة عامة",
                 14, accent, true);
-        privacy.setPadding(0, dp(10), 0, dp(10));
-        content.addView(privacy);
+        groupPrivacyView.setPadding(0, dp(10), 0, dp(10));
+        content.addView(groupPrivacyView);
 
         String description =
                 getIntent().getStringExtra(EXTRA_GROUP_DESCRIPTION);
@@ -215,6 +248,73 @@ public final class GroupDetailsActivity extends BaseActivity {
         content.addView(refresh);
 
         setContentView(root);
+    }
+
+    private void loadGroupInfo() {
+        container.groups.myGroups(
+                new GroupRepository.Callback<List<Group>>() {
+                    @Override
+                    public void success(List<Group> groups) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()
+                                    || groups == null) {
+                                return;
+                            }
+
+                            for (Group group : groups) {
+                                if (group == null
+                                        || group.id == null
+                                        || !groupId.equals(group.id)) {
+                                    continue;
+                                }
+
+                                String title = group.title == null
+                                        || group.title.trim().isEmpty()
+                                        ? "المجموعة"
+                                        : group.title.trim();
+
+                                groupTitleView.setText(title);
+                                getIntent().putExtra(
+                                        EXTRA_GROUP_TITLE, title);
+
+                                groupPrivacyView.setText(
+                                        group.isPrivate
+                                                ? "مجموعة خاصة"
+                                                : "مجموعة عامة");
+                                getIntent().putExtra(
+                                        EXTRA_GROUP_PRIVATE,
+                                        group.isPrivate);
+
+                                String description =
+                                        group.description == null
+                                                ? ""
+                                                : group.description.trim();
+
+                                descriptionView.setText(
+                                        description.isEmpty()
+                                                ? "لا يوجد وصف لهذه المجموعة."
+                                                : description);
+                                descriptionInput.setText(description);
+                                getIntent().putExtra(
+                                        EXTRA_GROUP_DESCRIPTION,
+                                        description);
+
+                                AvatarLoader.get(
+                                        GroupDetailsActivity.this).bind(
+                                        groupAvatarImage,
+                                        groupAvatarInitial,
+                                        group.avatarUrl,
+                                        title);
+                                return;
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        // نحتفظ بالبيانات المبدئية عند تعذر الاتصال.
+                    }
+                });
     }
 
     private void loadMembers() {
@@ -290,6 +390,7 @@ public final class GroupDetailsActivity extends BaseActivity {
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) {
                                 return;
+                                
                             }
 
                             membersList.removeAllViews();
@@ -415,7 +516,7 @@ public final class GroupDetailsActivity extends BaseActivity {
                     }
                 });
     }
-    
+
     private void showManagementActions() {
         if (managementActions == null) {
             return;
@@ -477,25 +578,108 @@ public final class GroupDetailsActivity extends BaseActivity {
     }
 
     private View memberCard(GroupMember member) {
+        String memberId = member.userId == null
+                ? ""
+                : member.userId.trim();
+
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
         card.setBackgroundColor(surface);
 
-        String userId = member.userId;
+        FrameLayout avatarFrame = new FrameLayout(this);
+        avatarFrame.setBackground(
+                round(getColor(R.color.zajel_input), dp(24)));
 
-        if (userId == null || userId.trim().isEmpty()) {
-            userId = "عضو";
-        } else {
-            userId = "معرّف العضو: " + userId.trim();
-        }
+        TextView initial = text("؟", 16, accent, true);
+        initial.setGravity(Gravity.CENTER);
+        ImageView avatar = new ImageView(this);
 
-        card.addView(text(userId, 14, ink, true));
+        avatarFrame.addView(
+                initial,
+                new FrameLayout.LayoutParams(-1, -1));
+        avatarFrame.addView(
+                avatar,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout.LayoutParams avatarParams =
+                new LinearLayout.LayoutParams(dp(48), dp(48));
+        avatarParams.setMarginEnd(dp(12));
+        card.addView(avatarFrame, avatarParams);
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+
+        TextView name = text("جارٍ تحميل الاسم...", 14, ink, true);
+        details.addView(name);
 
         TextView role = text(
                 roleLabel(member.role), 12, muted, false);
         role.setPadding(0, dp(6), 0, 0);
-        card.addView(role);
+        details.addView(role);
+
+        card.addView(
+                details,
+                new LinearLayout.LayoutParams(0, -2, 1f));
+
+        if (!memberId.isEmpty()) {
+            Profile cached = container.profiles.cached(memberId);
+            if (cached != null) {
+                String cachedName = profileName(cached);
+                name.setText(cachedName);
+                AvatarLoader.get(this).bind(
+                        avatar, initial, cached.avatarUrl, cachedName);
+            } else {
+                name.setText("عضو");
+            }
+
+            card.setOnClickListener(v -> startActivity(
+                    UserProfileActivity.intent(
+                            GroupDetailsActivity.this,
+                            memberId,
+                            name.getText().toString())));
+
+            container.profiles.getById(
+                    memberId,
+                    new ProfileRepository.Callback<Profile>() {
+                        @Override
+                        public void success(Profile profile) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+
+                                String displayName = profileName(profile);
+                                name.setText(displayName);
+
+                                AvatarLoader.get(
+                                        GroupDetailsActivity.this).bind(
+                                        avatar,
+                                        initial,
+                                        profile == null
+                                                ? ""
+                                                : profile.avatarUrl,
+                                        displayName);
+                            });
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+
+                                Profile local =
+                                        container.profiles.cached(memberId);
+                                name.setText(profileName(local));
+                            });
+                        }
+                    });
+        } else {
+            name.setText("عضو");
+        }
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -505,14 +689,28 @@ public final class GroupDetailsActivity extends BaseActivity {
         return card;
     }
 
+    private String profileName(Profile profile) {
+        if (profile != null) {
+            if (profile.displayName != null
+                    && !profile.displayName.trim().isEmpty()) {
+                return profile.displayName.trim();
+            }
+
+            if (profile.username != null
+                    && !profile.username.trim().isEmpty()) {
+                return profile.username.trim();
+            }
+        }
+
+        return "عضو";
+    }
+
     private String roleLabel(String role) {
         switch (normalizeRole(role)) {
             case "owner":
                 return "مالك المجموعة";
             case "admin":
                 return "مسؤول";
-            case "moderator":
-                return "مشرف";
             default:
                 return "عضو";
         }
