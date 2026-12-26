@@ -99,6 +99,21 @@ public PublicProfile cachedPublicProfile(String userId) {
 
     return null;
 }
+public void clearCachedPublicProfile(String userId) {
+    try {
+        UserSession user = sessions.read();
+
+        if (user == null || userId == null
+                || userId.trim().isEmpty()) {
+            return;
+        }
+
+        String key = user.userId + ":" + userId.trim();
+        profileCache.edit().remove(key).apply();
+    } catch (Exception ignored) {
+        // الكاش اختياري.
+    }
+}
     public void load(Callback<Map<String, Entry>> callback) {
         run(user -> {
             JSONArray rows = rpc(user, "my_conversation_directory",
