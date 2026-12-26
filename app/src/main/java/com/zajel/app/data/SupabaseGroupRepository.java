@@ -322,6 +322,48 @@ public final class SupabaseGroupRepository implements GroupRepository {
     }
 
     @Override
+    public void updateGroupDescription(
+            String groupId,
+            String description,
+            Callback<String> cb
+    ) {
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                UserSession user = required();
+                requireId(groupId, "معرّف المجموعة");
+
+                if (description != null
+                        && description.length() > 2000) {
+                    throw new IllegalArgumentException(
+                            "النبذة يجب ألا تتجاوز 2000 حرف."
+                    );
+                }
+
+                JSONObject payload = new JSONObject()
+                        .put("p_group_id", groupId)
+                        .put("p_description", description);
+
+                JSONObject response = api.request(
+                        "POST",
+                        "/rest/v1/rpc/update_group_description",
+                        user.accessToken,
+                        payload
+                );
+
+                String result = rpcUuid(
+                        response,
+                        "update_group_description"
+                );
+
+                cb.success(result);
+
+            } catch (Exception e) {
+                cb.error(e);
+            }
+        });
+    }
+
+    @Override
     public void addMember(
             String groupId,
             String userId,
