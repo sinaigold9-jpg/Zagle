@@ -307,13 +307,12 @@ public final class SupabaseGroupRepository implements GroupRepository {
                         payload
                 );
 
-                if (response == null) {
-                    throw new IllegalStateException(
-                            "لم تصل استجابة تأكيد حفظ الإعدادات."
-                    );
-                }
+                String result = rpcUuid(
+        response,
+        "update_group_settings"
+);
 
-                cb.success("تم إرسال إعدادات المجموعة وحفظها.");
+cb.success(result);
 
             } catch (Exception e) {
                 cb.error(e);
