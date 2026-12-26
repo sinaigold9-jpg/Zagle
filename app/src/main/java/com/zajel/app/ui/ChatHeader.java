@@ -12,6 +12,8 @@ import android.widget.TextView;
 import com.zajel.app.R;
 import com.zajel.app.UserProfileActivity;
 import com.zajel.app.data.ChatDirectory;
+import android.content.Intent;
+import com.zajel.app.GroupDetailsActivity;
 
 import java.util.Map;
 import java.util.function.Consumer;
@@ -96,25 +98,81 @@ public final class ChatHeader {
 
         showCalls(false);
     }
+   
+private void apply(ChatDirectory.Entry entry) {
+    boolean group = !groupId.isEmpty()
+            || entry != null && entry.group;
 
-    private void apply(ChatDirectory.Entry entry) {
-        boolean group = !groupId.isEmpty() || entry != null && entry.group;
+    if (group) {
+        showCalls(false);
 
-        if (group) {
-            showCalls(false);
-            avatar.setVisibility(View.GONE);
+        String id = !groupId.isEmpty()
+                ? groupId
+                : entry.groupId;
 
-            String id = !groupId.isEmpty() ? groupId : entry.groupId;
+        String groupTitle = title.getText().toString().trim();
 
-            if (!id.isEmpty()) {
-                dots.setVisibility(View.VISIBLE);
-                dots.setOnClickListener(v -> new GroupMenu(
-                        activity, dots, id,
-                        title.getText().toString()).show());
-            }
-
-            return;
+        if (groupTitle.isEmpty()) {
+            groupTitle = "المجموعة";
         }
+
+        avatar.setVisibility(View.VISIBLE);
+        initial.setText(groupTitle.substring(
+                0, Math.min(1, groupTitle.length())));
+        image.setImageDrawable(null);
+        avatar.setContentDescription("معلومات المجموعة");
+
+        final String finalTitle = groupTitle;
+
+        View.OnClickListener openGroup = v -> {
+            Intent intent = new Intent(
+                    activity, GroupDetailsActivity.class);
+
+            intent.putExtra(
+                    GroupDetailsActivity.EXTRA_GROUP_ID, id);
+
+            intent.putExtra(
+                    GroupDetailsActivity.EXTRA_GROUP_TITLE,
+                    finalTitle);
+
+            activity.startActivity(intent);
+        };
+
+        avatar.setOnClickListener(openGroup);
+        title.setOnClickListener(openGroup);
+
+        if (!id.isEmpty()) {
+            dots.setVisibility(View.VISIBLE);
+            dots.setOnClickListener(v -> new GroupMenu(
+                    activity, dots, id, finalTitle).show());
+        } else {
+            dots.setVisibility(View.GONE);
+        }
+
+        return;
+    }
+
+    if (entry == null || entry.peerId.isEmpty()) {
+        return;
+    }
+
+    String name = entry.peerName.isEmpty()
+            ? "مستخدم زاجل" : entry.peerName;
+
+    title.setText(name);
+    onPeerName.accept(name);
+    showCalls(true);
+    avatar.setVisibility(View.VISIBLE);
+    AvatarLoader.get(activity)
+            .bind(image, initial, entry.peerAvatar, name);
+
+    View.OnClickListener open = v -> activity.startActivity(
+            UserProfileActivity.intent(activity, entry.peerId, name));
+
+    avatar.setOnClickListener(open);
+    title.setOnClickListener(open);
+}
+    
 
         if (entry == null || entry.peerId.isEmpty()) {
             return;
