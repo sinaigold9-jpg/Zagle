@@ -81,7 +81,7 @@ final class GroupMenu {
                 }
             }
         }
-
+        final String memberRole = role;
         PopupMenu popup = new PopupMenu(activity, anchor);
         Menu menu = popup.getMenu();
 
@@ -147,7 +147,7 @@ final class GroupMenu {
         add(menu, "مشاركة المجموعة", this::shareGroup);
 
         add(menu, "مغادرة المجموعة", () -> {
-            if ("owner".equals(role)) {
+           if ("owner".equals(memberRole)) {
                 new AlertDialog.Builder(activity)
                         .setTitle("مغادرة المجموعة")
                         .setMessage(
