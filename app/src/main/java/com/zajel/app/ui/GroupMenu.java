@@ -105,12 +105,44 @@ final class GroupMenu {
         boolean muted = prefs.getBoolean(key, false);
 
         add(menu, muted ? "إلغاء الكتم" : "كتم", () -> {
-            prefs.edit().putBoolean(key, !muted).apply();
+            boolean newMuted = !muted;
 
-            toast(muted
-                    ? "تم إلغاء الكتم"
-                    : "تم الكتم");
+            container.groups.setMuted(
+                    groupId,
+                    newMuted,
+                    new GroupRepository.Callback<String>() {
+                        @Override
+                        public void success(String value) {
+                            activity.runOnUiThread(() -> {
+                                if (activity.isFinishing()
+                                        || activity.isDestroyed()) {
+                                    return;
+                                }
+
+                                prefs.edit()
+                                        .putBoolean(key, newMuted)
+                                        .apply();
+
+                                toast(newMuted
+                                        ? "تم كتم المجموعة"
+                                        : "تم إلغاء كتم المجموعة");
+                            });
+                        }
+
+                        @Override
+                        public void error(Exception error) {
+                            activity.runOnUiThread(() -> {
+                                if (activity.isFinishing()
+                                        || activity.isDestroyed()) {
+                                    return;
+                                }
+
+                                toast("تعذر تغيير كتم المجموعة.");
+                            });
+                        }
+                    });
         });
+        
         
         add(menu, "مشاركة المجموعة", this::shareGroup);
 
