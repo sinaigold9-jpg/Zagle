@@ -80,15 +80,23 @@ begin
         raise exception 'The group owner role cannot be changed here';
     end if;
 
-    -- Administrators can manage regular members only.
-    if v_owner_id is distinct from v_user_id
-       and (
-           v_current_role = 'admin'
-           or p_new_role = 'admin'
-       ) then
-        raise exception
-            'Only the group owner can change administrator roles';
+
+    -- Administrators may demote themselves only.
+    -- They cannot promote themselves or change another
+    -- administrator's role.
+    if v_owner_id is distinct from v_user_id then
+        if p_member_user_id = v_user_id
+           and v_current_role = 'admin'
+           and p_new_role = 'member' then
+            -- Authorized self-demotion.
+            null;
+        elsif v_current_role <> 'member'
+           or p_new_role <> 'member' then
+            raise exception
+                'Administrators can manage regular members only';
+        end if;
     end if;
+
 
     update public.group_members
        set role = p_new_role
