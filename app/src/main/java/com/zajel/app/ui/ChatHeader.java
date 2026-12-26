@@ -172,27 +172,6 @@ private void apply(ChatDirectory.Entry entry) {
     avatar.setOnClickListener(open);
     title.setOnClickListener(open);
 }
-    
-
-        if (entry == null || entry.peerId.isEmpty()) {
-            return;
-        }
-
-        String name = entry.peerName.isEmpty()
-                ? "مستخدم زاجل" : entry.peerName;
-
-        title.setText(name);
-        onPeerName.accept(name);
-        showCalls(true);
-        avatar.setVisibility(View.VISIBLE);
-        AvatarLoader.get(activity)
-                .bind(image, initial, entry.peerAvatar, name);
-
-        View.OnClickListener open = v -> activity.startActivity(
-                UserProfileActivity.intent(activity, entry.peerId, name));
-        avatar.setOnClickListener(open);
-        title.setOnClickListener(open);
-    }
 
     private void showCalls(boolean show) {
         videoCall.setVisibility(show ? View.VISIBLE : View.GONE);
