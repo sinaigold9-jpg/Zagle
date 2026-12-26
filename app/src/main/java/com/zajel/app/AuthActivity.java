@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -53,7 +54,8 @@ public final class AuthActivity extends Activity {
     private EditText confirmation;
     private EditText otpCode;
     private TextView otpFeedback;
-    
+    private TextView otpSuccessIcon;
+
     private TextView status;
     private Button primaryButton;
 
@@ -308,7 +310,8 @@ public final class AuthActivity extends Activity {
 
         status.setText("تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
-        // ───────────── الشاشات ─────────────
+
+    // ───────────── الشاشات ─────────────
 
     /** يبني صفحة جديدة ويضع رأس التطبيق، ثم يعيد ترك المحتوى للمستدعي. */
     private void newPage(String subtitleText, int subtitleSize) {
@@ -349,8 +352,7 @@ public final class AuthActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         addText(status);
     }
-
-    private void render(boolean signup) {
+        private void render(boolean signup) {
         registration = signup;
         awaitingOtp = false;
         pendingOtpIdentifier = null;
@@ -438,9 +440,40 @@ public final class AuthActivity extends Activity {
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
-otpFeedback = text("", 14, color(R.color.zajel_muted));
-otpFeedback.setGravity(Gravity.CENTER);
-otpSection.addView(otpFeedback);
+
+            LinearLayout feedbackRow = new LinearLayout(this);
+            feedbackRow.setOrientation(LinearLayout.HORIZONTAL);
+            feedbackRow.setGravity(Gravity.CENTER);
+            feedbackRow.setPadding(0, dp(8), 0, dp(8));
+
+            otpSuccessIcon = new TextView(this);
+            otpSuccessIcon.setText("✓");
+            otpSuccessIcon.setTextSize(18);
+            otpSuccessIcon.setTextColor(Color.rgb(28, 145, 75));
+            otpSuccessIcon.setGravity(Gravity.CENTER);
+            otpSuccessIcon.setVisibility(View.GONE);
+
+            GradientDrawable successCircle = new GradientDrawable();
+            successCircle.setShape(GradientDrawable.OVAL);
+            successCircle.setColor(Color.rgb(232, 248, 237));
+            successCircle.setStroke(dp(2), Color.rgb(28, 145, 75));
+            otpSuccessIcon.setBackground(successCircle);
+
+            LinearLayout.LayoutParams iconParams =
+                    new LinearLayout.LayoutParams(dp(32), dp(32));
+            iconParams.setMargins(0, 0, dp(8), 0);
+            feedbackRow.addView(otpSuccessIcon, iconParams);
+
+            otpFeedback = text("", 14, color(R.color.zajel_muted));
+            otpFeedback.setGravity(Gravity.CENTER);
+            feedbackRow.addView(
+                    otpFeedback,
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            otpSection.addView(feedbackRow);
+
             Button confirmOtp = button("تأكيد الرمز");
             otpSection.addView(confirmOtp);
             confirmOtp.setOnClickListener(v -> verifyOtp());
@@ -466,12 +499,13 @@ otpSection.addView(otpFeedback);
             form.addView(otpSection, otpParams);
         }
 
-        primaryButton = button(
-                signup
-                        ? "إنشاء الحساب وإرسال الرمز"
-                        : "تسجيل الدخول");
-        addButton(primaryButton);
-        primaryButton.setOnClickListener(v -> submit());
+        if (!signup) {
+            primaryButton = button("تسجيل الدخول");
+            addButton(primaryButton);
+            primaryButton.setOnClickListener(v -> submit());
+        } else {
+            primaryButton = null;
+        }
 
         Button toggleButton = button(
                 signup
@@ -617,9 +651,9 @@ otpSection.addView(otpFeedback);
 
                     } else {
                         if (registration) {
-    openProfileSetup();
-} else {
-    openHome();
+                            openProfileSetup();
+                        } else {
+                            openHome();
                         }
                     }
                 });
@@ -665,19 +699,27 @@ otpSection.addView(otpFeedback);
                         runOnUiThread(() -> {
                             setBusy(false);
 
-                            otpFeedback.setText("✓ تم التحقق بنجاح");
-                            otpFeedback.setTextColor(Color.GREEN);
+                            otpSuccessIcon.setVisibility(View.VISIBLE);
+                            otpFeedback.setText("تم التحقق بنجاح");
+                            otpFeedback.setTextColor(Color.rgb(28, 145, 75));
 
                             if (session == null) {
                                 status.setText(
                                         "تم التحقق. سجّل الدخول الآن.");
                             } else {
                                 awaitingOtp = false;
-                                if (registration) {
-    openProfileSetup();
-} else {
-    openHome();
-                                }
+
+                                otpHandler.postDelayed(() -> {
+                                    if (isFinishing() || isDestroyed()) {
+                                        return;
+                                    }
+
+                                    if (registration) {
+                                        openProfileSetup();
+                                    } else {
+                                        openHome();
+                                    }
+                                }, 900L);
                             }
                         });
                     }
@@ -686,13 +728,14 @@ otpSection.addView(otpFeedback);
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            otpFeedback.setText("✕ فشل التحقق");
-                            otpFeedback.setTextColor(Color.RED);
+                            otpSuccessIcon.setVisibility(View.GONE);
+                            otpFeedback.setText("تعذر التحقق من الرمز");
+                            otpFeedback.setTextColor(Color.rgb(200, 55, 55));
                             status.setText(friendly(error));
                         });
                     }
                 });
-        }
+    }
 
     private void startOtpCountdown() {
         otpHandler.removeCallbacks(otpCountdownRunnable);
@@ -739,7 +782,25 @@ otpSection.addView(otpFeedback);
                             setBusy(false);
                             status.setText(friendly(error));
 
-                            if (System.currentTimeMillis() >= otpResendAt
+                            String message = error == null
+                                    ? ""
+                                    : error.getMessage();
+
+                            if (message != null
+                                    && message.toLowerCase(Locale.ROOT)
+                                            .contains("otp_hourly_limit")) {
+                                long retrySeconds =
+                                        retryAfterSeconds(message);
+
+                                otpResendAt = System.currentTimeMillis()
+                                        + retrySeconds * 1000L;
+
+                                otpHandler.removeCallbacks(
+                                        otpCountdownRunnable);
+                                otpHandler.post(otpCountdownRunnable);
+
+                            } else if (System.currentTimeMillis()
+                                            >= otpResendAt
                                     && resendOtpButton != null) {
                                 resendOtpButton.setEnabled(true);
                             }
@@ -795,6 +856,14 @@ otpSection.addView(otpFeedback);
             return "كلمة المرور ضعيفة. اختر كلمة أقوى.";
         }
 
+        if (lower.contains("otp_hourly_limit")) {
+            long seconds = retryAfterSeconds(message);
+            return "وصلت إلى الحد المسموح لإرسال رموز التحقق. "
+                    + "حاول مرة أخرى بعد "
+                    + formatRetryWait(seconds)
+                    + ".";
+        }
+
         if (lower.contains("rate limit")
                 || lower.contains("rate_limit")
                 || lower.contains("http 429")) {
@@ -815,7 +884,52 @@ otpSection.addView(otpFeedback);
         return GENERIC_ERROR;
     }
 
-    private void openHome() {
+    private long retryAfterSeconds(String message) {
+        if (message == null || message.trim().isEmpty()) {
+            return 3600L;
+        }
+
+        try {
+            int start = message.indexOf('{');
+            int end = message.lastIndexOf('}');
+
+            if (start >= 0 && end > start) {
+                JSONObject response = new JSONObject(
+                        message.substring(start, end + 1));
+
+                return Math.max(
+                        1L,
+                        response.optLong("retry_after_seconds", 3600L));
+            }
+        } catch (Exception ignored) {
+            // نستخدم القيمة الافتراضية إذا تعذرت قراءة رد الخادم.
+        }
+
+        return 3600L;
+    }
+
+    private String formatRetryWait(long seconds) {
+        if (seconds >= 3600L) {
+            long hours = seconds / 3600L;
+            long minutes = (seconds % 3600L + 59L) / 60L;
+
+            if (minutes == 60L) {
+                hours++;
+                minutes = 0L;
+            }
+
+            return minutes == 0L
+                    ? hours + " ساعة"
+                    : hours + " ساعة و" + minutes + " دقيقة";
+        }
+
+        if (seconds >= 60L) {
+            return ((seconds + 59L) / 60L) + " دقيقة";
+        }
+
+        return seconds + " ثانية";
+    }
+        private void openHome() {
         Intent intent = new Intent(this, MainActivity.class);
 
         intent.addFlags(
@@ -827,16 +941,16 @@ otpSection.addView(otpFeedback);
     }
 
     private void openProfileSetup() {
-    Intent intent = new Intent(this, ProfileSetupActivity.class);
+        Intent intent = new Intent(this, ProfileSetupActivity.class);
 
-    intent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
-    startActivity(intent);
-    finish();
-}
-    
+        startActivity(intent);
+        finish();
+    }
+
     // ───────────── أدوات الواجهة ─────────────
 
     private EditText field(String hint) {
