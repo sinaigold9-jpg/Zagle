@@ -161,7 +161,7 @@ begin
 
   if p_description is not null
      and pg_catalog.char_length(p_description) > 2000 then
-    raise exception 'Description must not exceed 2000 characters';
+    raise exception 'نبذة المجموعة طويلة جدًا. الحد الأقصى 2000 حرف. اختصرها ثم حاول مرة أخرى.';
   end if;
 
   perform 1
