@@ -457,7 +457,7 @@ private void bindMemberProfile(
         ImageView avatarImage,
         TextView avatarInitial
 )
-    
+    {    
     if (member == null
             || member.userId == null
             || member.userId.trim().isEmpty()) {
