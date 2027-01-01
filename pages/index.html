@@ -134,9 +134,44 @@ p {
     content.hidden = false;
     content.replaceChildren();
 
-    addText(content, "h2", resource.title || "بدون عنوان");
-    if (resource.description) {
-      addText(content, "p", resource.description);
+    var imageUrl = resource.avatar_url || resource.image_url;
+
+    if (imageUrl) {
+      try {
+        var parsedImageUrl = new URL(imageUrl);
+
+        if (parsedImageUrl.protocol === "https:") {
+          var image = document.createElement("img");
+          image.src = parsedImageUrl.href;
+          image.alt = resource.display_name || resource.name || resource.title || "";
+          image.style.width = "88px";
+          image.style.height = "88px";
+          image.style.objectFit = "cover";
+          image.style.borderRadius = "50%";
+          content.appendChild(image);
+        }
+      } catch {
+        // Ignore invalid image URLs.
+      }
+    }
+
+    addText(
+      content,
+      "h2",
+      resource.title ||
+        resource.display_name ||
+        resource.name ||
+        "بدون عنوان"
+    );
+
+    if (resource.username) {
+      addText(content, "p", "@" + resource.username);
+    }
+
+    var description = resource.description || resource.bio;
+
+    if (description) {
+      addText(content, "p", description);
     }
 
     if (kind === "channel" && Array.isArray(resource.posts)) {
@@ -148,13 +183,16 @@ p {
         var item = document.createElement("article");
         item.className = "post";
         addText(item, "p", post.body || "منشور بدون نص");
+
         if (post.created_at) {
           addText(item, "small", post.created_at);
         }
+
         content.appendChild(item);
       });
     }
   }
+  
 
   async function loadPublicContent() {
     if (parts.length !== 2) {
@@ -175,9 +213,12 @@ p {
     } else if (kind === "m") {
       showMessage("هذا رابط رسالة خاصة. افتح تطبيق زاجل وسجّل الدخول لعرضها.");
       return;
-    } else if (kind === "u" || kind === "b") {
-      showMessage("عرض هذا النوع من الروابط عبر المتصفح غير متاح حالياً. يمكنك فتحه في تطبيق زاجل.");
-      return;
+    
+    } else if (kind === "u") {
+      endpoint = "/v1/deep-links/profile/" + encodeURIComponent(id);
+    } else if (kind === "b") {
+      endpoint = "/v1/deep-links/bot/" + encodeURIComponent(id);
+      
     } else {
       showMessage("نوع الرابط غير مدعوم.");
       return;
@@ -228,6 +269,18 @@ p {
         return;
       }
 
+      if (kind === "u" && data.profile) {
+        showMessage("الملف الشخصي على زاجل");
+        showResource(data.profile, "profile");
+        return;
+      }
+
+      if (kind === "b" && data.bot) {
+        showMessage("بوت على زاجل");
+        showResource(data.bot, "bot");
+        return;
+          }
+          
       showMessage("لم يتم العثور على المحتوى المطلوب.");
     } catch {
       showMessage("تعذر الاتصال بخدمة زاجل. تحقق من اتصال الإنترنت وحاول مجدداً.");
