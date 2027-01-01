@@ -1,6 +1,8 @@
 package com.zajel.app;
 
 import android.content.Intent;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -31,7 +33,36 @@ public final class UserLinkActivity extends BaseActivity {
     private AppContainer container;
     private LinearLayout card;
     private String username;
+    private static final String PREFS = "zajel_pending_user_link";
+    private static final String KEY_URL = "url";
 
+    private static void savePending(Context context, String url) {
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_URL, url)
+                .apply();
+    }
+
+    public static void resumePending(Context context) {
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+        String url = prefs.getString(KEY_URL, null);
+
+        if (url == null || url.trim().isEmpty()) {
+            return;
+        }
+
+        prefs.edit().remove(KEY_URL).apply();
+
+        Intent intent = new Intent(context, UserLinkActivity.class);
+        intent.setAction(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse(url));
+
+        context.startActivity(intent);
+    }
+    
     private int ink;
     private int muted;
     private int accent;
@@ -69,7 +100,11 @@ public final class UserLinkActivity extends BaseActivity {
             // يُعامل كأنه غير مسجّل.
         }
 
-        if (session == null) {
+         if (session == null) {
+            savePending(
+                    this,
+                    data == null ? null : data.toString());
+
             Intent login = new Intent(this, AuthActivity.class);
             login.addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK
@@ -77,7 +112,7 @@ public final class UserLinkActivity extends BaseActivity {
             startActivity(login);
             finish();
             return;
-        }
+                }
 
         showProgress();
 
