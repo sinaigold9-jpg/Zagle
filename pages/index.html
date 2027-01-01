@@ -3,61 +3,170 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>زاجل</title>
+<meta name="theme-color" content="#087F73">
+<meta name="description" content="رابط مشاركة من زاجل. افتح الرابط في تطبيق زاجل أو تابع من المتصفح.">
+<title>زاجل - رابط مشاركة</title>
+
 <style>
-  :root { --bg:#F7F8FA; --card:#FFFFFF; --ink:#17212B; --muted:#667085; --accent:#087F73; --on:#FFFFFF; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0D1117; --card:#161B22; --ink:#E9EDF2; --muted:#A6B0BC; --accent:#49B6A5; --on:#08201C; }
+:root {
+  --bg: #F7F8FA;
+  --card: #FFFFFF;
+  --ink: #17212B;
+  --muted: #667085;
+  --accent: #087F73;
+  --on: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0D1117;
+    --card: #161B22;
+    --ink: #E9EDF2;
+    --muted: #A6B0BC;
+    --accent: #49B6A5;
+    --on: #08201C;
   }
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         background:var(--bg); color:var(--ink); font-family:system-ui,sans-serif; }
-  main { width:min(92vw,380px); background:var(--card); border-radius:20px; padding:32px 24px; text-align:center; }
-  h1 { margin:0 0 8px; font-size:26px; }
-  p { margin:0 0 24px; color:var(--muted); line-height:1.7; }
-  a.btn { display:block; padding:14px; margin-top:10px; border-radius:12px; text-decoration:none;
-          font-weight:700; background:var(--accent); color:var(--on); }
-  a.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
-  [hidden] { display:none !important; }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  width: min(100%, 400px);
+  padding: 32px 24px;
+  text-align: center;
+  background: var(--card);
+  border-radius: 22px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 28px;
+}
+
+p {
+  color: var(--muted);
+  line-height: 1.8;
+  margin: 0 0 22px;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 13px;
+  text-decoration: none;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--on);
+}
+
+.alt {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+[hidden] {
+  display: none !important;
+}
 </style>
 </head>
+
 <body>
 <main>
   <h1>زاجل</h1>
-  <p id="text">افتح هذا الرابط في تطبيق زاجل.</p>
-  <a class="btn" id="open" href="#" hidden>فتح في زاجل</a>
-  <a class="btn alt" id="get" href="#" hidden>تحميل التطبيق</a>
+
+  <p id="message">
+    هذا رابط مشاركة من زاجل.
+    يمكنك متابعة فتحه من المتصفح أو استخدام التطبيق.
+  </p>
+
+  <a class="btn" id="open" href="#" hidden>
+    فتح في تطبيق زاجل
+  </a>
+
+  <a class="btn alt" id="web" href="#">
+    متابعة في المتصفح
+  </a>
+
+  <a class="btn alt" id="download" href="#" hidden>
+    تحميل تطبيق زاجل
+  </a>
 </main>
+
 <script>
 (function () {
-  // ضع هنا رابط تحميل التطبيق عند توفره. يبقى الزر مخفيًا وهو فارغ.
+  var PACKAGE = "com.zajel.app";
   var DOWNLOAD_URL = "";
 
-  var PACKAGE = "com.zajel.app";
-  var valid = /^\/(g|m|c|p|b|u)\/[^\/]+\/?$/.test(location.pathname);
+  var valid = /^\/(g|m|c|p|b|u)\/[^\/]+\/?$/
+      .test(location.pathname);
+
   var isAndroid = /android/i.test(navigator.userAgent);
+  var isWebFallback =
+      new URLSearchParams(location.search).get("web") === "1";
+
   var openButton = document.getElementById("open");
-  var getButton = document.getElementById("get");
+  var webButton = document.getElementById("web");
+  var downloadButton = document.getElementById("download");
+  var message = document.getElementById("message");
+
+  webButton.href = location.href;
 
   if (DOWNLOAD_URL) {
-    getButton.href = DOWNLOAD_URL;
-    getButton.hidden = false;
+    downloadButton.href = DOWNLOAD_URL;
+    downloadButton.hidden = false;
   }
 
-  if (!valid || !isAndroid) {
+  if (!valid) {
+    message.textContent =
+        "مرحباً بك في زاجل. هذا الرابط غير صالح أو غير مكتمل.";
     return;
   }
 
-  var back = location.origin + location.pathname + "?web=1";
-  var target = "intent://" + location.host + location.pathname +
-    "#Intent;scheme=https;package=" + PACKAGE +
-    ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
+  if (!isAndroid) {
+    message.textContent =
+        "هذا رابط مشاركة من زاجل. يمكنك متابعة فتحه من المتصفح.";
+    return;
+  }
 
-  openButton.href = target;
+  var fallback =
+      location.origin + location.pathname + "?web=1";
+
+  var intent =
+      "intent://" + location.host + location.pathname +
+      "#Intent;scheme=https;package=" + PACKAGE +
+      ";S.browser_fallback_url=" +
+      encodeURIComponent(fallback) + ";end";
+
+  openButton.href = intent;
   openButton.hidden = false;
 
-  if (location.search.indexOf("web=1") === -1) {
-    location.replace(target);
+  if (isWebFallback) {
+    message.textContent =
+        "لم يتم فتح التطبيق. يمكنك متابعة استخدام صفحة الويب أو المحاولة مرة أخرى.";
+    return;
   }
+
+  message.textContent =
+      "جارٍ محاولة فتح الرابط في تطبيق زاجل...";
+
+  location.replace(intent);
 })();
 </script>
 </body>
