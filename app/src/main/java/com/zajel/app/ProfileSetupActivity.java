@@ -668,8 +668,9 @@ public final class ProfileSetupActivity extends BaseActivity {
         startActivity(intent);
 
         UserLinkActivity.resumePending(this);
-
-        finish();
+     DeepLinkActivity.resumePending(this);
+        
+         finish();
         }
 
     private void openLogin() {
