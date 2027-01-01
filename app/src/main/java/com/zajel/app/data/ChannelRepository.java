@@ -23,7 +23,10 @@ public interface ChannelRepository {
     void setMuted(String channelId, boolean muted, Callback<Void> cb);
 
     void posts(String channelId, Callback<List<ChannelPost>> cb);
-
+    void channelIdForPost(
+            String postId,
+            Callback<String> cb);
+    
     void publish(
             String channelId,
             String body,
