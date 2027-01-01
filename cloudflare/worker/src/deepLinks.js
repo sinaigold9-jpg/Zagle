@@ -217,7 +217,8 @@ export async function getDeepLinkPost(
     return Errors.serviceUnavailable(
       "database_unavailable"
     );
-
+  }
+}
     
 export async function getDeepLinkProfile(
   request,
