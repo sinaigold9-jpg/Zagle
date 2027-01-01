@@ -168,8 +168,6 @@ public final class ProfileSetupActivity extends BaseActivity {
                 removeAvatar,
                 new LinearLayout.LayoutParams(-1, dp(44)));
 
-        content.addView(avatarSection);
-
         LinearLayout usernameSection = section(content, "اسم المستخدم");
 
         usernameField = field("مثال: mohamed_123");
@@ -202,7 +200,6 @@ public final class ProfileSetupActivity extends BaseActivity {
                 text("يمكنك تركه فارغًا دون تغيير اسم المستخدم الحالي.",
                         12, muted, false));
 
-        content.addView(usernameSection);
                 LinearLayout birthdaySection = section(content, "تاريخ الميلاد");
 
         birthDateValue = text("لم يتم تحديد تاريخ الميلاد", 15, ink, false);
@@ -214,7 +211,6 @@ public final class ProfileSetupActivity extends BaseActivity {
                 chooseBirthDate,
                 new LinearLayout.LayoutParams(-1, dp(48)));
 
-        content.addView(birthdaySection);
 
         LinearLayout genderSection = section(content, "الجنس");
 
@@ -237,7 +233,6 @@ public final class ProfileSetupActivity extends BaseActivity {
                 clearGender,
                 new LinearLayout.LayoutParams(-1, dp(44)));
 
-        content.addView(genderSection);
 
         status = text("", 13, muted, false);
         status.setGravity(Gravity.CENTER);
