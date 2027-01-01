@@ -547,83 +547,19 @@ public final class AuthActivity extends Activity {
             return;
         }
 
-        if (registration && awaitingOtp) {
-            verifyOtp();
-            return;
-        }
-
-        String value = identifier.getText()
-                .toString().trim();
-
-        String pass = password.getText().toString();
-
-        if (!android.util.Patterns.EMAIL_ADDRESS
-                .matcher(value).matches()) {
-            showStatus("أدخل بريدًا إلكترونيًا صحيحًا.");
-            return;
-        }
-
-        if (pass.length() < 6) {
-            showStatus(
-                    "أدخل كلمة مرور من 6 أحرف على الأقل.");
-            return;
-        }
-
         if (registration) {
-            String first = firstName.getText()
-                    .toString().trim();
-
-            String last = lastName.getText()
-                    .toString().trim();
-
-            if (first.isEmpty() || last.isEmpty()) {
-                showStatus(
-                        "اكتب الاسم الأول واسم العائلة.");
-                return;
+            if (awaitingOtp) {
+                verifyOtp();
+            } else {
+                sendRegistrationCode();
             }
-
-            if (!pass.equals(
-                    confirmation.getText().toString())) {
-                showStatus(
-                        "كلمتا المرور غير متطابقتين.");
-                return;
-            }
-
-            showStatus("");
-            setBusy(true);
-
-            container.auth.signUpIdentifier(
-                    first,
-                    last,
-                    value,
-                    pass,
-                    resultCallback());
-
-        } else {
-            showStatus("");
-            setBusy(true);
-
-            container.auth.signInIdentifier(
-                    value,
-                    pass,
-                    resultCallback());
-        }
-    }
-
-    /**
-     * إرسال رمز التسجيل.
-     *
-     * تنبيه: تنفيذ SupabaseAuthRepository الحالي يشترط
-     * الاسم الأول واسم العائلة في طلب الإرسال.
-     * لذلك لا يمكن حذف هذا الشرط من Activity وحدها.
-     */
-    private void sendRegistrationCode() {
-        if (busy || awaitingOtp) {
             return;
         }
 
         String value = identifier.getText()
                 .toString().trim();
+
+        String pass = password.getText().toString();
 
         if (!android.util.Patterns.EMAIL_ADDRESS
                 .matcher(value).matches()) {
@@ -631,63 +567,57 @@ public final class AuthActivity extends Activity {
             return;
         }
 
-        String first = firstName.getText()
-                .toString().trim();
-
-        String last = lastName.getText()
-                .toString().trim();
-
-        if (first.isEmpty() || last.isEmpty()) {
-            showStatus(
-                    "اكتب الاسم الأول واسم العائلة لإرسال الرمز.");
-            return;
-        }
-
-        String pass = password.getText().toString();
-
         if (pass.length() < 6) {
             showStatus(
                     "أدخل كلمة مرور من 6 أحرف على الأقل.");
-            return;
-        }
-
-        if (!pass.equals(
-                confirmation.getText().toString())) {
-            showStatus(
-                    "كلمتا المرور غير متطابقتين.");
             return;
         }
 
         showStatus("");
         setBusy(true);
 
-        container.auth.signUpIdentifier(
-                first,
-                last,
+        container.auth.signInIdentifier(
                 value,
                 pass,
-                new AuthRepository.Callback<UserSession>() {
+                resultCallback());
+        }
+
+        private void sendRegistrationCode() {
+        if (busy) {
+            return;
+        }
+
+        String value = identifier.getText()
+                .toString().trim();
+
+        if (!android.util.Patterns.EMAIL_ADDRESS
+                .matcher(value).matches()) {
+            showStatus("أدخل بريدًا إلكترونيًا صحيحًا.");
+            return;
+        }
+
+        showStatus("");
+        setBusy(true);
+
+        container.auth.requestSignUpOtp(
+                value,
+                new AuthRepository.Callback<Void>() {
 
                     @Override
-                    public void success(UserSession session) {
+                    public void success(Void ignored) {
                         runOnUiThread(() -> {
                             setBusy(false);
-
-                            if (session != null) {
-                                openProfileSetup();
-                                return;
-                            }
 
                             pendingOtpIdentifier = value;
                             awaitingOtp = true;
 
-                            firstName.setEnabled(false);
-                            lastName.setEnabled(false);
-                            identifier.setEnabled(false);
-                            password.setEnabled(false);
-                            confirmation.setEnabled(false);
+                            // إبقاء جميع حقول التسجيل مفتوحة.
+                            firstName.setEnabled(true);
+                            lastName.setEnabled(true);
+                            identifier.setEnabled(true);
+                            password.setEnabled(true);
+                            confirmation.setEnabled(true);
 
-                            verifyEmailButton.setEnabled(false);
                             otpSection.setVisibility(View.VISIBLE);
 
                             otpCountdown.setText(
@@ -697,7 +627,7 @@ public final class AuthActivity extends Activity {
                             startOtpCountdown();
 
                             showStatus(
-                                    "أدخل الرمز لتأكيد حسابك.");
+                                    "أدخل الرمز وأكمل بيانات حسابك.");
                         });
                     }
 
@@ -709,7 +639,7 @@ public final class AuthActivity extends Activity {
                         });
                     }
                 });
-    }
+        }
 
     private AuthRepository.Callback<UserSession>
     resultCallback() {
@@ -782,19 +712,65 @@ public final class AuthActivity extends Activity {
 
     // ───────────── تأكيد OTP ─────────────
 
-    private void verifyOtp() {
+        private void verifyOtp() {
         if (busy) {
             return;
         }
 
         if (pendingOtpIdentifier == null
                 || pendingOtpIdentifier.trim().isEmpty()) {
-            showStatus("ارجع وسجّل من جديد.");
+            showStatus("أرسل رمز التحقق أولًا.");
             return;
         }
 
+        String currentEmail = identifier.getText()
+                .toString().trim()
+                .toLowerCase(Locale.ROOT);
+
+        String sentEmail = pendingOtpIdentifier
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        if (!currentEmail.equals(sentEmail)) {
+            showStatus(
+                    "البريد تغير. أرسل رمز تحقق جديدًا إلى البريد الحالي.");
+            return;
+        }
+
+        if (!android.util.Patterns.EMAIL_ADDRESS
+                .matcher(currentEmail).matches()) {
+            showStatus("أدخل بريدًا إلكترونيًا صحيحًا.");
+            return;
+        }
+
+        String first = firstName.getText()
+                .toString().trim();
+
+        String last = lastName.getText()
+                .toString().trim();
+
+        String pass = password.getText().toString();
+
+        String confirm = confirmation.getText().toString();
+
         String token = otpCode.getText()
                 .toString().trim();
+
+        if (first.isEmpty() || last.isEmpty()) {
+            showStatus("اكتب الاسم الأول واسم العائلة.");
+            return;
+        }
+
+        if (pass.length() < 6) {
+            showStatus(
+                    "كلمة المرور يجب ألا تقل عن 6 أحرف.");
+            return;
+        }
+
+        if (!pass.equals(confirm)) {
+            showStatus("كلمتا المرور غير متطابقتين.");
+            return;
+        }
 
         if (!token.matches("[0-9]{6}")) {
             showStatus(
@@ -806,35 +782,35 @@ public final class AuthActivity extends Activity {
         setBusy(true);
 
         container.auth.verifySignUpOtp(
-                pendingOtpIdentifier,
+                currentEmail,
                 token,
+                first,
+                last,
+                pass,
                 new AuthRepository.Callback<UserSession>() {
 
                     @Override
                     public void success(UserSession session) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            showOtpSuccess();
 
                             if (session == null) {
                                 showStatus(
-                                        "تم التحقق. سجّل الدخول الآن.");
-                            } else {
-                                awaitingOtp = false;
-
-                                otpHandler.postDelayed(() -> {
-                                    if (isFinishing()
-                                            || isDestroyed()) {
-                                        return;
-                                    }
-
-                                    if (registration) {
-                                        openProfileSetup();
-                                    } else {
-                                        openHome();
-                                    }
-                                }, 900L);
+                                        "تعذر استكمال إنشاء الحساب.");
+                                return;
                             }
+
+                            awaitingOtp = false;
+                            showOtpSuccess();
+
+                            otpHandler.postDelayed(() -> {
+                                if (isFinishing()
+                                        || isDestroyed()) {
+                                    return;
+                                }
+
+                                openProfileSetup();
+                            }, 900L);
                         });
                     }
 
@@ -847,7 +823,7 @@ public final class AuthActivity extends Activity {
                         });
                     }
                 });
-    }
+        }
 
     private void showOtpSuccess() {
         if (otpSuccessIcon == null
@@ -1004,9 +980,8 @@ public final class AuthActivity extends Activity {
         }
 
         if (verifyEmailButton != null) {
-            verifyEmailButton.setEnabled(
-                    !value && !awaitingOtp);
-        }
+            verifyEmailButton.setEnabled(!value);
+                }
 
         if (confirmOtpButton != null) {
             confirmOtpButton.setEnabled(!value);
