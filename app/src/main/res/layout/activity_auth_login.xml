@@ -144,7 +144,7 @@
                 android:gravity="center"
                 android:background="@drawable/auth_primary_button"
                 android:backgroundTint="@null"
-                android:allCaps="false"
+                android:textAllCaps="false"
                 android:minHeight="0dp"
                 android:minWidth="0dp"
                 android:stateListAnimator="@null"
