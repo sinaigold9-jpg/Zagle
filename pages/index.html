@@ -169,7 +169,7 @@ p {
     if (kind === "g") {
       endpoint = "/v1/deep-links/group/" + encodeURIComponent(id);
     } else if (kind === "c") {
-      endpoint = "/v1/deep-links/channel/" + encodeURIComponent(id);
+      endpoint = "/v1/deep-links/channel/" + encodeURIComponent(id) + "/posts";
     } else if (kind === "p") {
       endpoint = "/v1/deep-links/post/" + encodeURIComponent(id);
     } else if (kind === "m") {
