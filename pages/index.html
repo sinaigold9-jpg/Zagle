@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#087F73">
-<meta name="description" content="رابط مشاركة من زاجل. افتح الرابط في تطبيق زاجل أو تابع من المتصفح.">
+<meta name="description" content="زاجل - افتح المحتوى المشترك في التطبيق أو المتصفح.">
 <title>زاجل - رابط مشاركة</title>
-
 <style>
 :root {
   --bg: #F7F8FA;
@@ -16,7 +15,6 @@
   --accent: #087F73;
   --on: #FFFFFF;
 }
-
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0D1117;
@@ -27,11 +25,7 @@
     --on: #08201C;
   }
 }
-
-* {
-  box-sizing: border-box;
-}
-
+* { box-sizing: border-box; }
 body {
   margin: 0;
   min-height: 100vh;
@@ -43,130 +37,228 @@ body {
   color: var(--ink);
   font-family: system-ui, sans-serif;
 }
-
 main {
-  width: min(100%, 400px);
+  width: min(100%, 480px);
   padding: 32px 24px;
-  text-align: center;
   background: var(--card);
   border-radius: 22px;
 }
-
 h1 {
   margin: 0 0 12px;
+  text-align: center;
   font-size: 28px;
 }
-
+h2 {
+  margin: 20px 0 10px;
+  font-size: 21px;
+}
 p {
   color: var(--muted);
   line-height: 1.8;
-  margin: 0 0 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-
+#content {
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg);
+  text-align: right;
+}
+.post {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--muted);
+}
+.post:last-child { border-bottom: 0; }
 .btn {
   display: block;
   width: 100%;
   padding: 14px;
   margin-top: 12px;
   border-radius: 13px;
+  text-align: center;
   text-decoration: none;
   font-weight: 700;
   background: var(--accent);
   color: var(--on);
 }
-
 .alt {
   background: transparent;
   color: var(--accent);
   border: 1px solid var(--accent);
 }
-
-[hidden] {
-  display: none !important;
-}
+[hidden] { display: none !important; }
 </style>
 </head>
-
 <body>
 <main>
   <h1>زاجل</h1>
-
-  <p id="message">
-    هذا رابط مشاركة من زاجل.
-    يمكنك متابعة فتحه من المتصفح أو استخدام التطبيق.
-  </p>
-
-  <a class="btn" id="open" href="#" hidden>
-    فتح في تطبيق زاجل
-  </a>
-
-  <a class="btn alt" id="web" href="#">
-    متابعة في المتصفح
-  </a>
-
-  <a class="btn alt" id="download" href="#" hidden>
-    تحميل تطبيق زاجل
-  </a>
+  <p id="message">جارٍ تحميل المحتوى...</p>
+  <section id="content" hidden></section>
+  <a class="btn" id="open" href="#" hidden>فتح في تطبيق زاجل</a>
+  <a class="btn alt" id="web" href="#">متابعة في المتصفح</a>
 </main>
 
 <script>
 (function () {
-  var PACKAGE = "com.zajel.app";
-  var DOWNLOAD_URL = "";
+  "use strict";
 
-  var valid = /^\/(g|m|c|p|b|u)\/[^\/]+\/?$/
-      .test(location.pathname);
+  var PACKAGE = "com.zajel.app";
+  var API_BASE = "https://zagle.sinaigold9.workers.dev";
+  var path = location.pathname.replace(/\/+$/, "");
+  var parts = path.split("/").filter(Boolean);
+  var message = document.getElementById("message");
+  var content = document.getElementById("content");
+  var openButton = document.getElementById("open");
+  var webButton = document.getElementById("web");
 
   var isAndroid = /android/i.test(navigator.userAgent);
   var isWebFallback =
-      new URLSearchParams(location.search).get("web") === "1";
-
-  var openButton = document.getElementById("open");
-  var webButton = document.getElementById("web");
-  var downloadButton = document.getElementById("download");
-  var message = document.getElementById("message");
+    new URLSearchParams(location.search).get("web") === "1";
 
   webButton.href = location.href;
 
-  if (DOWNLOAD_URL) {
-    downloadButton.href = DOWNLOAD_URL;
-    downloadButton.hidden = false;
+  function addText(parent, tag, value, className) {
+    var element = document.createElement(tag);
+    element.textContent = value || "";
+    if (className) element.className = className;
+    parent.appendChild(element);
+    return element;
   }
+
+  function showMessage(value) {
+    message.textContent = value;
+  }
+
+  function showResource(resource, kind) {
+    content.hidden = false;
+    content.replaceChildren();
+
+    addText(content, "h2", resource.title || "بدون عنوان");
+    if (resource.description) {
+      addText(content, "p", resource.description);
+    }
+
+    if (kind === "channel" && Array.isArray(resource.posts)) {
+      if (resource.posts.length === 0) {
+        addText(content, "p", "لا توجد منشورات متاحة حالياً.");
+      }
+
+      resource.posts.forEach(function (post) {
+        var item = document.createElement("article");
+        item.className = "post";
+        addText(item, "p", post.body || "منشور بدون نص");
+        if (post.created_at) {
+          addText(item, "small", post.created_at);
+        }
+        content.appendChild(item);
+      });
+    }
+  }
+
+  async function loadPublicContent() {
+    if (parts.length !== 2) {
+      showMessage("رابط زاجل غير مكتمل.");
+      return;
+    }
+
+    var kind = parts[0];
+    var id = parts[1];
+    var endpoint = "";
+
+    if (kind === "g") {
+      endpoint = "/v1/deep-links/group/" + encodeURIComponent(id);
+    } else if (kind === "c") {
+      endpoint = "/v1/deep-links/channel/" + encodeURIComponent(id);
+    } else if (kind === "p") {
+      endpoint = "/v1/deep-links/post/" + encodeURIComponent(id);
+    } else if (kind === "m") {
+      showMessage("هذا رابط رسالة خاصة. افتح تطبيق زاجل وسجّل الدخول لعرضها.");
+      return;
+    } else if (kind === "u" || kind === "b") {
+      showMessage("عرض هذا النوع من الروابط عبر المتصفح غير متاح حالياً. يمكنك فتحه في تطبيق زاجل.");
+      return;
+    } else {
+      showMessage("نوع الرابط غير مدعوم.");
+      return;
+    }
+
+    try {
+      var response = await fetch(API_BASE + endpoint, {
+        method: "GET",
+        headers: { "Accept": "application/json" }
+      });
+
+      var data = await response.json();
+
+      if (!response.ok) {
+        showMessage(
+          response.status === 404
+            ? "المحتوى غير موجود أو أنه خاص ولا يمكن عرضه للزوار."
+            : "تعذر جلب المحتوى حالياً. حاول مرة أخرى لاحقاً."
+        );
+        return;
+      }
+
+      if (kind === "g" && data.group) {
+        showMessage("مجموعة على زاجل");
+        showResource(data.group, "group");
+        return;
+      }
+
+      if (kind === "c" && data.channel) {
+        showMessage("قناة على زاجل");
+        showResource({
+          title: data.channel.title,
+          description: data.channel.description,
+          posts: data.posts
+        }, "channel");
+        return;
+      }
+
+      if (kind === "p" && data.post) {
+        showMessage("منشور من قناة " + (data.channel?.title || "على زاجل"));
+        content.hidden = false;
+        content.replaceChildren();
+        addText(content, "h2", data.channel?.title || "منشور");
+        addText(content, "p", data.post.body || "منشور بدون نص");
+        if (data.post.created_at) {
+          addText(content, "small", data.post.created_at);
+        }
+        return;
+      }
+
+      showMessage("لم يتم العثور على المحتوى المطلوب.");
+    } catch {
+      showMessage("تعذر الاتصال بخدمة زاجل. تحقق من اتصال الإنترنت وحاول مجدداً.");
+    }
+  }
+
+  var valid = /^\/(g|m|c|p|b|u)\/[^/]+\/?$/.test(location.pathname);
 
   if (!valid) {
-    message.textContent =
-        "مرحباً بك في زاجل. هذا الرابط غير صالح أو غير مكتمل.";
+    showMessage("مرحباً بك في زاجل. رابط المشاركة غير صالح أو غير مكتمل.");
     return;
   }
 
-  if (!isAndroid) {
-    message.textContent =
-        "هذا رابط مشاركة من زاجل. يمكنك متابعة فتحه من المتصفح.";
-    return;
-  }
+  loadPublicContent();
 
-  var fallback =
-      location.origin + location.pathname + "?web=1";
-
-  var intent =
+  if (isAndroid) {
+    var fallback = location.origin + location.pathname + "?web=1";
+    var intent =
       "intent://" + location.host + location.pathname +
       "#Intent;scheme=https;package=" + PACKAGE +
       ";S.browser_fallback_url=" +
       encodeURIComponent(fallback) + ";end";
 
-  openButton.href = intent;
-  openButton.hidden = false;
+    openButton.href = intent;
+    openButton.hidden = false;
 
-  if (isWebFallback) {
-    message.textContent =
-        "لم يتم فتح التطبيق. يمكنك متابعة استخدام صفحة الويب أو المحاولة مرة أخرى.";
-    return;
+    if (!isWebFallback) {
+      showMessage("جارٍ محاولة فتح الرابط في تطبيق زاجل...");
+      location.replace(intent);
+    }
   }
-
-  message.textContent =
-      "جارٍ محاولة فتح الرابط في تطبيق زاجل...";
-
-  location.replace(intent);
 })();
 </script>
 </body>
