@@ -660,14 +660,17 @@ public final class ProfileSetupActivity extends BaseActivity {
         }
     }
 
-    private void openHome() {
+     private void openHome() {
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
+
+        UserLinkActivity.resumePending(this);
+
         finish();
-    }
+        }
 
     private void openLogin() {
         Intent intent = new Intent(this, AuthActivity.class);
