@@ -134,7 +134,42 @@ public void signUpIdentifier(
         }
     });
 }
+    @Override
+    public void requestSignUpOtp(
+            String email,
+            Callback<Void> callback
+    ) {
+        executor.execute(() -> {
+            try {
+                if (!isEmail(email)) {
+                    throw new IllegalArgumentException(
+                            "أدخل بريدًا إلكترونيًا صحيحًا."
+                    );
+                }
 
+                JSONObject body = new JSONObject()
+                        .put("action", "send")
+                        .put(
+                                "email",
+                                email.trim().toLowerCase(
+                                        java.util.Locale.ROOT
+                                )
+                        );
+
+                api.request(
+                        "POST",
+                        "/functions/v1/auth-email-otp",
+                        null,
+                        body
+                );
+
+                callback.success(null);
+
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
     @Override
 public void resendSignUpOtp(
         String email,
@@ -175,61 +210,119 @@ public void resendSignUpOtp(
     public void verifySignUpOtp(
             String identifier,
             String token,
-            Callback<UserSession> callback) {
+            Callback<UserSession> callback
+    ) {
+        callback.error(new IllegalStateException(
+                "بيانات التسجيل مطلوبة لإكمال إنشاء الحساب."
+        ));
+    }
 
+    @Override
+    public void verifySignUpOtp(
+            String identifier,
+            String token,
+            String firstName,
+            String lastName,
+            String password,
+            Callback<UserSession> callback
+    ) {
         executor.execute(() -> {
             try {
                 if (!isEmail(identifier)) {
                     throw new IllegalArgumentException(
-                            "التحقق متاح باستخدام البريد الإلكتروني فقط."
+                            "أدخل بريدًا إلكترونيًا صحيحًا."
                     );
                 }
 
-                JSONObject body = new JSONObject()
-                        .put("email", identifier.trim().toLowerCase(
-                                java.util.Locale.ROOT))
-                        .put("token", token.trim())
+                String email = identifier.trim().toLowerCase(
+                        java.util.Locale.ROOT
+                );
+
+                String code = token == null ? "" : token.trim();
+                String first = firstName == null ? "" : firstName.trim();
+                String last = lastName == null ? "" : lastName.trim();
+                String pass = password == null ? "" : password;
+
+                if (!code.matches("\\d{6}")) {
+                    throw new IllegalArgumentException(
+                            "أدخل رمز التحقق المكوّن من 6 أرقام."
+                    );
+                }
+
+                if (first.isEmpty() || last.isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "اكتب الاسم الأول واسم العائلة."
+                    );
+                }
+
+                if (pass.length() < 6) {
+                    throw new IllegalArgumentException(
+                            "كلمة المرور يجب ألا تقل عن 6 أحرف."
+                    );
+                }
+
+                JSONObject verifyBody = new JSONObject()
+                        .put("email", email)
+                        .put("token", code)
                         .put("type", "signup");
 
-                JSONObject response = api.request(
+                JSONObject verifyResponse = api.request(
                         "POST",
                         "/auth/v1/verify",
                         null,
-                        body
+                        verifyBody
                 );
 
-                String accessToken =
-                        response.optString("access_token", "").trim();
+                UserSession verifiedSession = session(verifyResponse);
 
-                if (accessToken.isEmpty()) {
+                String accessToken = verifyResponse.optString(
+                        "access_token",
+                        ""
+                ).trim();
+
+                if (accessToken.isEmpty()
+                        || verifiedSession.userId == null
+                        || verifiedSession.userId.trim().isEmpty()) {
                     throw new IllegalStateException(
-                            "تم التحقق، لكن لم تُرجع الخدمة جلسة دخول."
+                            "تم التحقق، لكن لم تُرجع الخدمة بيانات الجلسة كاملة."
                     );
                 }
 
-                UserSession verifiedSession = session(response);
+                String fullName = first + " " + last;
 
-                String password = pendingSignupPassword;
-
-                if (password == null || password.isEmpty()) {
-                    throw new IllegalStateException(
-                            "تعذر استعادة كلمة المرور. أعد التسجيل."
-                    );
-                }
-
-                JSONObject passwordBody = new JSONObject()
-                        .put("password", password);
+                JSONObject userBody = new JSONObject()
+                        .put("password", pass)
+                        .put(
+                                "data",
+                                new JSONObject()
+                                        .put("first_name", first)
+                                        .put("last_name", last)
+                                        .put("full_name", fullName)
+                        );
 
                 api.request(
                         "PUT",
                         "/auth/v1/user",
                         accessToken,
-                        passwordBody
+                        userBody
                 );
 
-                pendingSignupPassword = null;
+                save(verifiedSession);
 
-                callback.success(save(verifiedSession));
+                JSONObject profileBody = new JSONObject()
+                        .put("first_name", first)
+                        .put("last_name", last)
+                        .put("display_name", fullName);
+
+                api.request(
+                        "PATCH",
+                        "/rest/v1/profiles?id=eq."
+                                + verifiedSession.userId,
+                        accessToken,
+                        profileBody
+                );
+
+                callback.success(verifiedSession);
 
             } catch (Exception error) {
                 callback.error(error);
