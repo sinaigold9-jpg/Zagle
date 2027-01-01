@@ -217,5 +217,139 @@ export async function getDeepLinkPost(
     return Errors.serviceUnavailable(
       "database_unavailable"
     );
+
+    
+export async function getDeepLinkProfile(
+  request,
+  env,
+  encodedUsername
+) {
+  let username;
+
+  try {
+    username = decodeURIComponent(encodedUsername);
+  } catch {
+    return Errors.badRequest("invalid_username");
+  }
+
+  if (
+    typeof username !== "string" ||
+    !/^[a-zA-Z0-9_.]{1,32}$/.test(username)
+  ) {
+    return Errors.badRequest("invalid_username");
+  }
+
+  if (
+    typeof env.SUPABASE_URL !== "string" ||
+    !env.SUPABASE_URL.trim() ||
+    typeof env.SUPABASE_PUBLISHABLE_KEY !== "string" ||
+    !env.SUPABASE_PUBLISHABLE_KEY.trim()
+  ) {
+    return Errors.serviceUnavailable(
+      "supabase_not_configured"
+    );
+  }
+
+  try {
+    const supabaseUrl = new URL(env.SUPABASE_URL.trim());
+
+    const response = await fetch(
+      new URL(
+        "/rest/v1/rpc/get_public_profile_by_username",
+        supabaseUrl.origin
+      ),
+      {
+        method: "POST",
+        headers: {
+          apikey: env.SUPABASE_PUBLISHABLE_KEY.trim(),
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          p_username: username,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      return Errors.serviceUnavailable(
+        "profile_lookup_failed"
+      );
+    }
+
+    const profiles = await response.json();
+    const profile = Array.isArray(profiles)
+      ? profiles[0]
+      : null;
+
+    if (!profile) {
+      return Errors.notFound("profile_not_found");
+    }
+
+    return jsonResponse({ profile });
+  } catch {
+    return Errors.serviceUnavailable(
+      "profile_lookup_failed"
+    );
+  }
+}
+
+export async function getDeepLinkBot(
+  request,
+  env,
+  encodedUsername
+) {
+  let username;
+
+  try {
+    username = decodeURIComponent(encodedUsername);
+  } catch {
+    return Errors.badRequest("invalid_bot_username");
+  }
+
+  if (
+    typeof username !== "string" ||
+    !/^[a-z][a-z0-9_.]{0,27}bot$/i.test(username)
+  ) {
+    return Errors.badRequest("invalid_bot_username");
+  }
+
+  const db = getD1(env);
+
+  if (!db) {
+    return Errors.serviceUnavailable(
+      "database_not_configured"
+    );
+  }
+
+  try {
+    const bot = await d1First(
+      db,
+      `SELECT
+         id,
+         name,
+         username,
+         description,
+         image_url,
+         is_system,
+         created_at
+       FROM bots
+       WHERE username = ? COLLATE NOCASE
+         AND is_public = 1
+       LIMIT 1`,
+      [username]
+    );
+
+    if (!bot) {
+      return Errors.notFound("bot_not_found");
+    }
+
+    bot.is_system = Boolean(bot.is_system);
+
+    return jsonResponse({ bot });
+  } catch {
+    return Errors.serviceUnavailable(
+      "database_unavailable"
+    );
   }
 }
