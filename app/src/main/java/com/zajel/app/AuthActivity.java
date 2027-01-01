@@ -1026,7 +1026,8 @@ public final class AuthActivity extends Activity {
                 || lower.contains("should be at least")) {
             return "كلمة المرور ضعيفة. اختر كلمة أقوى.";
         }
-
+    DeepLinkActivity.resumePending(this);
+        
         if (lower.contains("otp_hourly_limit")) {
             long seconds =
                     retryAfterSeconds(message);
