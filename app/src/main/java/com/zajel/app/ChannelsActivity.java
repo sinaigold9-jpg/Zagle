@@ -37,9 +37,12 @@ public final class ChannelsActivity extends BaseActivity {
 
     public static final String EXTRA_OPEN_CHANNEL_ID =
             "com.zajel.app.extra.OPEN_CHANNEL_ID";
-
+    public static final String EXTRA_OPEN_POST_ID =
+            "com.zajel.app.extra.OPEN_POST_ID";
+    
     private AppContainer container;
     private LinearLayout content;
+    private String pendingPostId; 
     private TextView publicTab;
     private TextView myTab;
     private TextView status;
@@ -70,8 +73,11 @@ public final class ChannelsActivity extends BaseActivity {
         surface = getColor(R.color.zajel_surface);
         divider = getColor(R.color.zajel_divider);
         container = ((ZajelApplication) getApplication()).container();
-
-                buildScreen();
+        pendingPostId = getIntent() == null
+                ? null
+                : getIntent().getStringExtra(EXTRA_OPEN_POST_ID);
+                
+            buildScreen();
 
         if (getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_OPEN_CREATE, false)) {
@@ -95,13 +101,16 @@ public final class ChannelsActivity extends BaseActivity {
         setIntent(intent);
 
         if (intent != null) {
+            pendingPostId =
+                    intent.getStringExtra(EXTRA_OPEN_POST_ID);
+
             String channelId =
                     intent.getStringExtra(EXTRA_OPEN_CHANNEL_ID);
 
             if (channelId != null && !channelId.trim().isEmpty()) {
                 openChannelById(channelId);
             }
-        }
+                    }
     }
 
     private void openChannelById(String channelId) {
@@ -973,12 +982,47 @@ card.addView(name);
                     @Override
                     public void success(List<ChannelPost> posts) {
                         runOnUiThread(() -> {
-                            content.removeViewAt(content.getChildCount() - 1);
-                          if (posts == null || posts.isEmpty()) {
+                            content.removeAllViews();
+
+                            if (posts == null || posts.isEmpty()) {
+                                if (pendingPostId != null) {
+                                    statusMessage(
+                                            "المنشور غير موجود أو لم يعد متاحاً");
+                                    pendingPostId = null;
+                                }
                                 return;
-                                                        }
+                            }
+
+                            View targetPostView = null;
+
                             for (int i = posts.size() - 1; i >= 0; i--) {
-                                content.addView(postCard(posts.get(i), channel));
+                                ChannelPost post = posts.get(i);
+                                LinearLayout row = postCard(post, channel);
+
+                                content.addView(row);
+
+                                if (pendingPostId != null
+                                        && pendingPostId.equals(post.id)) {
+                                    targetPostView = row;
+                                }
+                            }
+
+                            if (pendingPostId != null) {
+                                if (targetPostView != null) {
+                                    final View target = targetPostView;
+                                    final ScrollView scroll =
+                                            (ScrollView) content.getParent();
+
+                                    scroll.post(() ->
+                                            scroll.smoothScrollTo(
+                                                    0,
+                                                    target.getTop()));
+                                } else {
+                                    statusMessage(
+                                            "لم نعثر على المنشور داخل القناة");
+                                }
+
+                                pendingPostId = null;
                             }
                         });
                     }
@@ -989,7 +1033,7 @@ card.addView(name);
                                 "تعذر تحميل منشورات القناة"));
                     }
                 });
-    }
+        }
 
     private LinearLayout postCard(ChannelPost post, Channel channel) {
         boolean ownerPost = "owner".equals(channel.role)
