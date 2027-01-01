@@ -390,7 +390,33 @@ public final class SupabaseChannelRepository implements ChannelRepository {
             }
         });
     }
+    @Override
+    public void channelIdForPost(
+            String postId,
+            Callback<String> callback) {
 
+        AppExecutors.network().execute(() -> {
+            try {
+                if (postId == null || postId.trim().isEmpty()) {
+                    throw new IllegalArgumentException("invalid_post_id");
+                }
+
+                UserSession user = required();
+                String channelId = postChannelId(
+                        postId.trim(),
+                        user.accessToken);
+
+                if (channelId == null || channelId.trim().isEmpty()) {
+                    throw new IllegalStateException("Channel not found");
+                }
+
+                callback.success(channelId);
+            } catch (Exception error) {
+                callback.error(error);
+            }
+        });
+    }
+    
     public void publishAttachment(
             String id,
             File file,
