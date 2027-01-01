@@ -836,16 +836,29 @@ public final class SupabaseProfileRepository
             );
         }
 
-        JSONObject contactsResponse = api.request(
-                "GET",
-                "/rest/v1/profile_additional_contacts?user_id=eq."
-                        + session.userId
-                        + "&select=emails,phones&limit=1",
-                session.accessToken,
-                null);
-        JSONArray contactsRows = contactsResponse.optJSONArray("rows");
-        JSONObject contacts = contactsRows == null
-                ? null : contactsRows.optJSONObject(0);
+        JSONObject contacts = null;
+
+try {
+    JSONObject contactsResponse = api.request(
+            "GET",
+            "/rest/v1/profile_additional_contacts?user_id=eq."
+                    + session.userId
+                    + "&select=emails,phones&limit=1",
+            session.accessToken,
+            null
+    );
+
+    JSONArray contactsRows =
+            contactsResponse.optJSONArray("rows");
+
+    contacts = contactsRows == null
+            ? null
+            : contactsRows.optJSONObject(0);
+
+} catch (Exception ignored) {
+    // Additional contacts are optional.
+    // Do not block loading the main profile.
+}
 
         return new Profile(
                 session.userId,
