@@ -333,7 +333,7 @@ public final class DeepLinkContentActivity extends Activity {
         );
 
         addText(
-                "القناة".equals(kind)
+                "channel".equals(kind)
                         ? "محتوى القناة"
                         : "محتوى المجموعة",
                 15,
