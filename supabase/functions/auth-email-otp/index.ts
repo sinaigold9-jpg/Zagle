@@ -39,8 +39,6 @@ Deno.serve(async (req: Request) => {
 
   let body: {
     email?: string;
-    first_name?: string;
-    last_name?: string;
     action?: string;
   };
 
@@ -51,8 +49,6 @@ Deno.serve(async (req: Request) => {
   }
 
   const email = (body.email ?? "").trim().toLowerCase();
-  const firstName = (body.first_name ?? "").trim();
-  const lastName = (body.last_name ?? "").trim();
   const action = body.action ?? "send";
 
   if (
@@ -64,14 +60,6 @@ Deno.serve(async (req: Request) => {
 
   if (!["send", "resend"].includes(action)) {
     return respond(400, { error: "invalid_action" });
-  }
-
-  if (
-    action === "send" &&
-    (!firstName || !lastName ||
-      firstName.length > 80 || lastName.length > 80)
-  ) {
-    return respond(400, { error: "invalid_name" });
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -109,14 +97,6 @@ Deno.serve(async (req: Request) => {
       email,
       create_user: true,
     };
-
-    if (action === "send") {
-      otpBody.data = {
-        first_name: firstName,
-        last_name: lastName,
-        full_name: `${firstName} ${lastName}`.trim(),
-      };
-    }
 
     const otpResponse = await fetch(
       `${supabaseUrl}/auth/v1/otp`,
