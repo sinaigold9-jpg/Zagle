@@ -1124,8 +1124,11 @@ public final class AuthActivity extends Activity {
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
         startActivity(intent);
+
+        UserLinkActivity.resumePending(this);
+
         finish();
-    }
+        }
 
     private void openProfileSetup() {
         Intent intent =
