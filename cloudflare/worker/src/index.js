@@ -39,6 +39,28 @@ import {
   voteChannelPoll,
 } from "./channels.js";
 
+import {
+  getDeepLinkResource,
+  getDeepLinkPosts,
+  getDeepLinkPost,
+} from "./deepLinks.js";
+function withDeepLinkCors(response) {
+  const headers = new Headers(response.headers);
+
+  headers.set(
+    "Access-Control-Allow-Origin",
+    "https://zagle.pages.dev"
+  );
+  headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Accept");
+  headers.set("Vary", "Origin");
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -46,6 +68,66 @@ export default {
     const path = url.pathname;
 
     try {
+            if (path.startsWith("/v1/deep-links/")) {
+        if (method === "OPTIONS") {
+          return withDeepLinkCors(
+            new Response(null, { status: 204 })
+          );
+        }
+
+        if (method !== "GET") {
+          return withDeepLinkCors(
+            Errors.notFound("route_not_found")
+          );
+        }
+
+        const postMatch = path.match(
+          /^\/v1\/deep-links\/post\/([^/]+)$/
+        );
+
+        if (postMatch) {
+          return withDeepLinkCors(
+            await getDeepLinkPost(
+              request,
+              env,
+              postMatch[1]
+            )
+          );
+        }
+
+        const channelPostsMatch = path.match(
+          /^\/v1\/deep-links\/channel\/([^/]+)\/posts$/
+        );
+
+        if (channelPostsMatch) {
+          return withDeepLinkCors(
+            await getDeepLinkPosts(
+              request,
+              env,
+              channelPostsMatch[1]
+            )
+          );
+        }
+
+        const resourceMatch = path.match(
+          /^\/v1\/deep-links\/(group|channel)\/([^/]+)$/
+        );
+
+        if (resourceMatch) {
+          return withDeepLinkCors(
+            await getDeepLinkResource(
+              request,
+              env,
+              resourceMatch[1],
+              resourceMatch[2]
+            )
+          );
+        }
+
+        return withDeepLinkCors(
+          Errors.notFound("route_not_found")
+        );
+            }
       if (method === "GET" && path === "/health") {
         return jsonResponse({
           status: "ok",
