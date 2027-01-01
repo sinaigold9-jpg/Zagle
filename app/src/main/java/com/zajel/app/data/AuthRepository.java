@@ -32,14 +32,31 @@ public interface AuthRepository {
             Callback<UserSession> callback
     );
 
+    // إرسال رمز التسجيل إلى البريد فقط، دون اشتراط بقية البيانات.
+    void requestSignUpOtp(
+            String email,
+            Callback<Void> callback
+    );
+
     void resendSignUpOtp(
             String email,
             Callback<Void> callback
     );
 
+    // الإبقاء على الدالة القديمة للتوافق مع أي استخدام سابق.
     void verifySignUpOtp(
             String identifier,
             String token,
+            Callback<UserSession> callback
+    );
+
+    // التحقق وإنشاء الحساب باستخدام البيانات التي أدخلها المستخدم.
+    void verifySignUpOtp(
+            String identifier,
+            String token,
+            String firstName,
+            String lastName,
+            String password,
             Callback<UserSession> callback
     );
 
