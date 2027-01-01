@@ -156,8 +156,55 @@ public final class DeepLinkActivity extends BaseActivity {
                 break;
 
             case POST:
-                startActivity(new Intent(this, ChannelsActivity.class));
-                finish();
+                container.channels.channelIdForPost(
+                        target.id,
+                        new com.zajel.app.data.ChannelRepository.Callback<String>() {
+                            @Override
+                            public void success(String channelId) {
+                                runOnUiThread(() -> {
+                                    if (dead()) {
+                                        return;
+                                    }
+
+                                    Intent intent = new Intent(
+                                            DeepLinkActivity.this,
+                                            ChannelsActivity.class);
+
+                                    intent.putExtra(
+                                            ChannelsActivity.EXTRA_OPEN_CHANNEL_ID,
+                                            channelId);
+
+                                    intent.putExtra(
+                                            ChannelsActivity.EXTRA_OPEN_POST_ID,
+                                            target.id);
+
+                                    intent.addFlags(
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+
+                                    startActivity(intent);
+                                    finish();
+                                });
+                            }
+
+                            @Override
+                            public void error(Exception error) {
+                                runOnUiThread(() -> {
+                                    if (dead()) {
+                                        return;
+                                    }
+
+                                    showCard(
+                                            "تعذر فتح المنشور",
+                                            "المنشور غير متاح أو تعذر تحميله.",
+                                            "إعادة المحاولة",
+                                            () -> {
+                                                showProgress();
+                                                route(target);
+                                            });
+                                });
+                            }
+                        });
                 break;
 
             default:
