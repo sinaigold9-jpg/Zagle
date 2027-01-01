@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/auth_register_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="rtl"
+    android:background="#FAFCFE">
+
+    <ImageView
+        android:id="@+id/auth_register_waves"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
+        android:layout_gravity="bottom"
+        android:scaleType="fitXY"
+        android:src="@drawable/auth_bottom_waves"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <ScrollView
+        android:id="@+id/auth_register_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/auth_register_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingTop="34dp"
+            android:paddingBottom="132dp">
+
+            <!-- Brand name: logo will be added later -->
+            <TextView
+                android:id="@+id/auth_register_brand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ZAJEL"
+                android:textColor="#064B73"
+                android:textSize="43sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.02"
+                android:gravity="center"
+                android:fontFamily="sans" />
+
+            <TextView
+                android:id="@+id/auth_register_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:text="إنشاء حسابك الآمن"
+                android:textColor="#064B73"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/auth_register_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="28dp"
+                android:text="أدخل بياناتك لإنشاء حساب جديد على زاجل"
+                android:textColor="#667085"
+                android:textSize="18sp"
+                android:gravity="center" />
+
+            <!-- First name -->
+            <EditText
+                android:id="@+id/auth_register_first_name"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:background="@drawable/auth_input_background"
+                android:hint="الاسم الأول"
+                android:textColor="#172B3A"
+                android:textColorHint="#667085"
+                android:textSize="17sp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:singleLine="true"
+                android:inputType="textPersonName|textCapWords"
+                android:imeOptions="actionNext"
+                android:gravity="center_vertical|end"
+                android:autofillHints="personGivenName" />
+
+            <!-- Last name -->
+            <EditText
+                android:id="@+id/auth_register_last_name"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/auth_input_background"
+                android:hint="اسم العائلة"
+                android:textColor="#172B3A"
+                android:textColorHint="#667085"
+                android:textSize="17sp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:singleLine="true"
+                android:inputType="textPersonName|textCapWords"
+                android:imeOptions="actionNext"
+                android:gravity="center_vertical|end"
+                android:autofillHints="personFamilyName" />
+
+            <!-- Email and send verification code -->
+            <LinearLayout
+                android:id="@+id/auth_register_email_row"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layoutDirection="ltr">
+
+                <Button
+                    android:id="@+id/auth_register_send_code"
+                    android:layout_width="112dp"
+                    android:layout_height="match_parent"
+                    android:text="إرسال الرمز"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/auth_primary_button"
+                    android:backgroundTint="@null"
+                    android:allCaps="false"
+                    android:minHeight="0dp"
+                    android:minWidth="0dp"
+                    android:stateListAnimator="@null" />
+
+                <EditText
+                    android:id="@+id/auth_register_email"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/auth_input_background"
+                    android:hint="البريد الإلكتروني"
+                    android:textColor="#172B3A"
+                    android:textColorHint="#667085"
+                    android:textSize="16sp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:singleLine="true"
+                    android:inputType="textEmailAddress"
+                    android:imeOptions="actionNext"
+                    android:gravity="center_vertical|end"
+                    android:autofillHints="emailAddress" />
+
+            </LinearLayout>
+
+            <!-- Password -->
+            <EditText
+                android:id="@+id/auth_register_password"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/auth_input_background"
+                android:hint="كلمة المرور"
+                android:textColor="#172B3A"
+                android:textColorHint="#667085"
+                android:textSize="17sp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:singleLine="true"
+                android:inputType="textPassword"
+                android:imeOptions="actionNext"
+                android:gravity="center_vertical|end"
+                android:autofillHints="newPassword" />
+
+            <!-- Confirm password -->
+            <EditText
+                android:id="@+id/auth_register_confirmation"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/auth_input_background"
+                android:hint="تأكيد كلمة المرور"
+                android:textColor="#172B3A"
+                android:textColorHint="#667085"
+                android:textSize="17sp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:singleLine="true"
+                android:inputType="textPassword"
+                android:imeOptions="actionDone"
+                android:gravity="center_vertical|end"
+                android:autofillHints="newPassword" />
+
+            <!-- OTP section -->
+            <LinearLayout
+                android:id="@+id/auth_register_otp_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/auth_register_otp_instructions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="أدخل رمز التحقق المكوّن من 6 أرقام المرسل إلى بريدك الإلكتروني"
+                    android:textColor="#667085"
+                    android:textSize="15sp"
+                    android:gravity="center"
+                    android:padding="8dp" />
+
+                <EditText
+                    android:id="@+id/auth_register_otp_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/auth_input_background"
+                    android:hint="رمز التحقق (6 أرقام)"
+                    android:textColor="#172B3A"
+                    android:textColorHint="#667085"
+                    android:textSize="18sp"
+                    android:gravity="center"
+                    android:inputType="number"
+                    android:maxLength="6"
+                    android:singleLine="true"
+                    android:imeOptions="actionDone" />
+                    
+                <!-- OTP feedback row -->
+                <LinearLayout
+                    android:id="@+id/auth_register_otp_feedback_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/auth_register_otp_success_icon"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:gravity="center"
+                        android:text="✓"
+                        android:textSize="18sp"
+                        android:textColor="#1C914B"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/auth_register_otp_feedback"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="#667085"
+                        android:textSize="14sp"
+                        android:gravity="center" />
+
+                </LinearLayout>
+
+                <!-- Confirm verification code -->
+                <Button
+                    android:id="@+id/auth_register_confirm_otp"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="6dp"
+                    android:text="تأكيد الرمز"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/auth_primary_button"
+                    android:backgroundTint="@null"
+                    android:allCaps="false"
+                    android:minHeight="0dp"
+                    android:minWidth="0dp"
+                    android:stateListAnimator="@null" />
+
+                <!-- Resend verification code -->
+                <Button
+                    android:id="@+id/auth_register_resend_otp"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:text="إعادة إرسال الرمز"
+                    android:textColor="#078DA4"
+                    android:textSize="16sp"
+                    android:background="@drawable/auth_secondary_button"
+                    android:backgroundTint="@null"
+                    android:allCaps="false"
+                    android:minHeight="0dp"
+                    android:minWidth="0dp"
+                    android:stateListAnimator="@null"
+                    android:enabled="false" />
+
+                <!-- Resend countdown -->
+                <TextView
+                    android:id="@+id/auth_register_otp_countdown"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="سيظهر عداد إعادة الإرسال بعد إرسال الرمز"
+                    android:textColor="#667085"
+                    android:textSize="14sp"
+                    android:gravity="center" />
+
+            </LinearLayout>
+
+            <!-- Registration status -->
+            <TextView
+                android:id="@+id/auth_register_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="#C84141"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:visibility="gone" />
+
+            <!-- Create account -->
+            <Button
+                android:id="@+id/auth_register_submit"
+                android:layout_width="match_parent"
+                android:layout_height="58dp"
+                android:layout_marginTop="24dp"
+                android:text="إنشاء الحساب"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:background="@drawable/auth_primary_button"
+                android:backgroundTint="@null"
+                android:allCaps="false"
+                android:minHeight="0dp"
+                android:minWidth="0dp"
+                android:stateListAnimator="@null"
+                android:fontFamily="sans" />
+
+            <!-- Back to login -->
+            <TextView
+                android:id="@+id/auth_register_switch"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="18dp"
+                android:text="لديك حساب بالفعل؟ تسجيل الدخول"
+                android:textColor="#078DA4"
+                android:textSize="17sp"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans"
+                android:padding="8dp" />
+
+        </LinearLayout>
+
+    </ScrollView>
+
+</FrameLayout>
