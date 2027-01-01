@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zajel_ink">#E9EDF2</color>
-    <color name="zajel_muted">#A6B0BC</color>
-    <color name="zajel_surface">#161B22</color>
-    <color name="zajel_background">#0D1117</color>
-    <color name="zajel_card">#161B22</color>
-    <color name="zajel_accent">#8ACD7D</color>
-    <color name="zajel_accent_text">#172716</color>
-    <color name="zajel_divider">#303B2E</color>
-    <color name="zajel_input">#202A1F</color>
+    <!-- Main text colors -->
+    <color name="zajel_ink">#E7F1F3</color>
+    <color name="zajel_muted">#9DB2B8</color>
+
+    <!-- Main surfaces -->
+    <color name="zajel_surface">#152329</color>
+    <color name="zajel_background">#0B171C</color>
+    <color name="zajel_card">#172A31</color>
+
+    <!-- Turquoise brand identity -->
+    <color name="zajel_accent">#29B6C8</color>
+    <color name="zajel_accent_text">#062B32</color>
+
+    <!-- Inputs and separators -->
+    <color name="zajel_divider">#29434B</color>
+    <color name="zajel_input">#1B3037</color>
 </resources>
