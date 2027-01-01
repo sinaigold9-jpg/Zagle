@@ -43,7 +43,10 @@ import {
   getDeepLinkResource,
   getDeepLinkPosts,
   getDeepLinkPost,
+  getDeepLinkProfile,
+  getDeepLinkBot,
 } from "./deepLinks.js";
+
 function withDeepLinkCors(response) {
   const headers = new Headers(response.headers);
 
@@ -81,6 +84,34 @@ export default {
           );
         }
 
+        const profileMatch = path.match(
+          /^\/v1\/deep-links\/profile\/([^/]+)$/
+        );
+
+        if (profileMatch) {
+          return withDeepLinkCors(
+            await getDeepLinkProfile(
+              request,
+              env,
+              profileMatch[1]
+            )
+          );
+        }
+
+        const botMatch = path.match(
+          /^\/v1\/deep-links\/bot\/([^/]+)$/
+        );
+
+        if (botMatch) {
+          return withDeepLinkCors(
+            await getDeepLinkBot(
+              request,
+              env,
+              botMatch[1]
+            )
+          );
+        }
+              
         const postMatch = path.match(
           /^\/v1\/deep-links\/post\/([^/]+)$/
         );
