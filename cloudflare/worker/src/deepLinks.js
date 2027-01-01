@@ -1,10 +1,17 @@
 import { authenticateSupabaseUser } from "./auth.js";
-import { d1All, d1First, getD1 } from "./d1.js";
+import {
+  d1All,
+  d1First,
+  getD1,
+} from "./d1.js";
+
 import { Errors, jsonResponse } from "./errors.js";
+
 import {
   isGroupMember,
   isChannelMember,
 } from "./permissions.js";
+
 import {
   isValidIdentifier,
   parseBoundedInteger,
@@ -22,18 +29,37 @@ function decodeId(value) {
   }
 }
 
+function isPrivateResource(value) {
+  return value === true || value === 1 || value === "1";
+}
+
 async function optionalAuth(request, env) {
-  const authorization = request.headers.get("Authorization");
+  const authorization =
+    request.headers.get("Authorization");
 
   if (!authorization) {
-    return { ok: true, user: null };
+    return {
+      ok: true,
+      user: null,
+    };
   }
 
-  const auth = await authenticateSupabaseUser(request, env);
+  const auth = await authenticateSupabaseUser(
+    request,
+    env
+  );
 
-  return auth.ok
-    ? { ok: true, user: auth.user }
-    : { ok: false, response: auth.response };
+  if (!auth.ok) {
+    return {
+      ok: false,
+      response: auth.response,
+    };
+  }
+
+  return {
+    ok: true,
+    user: auth.user,
+  };
 }
 
 async function authorizeResource(
@@ -49,8 +75,11 @@ async function authorizeResource(
     return auth;
   }
 
-  if (!resource.is_private) {
-    return { ok: true, user: auth.user };
+  if (!isPrivateResource(resource.is_private)) {
+    return {
+      ok: true,
+      user: auth.user,
+    };
   }
 
   if (!auth.user) {
@@ -62,19 +91,41 @@ async function authorizeResource(
     };
   }
 
+  // The owner must retain access even if a separate
+  // membership row is missing.
+  if (resource.owner_id === auth.user.id) {
+    return {
+      ok: true,
+      user: auth.user,
+    };
+  }
+
   const isMember =
     resource.kind === "group"
-      ? await isGroupMember(db, id, auth.user.id)
-      : await isChannelMember(db, id, auth.user.id);
+      ? await isGroupMember(
+          db,
+          id,
+          auth.user.id
+        )
+      : await isChannelMember(
+          db,
+          id,
+          auth.user.id
+        );
 
   if (!isMember) {
     return {
       ok: false,
-      response: Errors.notFound("resource_not_found"),
+      response: Errors.notFound(
+        "resource_not_found"
+      ),
     };
   }
 
-  return { ok: true, user: auth.user };
+  return {
+    ok: true,
+    user: auth.user,
+  };
 }
 
 function pagination(url) {
@@ -106,20 +157,38 @@ function pagination(url) {
   };
 }
 
+function getResourceTable(kind) {
+  if (kind === "group") {
+    return "groups";
+  }
+
+  if (kind === "channel") {
+    return "channels";
+  }
+
+  return null;
+}
+
 export async function getDeepLinkResource(
   request,
   env,
   kind,
   encodedId
 ) {
-  if (kind !== "group" && kind !== "channel") {
-    return Errors.badRequest("invalid_resource_type");
+  const table = getResourceTable(kind);
+
+  if (!table) {
+    return Errors.badRequest(
+      "invalid_resource_type"
+    );
   }
 
   const id = decodeId(encodedId);
 
   if (!id) {
-    return Errors.badRequest("invalid_resource_id");
+    return Errors.badRequest(
+      "invalid_resource_id"
+    );
   }
 
   const db = getD1(env);
@@ -130,14 +199,13 @@ export async function getDeepLinkResource(
     );
   }
 
-  const table = kind === "group" ? "groups" : "channels";
-
   const resource = await d1First(
     db,
     `SELECT
        id,
        title,
        description,
+       avatar_url,
        owner_id,
        is_private,
        created_at
@@ -148,7 +216,9 @@ export async function getDeepLinkResource(
   );
 
   if (!resource) {
-    return Errors.notFound("resource_not_found");
+    return Errors.notFound(
+      "resource_not_found"
+    );
   }
 
   const access = await authorizeResource(
@@ -157,7 +227,8 @@ export async function getDeepLinkResource(
     db,
     {
       kind,
-      is_private: resource.is_private === 1,
+      owner_id: resource.owner_id,
+      is_private: resource.is_private,
     },
     id
   );
@@ -178,14 +249,20 @@ export async function getDeepLinkPosts(
   encodedId,
   encodedPostId = null
 ) {
-  if (kind !== "group" && kind !== "channel") {
-    return Errors.badRequest("invalid_resource_type");
+  const resourceTable = getResourceTable(kind);
+
+  if (!resourceTable) {
+    return Errors.badRequest(
+      "invalid_resource_type"
+    );
   }
 
   const id = decodeId(encodedId);
 
   if (!id) {
-    return Errors.badRequest("invalid_resource_id");
+    return Errors.badRequest(
+      "invalid_resource_id"
+    );
   }
 
   const postId =
@@ -193,8 +270,13 @@ export async function getDeepLinkPosts(
       ? null
       : decodeId(encodedPostId);
 
-  if (encodedPostId !== null && !postId) {
-    return Errors.badRequest("invalid_post_id");
+  if (
+    encodedPostId !== null &&
+    !postId
+  ) {
+    return Errors.badRequest(
+      "invalid_post_id"
+    );
   }
 
   const db = getD1(env);
@@ -205,12 +287,12 @@ export async function getDeepLinkPosts(
     );
   }
 
-  const resourceTable =
-    kind === "group" ? "groups" : "channels";
-
   const resource = await d1First(
     db,
-    `SELECT id, is_private
+    `SELECT
+       id,
+       owner_id,
+       is_private
      FROM ${resourceTable}
      WHERE id = ?
      LIMIT 1`,
@@ -218,7 +300,9 @@ export async function getDeepLinkPosts(
   );
 
   if (!resource) {
-    return Errors.notFound("resource_not_found");
+    return Errors.notFound(
+      "resource_not_found"
+    );
   }
 
   const access = await authorizeResource(
@@ -227,7 +311,8 @@ export async function getDeepLinkPosts(
     db,
     {
       kind,
-      is_private: resource.is_private === 1,
+      owner_id: resource.owner_id,
+      is_private: resource.is_private,
     },
     id
   );
@@ -237,10 +322,14 @@ export async function getDeepLinkPosts(
   }
 
   const postTable =
-    kind === "group" ? "group_posts" : "channel_posts";
+    kind === "group"
+      ? "group_posts"
+      : "channel_posts";
 
   const foreignKey =
-    kind === "group" ? "group_id" : "channel_id";
+    kind === "group"
+      ? "group_id"
+      : "channel_id";
 
   // Fetch one specific post.
   if (postId !== null) {
@@ -260,17 +349,25 @@ export async function getDeepLinkPosts(
     );
 
     if (!post) {
-      return Errors.notFound("post_not_found");
+      return Errors.notFound(
+        "post_not_found"
+      );
     }
 
-    return jsonResponse({ post });
+    return jsonResponse({
+      post,
+    });
   }
 
-  // Fetch the resource's posts with pagination.
-  const page = pagination(new URL(request.url));
+  // Fetch posts with pagination.
+  const page = pagination(
+    new URL(request.url)
+  );
 
   if (!page) {
-    return Errors.badRequest("invalid_pagination");
+    return Errors.badRequest(
+      "invalid_pagination"
+    );
   }
 
   const posts = await d1All(
@@ -285,15 +382,23 @@ export async function getDeepLinkPosts(
      WHERE ${foreignKey} = ?
      ORDER BY created_at DESC, id DESC
      LIMIT ? OFFSET ?`,
-    [id, page.limit, page.offset]
+    [
+      id,
+      page.limit,
+      page.offset,
+    ]
   );
 
   return jsonResponse({
     posts,
     pagination: {
-      page: Math.floor(page.offset / page.limit) + 1,
+      page:
+        Math.floor(
+          page.offset / page.limit
+        ) + 1,
       limit: page.limit,
-      has_more: posts.length === page.limit,
+      has_more:
+        posts.length === page.limit,
     },
   });
 }
