@@ -2,7 +2,6 @@ package com.zajel.app;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -10,14 +9,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
-import android.text.InputType;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.zajel.app.core.AppContainer;
@@ -45,26 +40,28 @@ public final class AuthActivity extends Activity {
             "تعذر إكمال العملية. حاول مرة أخرى.";
 
     private AppContainer container;
-    private LinearLayout form;
 
+    // عناصر شاشة الدخول والتسجيل الموجودة في ملفات XML.
     private EditText firstName;
     private EditText lastName;
     private EditText identifier;
     private EditText password;
     private EditText confirmation;
     private EditText otpCode;
-    private TextView otpFeedback;
-    private TextView otpSuccessIcon;
 
     private TextView status;
+    private TextView otpFeedback;
+    private TextView otpSuccessIcon;
+    private TextView otpCountdown;
+
     private Button primaryButton;
-
-    private String pendingOtpIdentifier;
-
-    private LinearLayout otpSection;
     private Button verifyEmailButton;
     private Button resendOtpButton;
-    private TextView otpCountdown;
+    private Button confirmOtpButton;
+
+    private LinearLayout otpSection;
+
+    private String pendingOtpIdentifier;
 
     private final Handler otpHandler =
             new Handler(Looper.getMainLooper());
@@ -83,7 +80,8 @@ public final class AuthActivity extends Activity {
 
             if (remaining <= 0) {
                 resendOtpButton.setEnabled(true);
-                otpCountdown.setText("يمكنك طلب رمز جديد الآن");
+                otpCountdown.setText(
+                        "يمكنك طلب رمز جديد الآن");
                 return;
             }
 
@@ -91,8 +89,7 @@ public final class AuthActivity extends Activity {
             otpCountdown.setText(
                     "إعادة الإرسال بعد "
                             + ((remaining + 999) / 1000)
-                            + " ثانية"
-            );
+                            + " ثانية");
 
             otpHandler.postDelayed(this, 1000);
         }
@@ -106,23 +103,15 @@ public final class AuthActivity extends Activity {
     private final ExecutorService authExecutor =
             Executors.newSingleThreadExecutor();
 
-    private int dp(float value) {
-        return (int) (value * getResources()
-                .getDisplayMetrics().density + 0.5f);
-    }
-
-    private int color(int resourceId) {
-        return getResources().getColor(resourceId);
-    }
-
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
-        container = ((ZajelApplication) getApplication()).container();
+        container =
+                ((ZajelApplication) getApplication()).container();
 
         if (handleCallback(getIntent())) {
-            if (form == null) {
+            if (status == null) {
                 render(false);
             }
             return;
@@ -157,7 +146,7 @@ public final class AuthActivity extends Activity {
         }
     }
 
-    /** يفتح الرئيسية مباشرة، أو يطلب البصمة إن كان القفل مفعّلًا. */
+    /** يفتح الرئيسية أو يطلب البصمة إذا كان القفل مفعّلًا. */
     private void enter() {
         if (BiometricHelper.isEnabled(this)
                 && BiometricHelper.isSupported(this)) {
@@ -201,7 +190,8 @@ public final class AuthActivity extends Activity {
         String refreshToken =
                 parameters.getQueryParameter("refresh_token");
 
-        if (accessToken == null || accessToken.trim().isEmpty()) {
+        if (accessToken == null
+                || accessToken.trim().isEmpty()) {
             showCallbackError();
             return true;
         }
@@ -223,36 +213,47 @@ public final class AuthActivity extends Activity {
                 URL url = new URL(
                         SupabaseConfig.url() + "/auth/v1/user");
 
-                connection = (HttpURLConnection) url.openConnection();
+                connection = (HttpURLConnection)
+                        url.openConnection();
+
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
 
                 connection.setRequestProperty(
                         "apikey", SupabaseConfig.key());
+
                 connection.setRequestProperty(
-                        "Authorization", "Bearer " + accessToken);
+                        "Authorization",
+                        "Bearer " + accessToken);
+
                 connection.setRequestProperty(
                         "Accept", "application/json");
 
-                int responseCode = connection.getResponseCode();
+                int responseCode =
+                        connection.getResponseCode();
 
-                InputStream input = responseCode >= 200
-                        && responseCode < 300
-                        ? connection.getInputStream()
-                        : connection.getErrorStream();
+                InputStream input =
+                        responseCode >= 200
+                                && responseCode < 300
+                                ? connection.getInputStream()
+                                : connection.getErrorStream();
 
                 String responseText = readStream(input);
 
-                if (responseCode < 200 || responseCode >= 300) {
+                if (responseCode < 200
+                        || responseCode >= 300) {
                     throw new Exception("rejected");
                 }
 
-                JSONObject user = new JSONObject(responseText);
+                JSONObject user =
+                        new JSONObject(responseText);
+
                 String userId = user.optString("id", "");
 
                 String email = user.optString(
-                        "email", user.optString("phone", ""));
+                        "email",
+                        user.optString("phone", ""));
 
                 if (userId.isEmpty()) {
                     throw new Exception("rejected");
@@ -284,15 +285,21 @@ public final class AuthActivity extends Activity {
         });
     }
 
-    private String readStream(InputStream input) throws Exception {
+    private String readStream(InputStream input)
+            throws Exception {
+
         if (input == null) {
             return "";
         }
 
         StringBuilder result = new StringBuilder();
 
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(input, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader =
+                     new BufferedReader(
+                             new InputStreamReader(
+                                     input,
+                                     StandardCharsets.UTF_8))) {
+
             String line;
 
             while ((line = reader.readLine()) != null) {
@@ -304,232 +311,203 @@ public final class AuthActivity extends Activity {
     }
 
     private void showCallbackError() {
-        if (form == null || status == null) {
+        if (status == null) {
             render(false);
         }
 
-        status.setText("تعذر تسجيل الدخول. حاول مرة أخرى.");
+        status.setText(
+                "تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
 
-    // ───────────── الشاشات ─────────────
+    // ───────────── ربط واجهات XML ─────────────
 
-    /** يبني صفحة جديدة ويضع رأس التطبيق، ثم يعيد ترك المحتوى للمستدعي. */
-    private void newPage(String subtitleText, int subtitleSize) {
-        busy = false;
-        primaryButton = null;
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        scroll.setBackgroundColor(color(R.color.zajel_background));
-
-        form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setGravity(Gravity.CENTER_HORIZONTAL);
-        form.setPadding(dp(24), dp(24), dp(24), dp(24));
-        form.setBackgroundColor(color(R.color.zajel_background));
-
-        scroll.addView(form, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        setContentView(scroll);
-
-        TextView brand = text("ZAJEL", 30, color(R.color.zajel_ink));
-        brand.setGravity(Gravity.CENTER);
-        addText(brand);
-
-        TextView subtitle = text(
-                subtitleText,
-                subtitleSize,
-                color(R.color.zajel_muted));
-        subtitle.setGravity(Gravity.CENTER);
-        addText(subtitle);
-    }
-
-    private void addStatus() {
-        status = text("", 14, Color.rgb(200, 65, 65));
-        status.setGravity(Gravity.CENTER);
-        addText(status);
-    }
-        private void render(boolean signup) {
+    private void render(boolean signup) {
         registration = signup;
         awaitingOtp = false;
+        busy = false;
         pendingOtpIdentifier = null;
+
         otpHandler.removeCallbacks(otpCountdownRunnable);
 
-        newPage(signup ? "أنشئ حسابك الآمن" : "مرحباً بعودتك", 20);
-
         if (signup) {
-            firstName = field("الاسم الأول");
-            lastName = field("اسم العائلة");
-            addField(firstName);
-            addField(lastName);
-        }
-
-        identifier = field("البريد الإلكتروني");
-        identifier.setInputType(
-                InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-
-        if (signup) {
-            LinearLayout emailRow = new LinearLayout(this);
-            emailRow.setOrientation(LinearLayout.HORIZONTAL);
-            emailRow.setGravity(Gravity.CENTER_VERTICAL);
-
-            emailRow.addView(
-                    identifier,
-                    new LinearLayout.LayoutParams(
-                            0,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            1f));
-
-            verifyEmailButton = button("إرسال الرمز");
-
-            emailRow.addView(
-                    verifyEmailButton,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            LinearLayout.LayoutParams rowParams =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-
-            rowParams.bottomMargin = dp(10);
-            form.addView(emailRow, rowParams);
-            verifyEmailButton.setOnClickListener(v -> submit());
-
+            setContentView(R.layout.activity_auth_register);
+            bindRegisterViews();
         } else {
-            addField(identifier);
+            setContentView(R.layout.activity_auth_login);
+            bindLoginViews();
         }
 
-        password = field("كلمة المرور");
-        password.setInputType(
-                InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        addField(password);
-
-        if (signup) {
-            confirmation = field("تأكيد كلمة المرور");
-            confirmation.setInputType(
-                    InputType.TYPE_CLASS_TEXT
-                            | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            addField(confirmation);
-
-            otpSection = new LinearLayout(this);
-            otpSection.setOrientation(LinearLayout.VERTICAL);
-            otpSection.setVisibility(View.GONE);
-
-            TextView instructions = text(
-                    "أدخل رمز التحقق المكوّن من 6 أرقام المرسل إلى بريدك الإلكتروني",
-                    15,
-                    color(R.color.zajel_muted));
-            instructions.setGravity(Gravity.CENTER);
-            otpSection.addView(instructions);
-
-            otpCode = field("رمز التحقق (6 أرقام)");
-            otpCode.setInputType(InputType.TYPE_CLASS_NUMBER);
-            otpCode.setFilters(new InputFilter[]{
-                    new InputFilter.LengthFilter(6)
-            });
-
-            otpSection.addView(
-                    otpCode,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            LinearLayout feedbackRow = new LinearLayout(this);
-            feedbackRow.setOrientation(LinearLayout.HORIZONTAL);
-            feedbackRow.setGravity(Gravity.CENTER);
-            feedbackRow.setPadding(0, dp(8), 0, dp(8));
-
-            otpSuccessIcon = new TextView(this);
-            otpSuccessIcon.setText("✓");
-            otpSuccessIcon.setTextSize(18);
-            otpSuccessIcon.setTextColor(Color.rgb(28, 145, 75));
-            otpSuccessIcon.setGravity(Gravity.CENTER);
-            otpSuccessIcon.setVisibility(View.GONE);
-
-            GradientDrawable successCircle = new GradientDrawable();
-            successCircle.setShape(GradientDrawable.OVAL);
-            successCircle.setColor(Color.rgb(232, 248, 237));
-            successCircle.setStroke(dp(2), Color.rgb(28, 145, 75));
-            otpSuccessIcon.setBackground(successCircle);
-
-            LinearLayout.LayoutParams iconParams =
-                    new LinearLayout.LayoutParams(dp(32), dp(32));
-            iconParams.setMargins(0, 0, dp(8), 0);
-            feedbackRow.addView(otpSuccessIcon, iconParams);
-
-            otpFeedback = text("", 14, color(R.color.zajel_muted));
-            otpFeedback.setGravity(Gravity.CENTER);
-            feedbackRow.addView(
-                    otpFeedback,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            otpSection.addView(feedbackRow);
-
-            Button confirmOtp = button("تأكيد الرمز");
-            otpSection.addView(confirmOtp);
-            confirmOtp.setOnClickListener(v -> verifyOtp());
-
-            resendOtpButton = button("إعادة إرسال الرمز");
-            resendOtpButton.setEnabled(false);
-            otpSection.addView(resendOtpButton);
-            resendOtpButton.setOnClickListener(v -> resendOtp());
-
-            otpCountdown = text(
-                    "سيظهر عداد إعادة الإرسال بعد إرسال الرمز",
-                    14,
-                    color(R.color.zajel_muted));
-            otpCountdown.setGravity(Gravity.CENTER);
-            otpSection.addView(otpCountdown);
-
-            LinearLayout.LayoutParams otpParams =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-
-            otpParams.bottomMargin = dp(10);
-            form.addView(otpSection, otpParams);
-        }
-
-        if (!signup) {
-            primaryButton = button("تسجيل الدخول");
-            addButton(primaryButton);
-            primaryButton.setOnClickListener(v -> submit());
-        } else {
-            primaryButton = null;
-        }
-
-        Button toggleButton = button(
-                signup
-                        ? "لديك حساب؟ تسجيل الدخول"
-                        : "مستخدم جديد؟ إنشاء حساب");
-        addButton(toggleButton);
-        toggleButton.setOnClickListener(v -> render(!registration));
-
-        addStatus();
+        clearStatus();
     }
 
+    private void bindLoginViews() {
+        identifier = findViewById(
+                R.id.auth_login_email);
+
+        password = findViewById(
+                R.id.auth_login_password);
+
+        status = findViewById(
+                R.id.auth_login_status);
+
+        primaryButton = findViewById(
+                R.id.auth_login_submit);
+
+        TextView switchButton = findViewById(
+                R.id.auth_login_switch);
+
+        primaryButton.setOnClickListener(
+                view -> submit());
+
+        switchButton.setOnClickListener(
+                view -> render(true));
+    }
+
+    private void bindRegisterViews() {
+        firstName = findViewById(
+                R.id.auth_register_first_name);
+
+        lastName = findViewById(
+                R.id.auth_register_last_name);
+
+        identifier = findViewById(
+                R.id.auth_register_email);
+
+        password = findViewById(
+                R.id.auth_register_password);
+
+        confirmation = findViewById(
+                R.id.auth_register_confirmation);
+
+        otpCode = findViewById(
+                R.id.auth_register_otp_code);
+
+        status = findViewById(
+                R.id.auth_register_status);
+
+        otpSection = findViewById(
+                R.id.auth_register_otp_section);
+
+        otpFeedback = findViewById(
+                R.id.auth_register_otp_feedback);
+
+        otpSuccessIcon = findViewById(
+                R.id.auth_register_otp_success_icon);
+
+        otpCountdown = findViewById(
+                R.id.auth_register_otp_countdown);
+
+        verifyEmailButton = findViewById(
+                R.id.auth_register_send_code);
+
+        confirmOtpButton = findViewById(
+                R.id.auth_register_confirm_otp);
+
+        resendOtpButton = findViewById(
+                R.id.auth_register_resend_otp);
+
+        primaryButton = findViewById(
+                R.id.auth_register_submit);
+
+        TextView switchButton = findViewById(
+                R.id.auth_register_switch);
+
+        verifyEmailButton.setOnClickListener(
+                view -> sendRegistrationCode());
+
+        confirmOtpButton.setOnClickListener(
+                view -> verifyOtp());
+
+        resendOtpButton.setOnClickListener(
+                view -> resendOtp());
+
+        primaryButton.setOnClickListener(
+                view -> submit());
+
+        switchButton.setOnClickListener(
+                view -> render(false));
+
+        otpCode.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(6)
+        });
+
+        otpSection.setVisibility(View.GONE);
+        resetOtpFeedback();
+    }
+
+    private void clearStatus() {
+        if (status != null) {
+            status.setText("");
+            status.setVisibility(View.GONE);
+        }
+    }
+
+    private void showStatus(String message) {
+        if (status == null) {
+            return;
+        }
+
+        status.setText(message);
+        status.setVisibility(
+                message == null || message.isEmpty()
+                        ? View.GONE
+                        : View.VISIBLE);
+    }
+
+    private void resetOtpFeedback() {
+        if (otpFeedback != null) {
+            otpFeedback.setText("");
+        }
+
+        if (otpSuccessIcon != null) {
+            otpSuccessIcon.setVisibility(View.GONE);
+        }
+    }
+        // ───────────── شاشة القفل بالبصمة ─────────────
+
     private void renderLock() {
-        awaitingOtp = false;
         registration = false;
+        awaitingOtp = false;
+        busy = false;
 
-        newPage("التطبيق مقفل", 20);
+        setContentView(R.layout.activity_auth_login);
 
-        Button unlock = button("فتح بالبصمة");
-        addButton(unlock);
-        unlock.setOnClickListener(v -> promptBiometric());
+        // شاشة القفل مستقلة عن واجهتي المصادقة.
+        // نستخدم تخطيط الدخول دون تشغيل تسجيل الدخول العادي.
+        TextView brand = findViewById(
+                R.id.auth_login_brand);
 
-        Button other = button("تسجيل الدخول بحساب آخر");
-        addButton(other);
-        other.setOnClickListener(v -> {
+        TextView title = findViewById(
+                R.id.auth_login_title);
+
+        TextView subtitle = findViewById(
+                R.id.auth_login_subtitle);
+
+        EditText email = findViewById(
+                R.id.auth_login_email);
+
+        EditText pass = findViewById(
+                R.id.auth_login_password);
+
+        TextView switchButton = findViewById(
+                R.id.auth_login_switch);
+
+        Button loginButton = findViewById(
+                R.id.auth_login_submit);
+
+        status = findViewById(
+                R.id.auth_login_status);
+
+        brand.setVisibility(View.GONE);
+        title.setText("التطبيق مقفل");
+        subtitle.setText("استخدم البصمة لفتح زاجل");
+
+        email.setVisibility(View.GONE);
+        pass.setVisibility(View.GONE);
+        loginButton.setVisibility(View.GONE);
+
+        switchButton.setText("تسجيل الدخول بحساب آخر");
+        switchButton.setOnClickListener(view -> {
             try {
                 BiometricHelper.setEnabled(this, false);
                 container.auth.signOut();
@@ -540,7 +518,8 @@ public final class AuthActivity extends Activity {
             render(false);
         });
 
-        addStatus();
+        status.setVisibility(View.GONE);
+
         promptBiometric();
     }
 
@@ -556,7 +535,7 @@ public final class AuthActivity extends Activity {
 
                     @Override
                     public void onFailure() {
-                        // تبقى شاشة القفل ظاهرة ليعيد المستخدم المحاولة.
+                        // تبقى شاشة القفل ظاهرة لإعادة المحاولة.
                     }
                 });
     }
@@ -568,57 +547,173 @@ public final class AuthActivity extends Activity {
             return;
         }
 
-        if (awaitingOtp) {
+        if (registration && awaitingOtp) {
             verifyOtp();
             return;
         }
 
-        String value = identifier.getText().toString().trim();
+        String value = identifier.getText()
+                .toString().trim();
+
         String pass = password.getText().toString();
 
         if (!android.util.Patterns.EMAIL_ADDRESS
-                .matcher(value)
-                .matches()) {
-            status.setText("أدخل بريدًا إلكترونيًا صحيحًا.");
+                .matcher(value).matches()) {
+            showStatus("أدخل بريدًا إلكترونيًا صحيحًا.");
             return;
         }
 
         if (pass.length() < 6) {
-            status.setText(
-                    "أدخل بياناتك وكلمة مرور من 6 أحرف على الأقل");
+            showStatus(
+                    "أدخل كلمة مرور من 6 أحرف على الأقل.");
             return;
         }
 
         if (registration) {
-            String first = firstName.getText().toString().trim();
-            String last = lastName.getText().toString().trim();
+            String first = firstName.getText()
+                    .toString().trim();
+
+            String last = lastName.getText()
+                    .toString().trim();
 
             if (first.isEmpty() || last.isEmpty()) {
-                status.setText("اكتب الاسم الأول واسم العائلة");
+                showStatus(
+                        "اكتب الاسم الأول واسم العائلة.");
                 return;
             }
 
-            if (!pass.equals(confirmation.getText().toString())) {
-                status.setText("كلمتا المرور غير متطابقتين");
+            if (!pass.equals(
+                    confirmation.getText().toString())) {
+                showStatus(
+                        "كلمتا المرور غير متطابقتين.");
                 return;
             }
 
-            status.setText("");
+            showStatus("");
             setBusy(true);
 
             container.auth.signUpIdentifier(
-                    first, last, value, pass, resultCallback());
+                    first,
+                    last,
+                    value,
+                    pass,
+                    resultCallback());
 
         } else {
-            status.setText("");
+            showStatus("");
             setBusy(true);
 
             container.auth.signInIdentifier(
-                    value, pass, resultCallback());
+                    value,
+                    pass,
+                    resultCallback());
         }
     }
 
-    private AuthRepository.Callback<UserSession> resultCallback() {
+    /**
+     * إرسال رمز التسجيل.
+     *
+     * تنبيه: تنفيذ SupabaseAuthRepository الحالي يشترط
+     * الاسم الأول واسم العائلة في طلب الإرسال.
+     * لذلك لا يمكن حذف هذا الشرط من Activity وحدها.
+     */
+    private void sendRegistrationCode() {
+        if (busy || awaitingOtp) {
+            return;
+        }
+
+        String value = identifier.getText()
+                .toString().trim();
+
+        if (!android.util.Patterns.EMAIL_ADDRESS
+                .matcher(value).matches()) {
+            showStatus("أدخل بريدًا إلكترونيًا صحيحًا.");
+            return;
+        }
+
+        String first = firstName.getText()
+                .toString().trim();
+
+        String last = lastName.getText()
+                .toString().trim();
+
+        if (first.isEmpty() || last.isEmpty()) {
+            showStatus(
+                    "اكتب الاسم الأول واسم العائلة لإرسال الرمز.");
+            return;
+        }
+
+        String pass = password.getText().toString();
+
+        if (pass.length() < 6) {
+            showStatus(
+                    "أدخل كلمة مرور من 6 أحرف على الأقل.");
+            return;
+        }
+
+        if (!pass.equals(
+                confirmation.getText().toString())) {
+            showStatus(
+                    "كلمتا المرور غير متطابقتين.");
+            return;
+        }
+
+        showStatus("");
+        setBusy(true);
+
+        container.auth.signUpIdentifier(
+                first,
+                last,
+                value,
+                pass,
+                new AuthRepository.Callback<UserSession>() {
+
+                    @Override
+                    public void success(UserSession session) {
+                        runOnUiThread(() -> {
+                            setBusy(false);
+
+                            if (session != null) {
+                                openProfileSetup();
+                                return;
+                            }
+
+                            pendingOtpIdentifier = value;
+                            awaitingOtp = true;
+
+                            firstName.setEnabled(false);
+                            lastName.setEnabled(false);
+                            identifier.setEnabled(false);
+                            password.setEnabled(false);
+                            confirmation.setEnabled(false);
+
+                            verifyEmailButton.setEnabled(false);
+                            otpSection.setVisibility(View.VISIBLE);
+
+                            otpCountdown.setText(
+                                    "تم إرسال الرمز إلى بريدك الإلكتروني.");
+
+                            resetOtpFeedback();
+                            startOtpCountdown();
+
+                            showStatus(
+                                    "أدخل الرمز لتأكيد حسابك.");
+                        });
+                    }
+
+                    @Override
+                    public void error(Exception error) {
+                        runOnUiThread(() -> {
+                            setBusy(false);
+                            showStatus(friendly(error));
+                        });
+                    }
+                });
+    }
+
+    private AuthRepository.Callback<UserSession>
+    resultCallback() {
+
         return new AuthRepository.Callback<UserSession>() {
 
             @Override
@@ -628,7 +723,8 @@ public final class AuthActivity extends Activity {
 
                     if (session == null) {
                         pendingOtpIdentifier =
-                                identifier.getText().toString().trim();
+                                identifier.getText()
+                                        .toString().trim();
 
                         awaitingOtp = true;
 
@@ -636,18 +732,33 @@ public final class AuthActivity extends Activity {
                             verifyEmailButton.setEnabled(false);
                         }
 
-                        firstName.setEnabled(false);
-                        lastName.setEnabled(false);
+                        if (firstName != null) {
+                            firstName.setEnabled(false);
+                        }
+
+                        if (lastName != null) {
+                            lastName.setEnabled(false);
+                        }
+
                         identifier.setEnabled(false);
                         password.setEnabled(false);
-                        confirmation.setEnabled(false);
 
-                        otpSection.setVisibility(View.VISIBLE);
-                        otpCountdown.setText(
-                                "تم إرسال الرمز إلى بريدك الإلكتروني");
+                        if (confirmation != null) {
+                            confirmation.setEnabled(false);
+                        }
+
+                        if (otpSection != null) {
+                            otpSection.setVisibility(View.VISIBLE);
+                        }
+
+                        if (otpCountdown != null) {
+                            otpCountdown.setText(
+                                    "تم إرسال الرمز إلى بريدك الإلكتروني.");
+                        }
 
                         startOtpCountdown();
-                        status.setText("أدخل الرمز لتأكيد حسابك.");
+                        showStatus(
+                                "أدخل الرمز لتأكيد حسابك.");
 
                     } else {
                         if (registration) {
@@ -663,30 +774,35 @@ public final class AuthActivity extends Activity {
             public void error(Exception error) {
                 runOnUiThread(() -> {
                     setBusy(false);
-                    status.setText(friendly(error));
+                    showStatus(friendly(error));
                 });
             }
         };
     }
-        private void verifyOtp() {
+
+    // ───────────── تأكيد OTP ─────────────
+
+    private void verifyOtp() {
         if (busy) {
             return;
         }
 
         if (pendingOtpIdentifier == null
                 || pendingOtpIdentifier.trim().isEmpty()) {
-            status.setText("ارجع وسجّل من جديد.");
+            showStatus("ارجع وسجّل من جديد.");
             return;
         }
 
-        String token = otpCode.getText().toString().trim();
+        String token = otpCode.getText()
+                .toString().trim();
 
         if (!token.matches("[0-9]{6}")) {
-            status.setText("أدخل رمز التحقق المكوّن من 6 أرقام.");
+            showStatus(
+                    "أدخل رمز التحقق المكوّن من 6 أرقام.");
             return;
         }
 
-        status.setText("");
+        showStatus("");
         setBusy(true);
 
         container.auth.verifySignUpOtp(
@@ -698,28 +814,17 @@ public final class AuthActivity extends Activity {
                     public void success(UserSession session) {
                         runOnUiThread(() -> {
                             setBusy(false);
-
-                            otpSuccessIcon.setText("✓");
-otpSuccessIcon.setTextColor(Color.rgb(28, 145, 75));
-
-GradientDrawable successCircle = new GradientDrawable();
-successCircle.setShape(GradientDrawable.OVAL);
-successCircle.setColor(Color.rgb(232, 248, 237));
-successCircle.setStroke(dp(2), Color.rgb(28, 145, 75));
-otpSuccessIcon.setBackground(successCircle);
-otpSuccessIcon.setVisibility(View.VISIBLE);
-
-otpFeedback.setText("تم التحقق بنجاح");
-otpFeedback.setTextColor(Color.rgb(28, 145, 75));
+                            showOtpSuccess();
 
                             if (session == null) {
-                                status.setText(
+                                showStatus(
                                         "تم التحقق. سجّل الدخول الآن.");
                             } else {
                                 awaitingOtp = false;
 
                                 otpHandler.postDelayed(() -> {
-                                    if (isFinishing() || isDestroyed()) {
+                                    if (isFinishing()
+                                            || isDestroyed()) {
                                         return;
                                     }
 
@@ -737,28 +842,74 @@ otpFeedback.setTextColor(Color.rgb(28, 145, 75));
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            otpSuccessIcon.setText("×");
-otpSuccessIcon.setTextColor(Color.rgb(200, 55, 55));
-
-GradientDrawable errorCircle = new GradientDrawable();
-errorCircle.setShape(GradientDrawable.OVAL);
-errorCircle.setColor(Color.rgb(253, 235, 235));
-errorCircle.setStroke(dp(2), Color.rgb(200, 55, 55));
-otpSuccessIcon.setBackground(errorCircle);
-otpSuccessIcon.setVisibility(View.VISIBLE);
-
-otpFeedback.setText("تعذر التحقق من الرمز");
-otpFeedback.setTextColor(Color.rgb(200, 55, 55));
-status.setText(friendly(error));
+                            showOtpError();
+                            showStatus(friendly(error));
                         });
                     }
                 });
     }
 
-    private void startOtpCountdown() {
-        otpHandler.removeCallbacks(otpCountdownRunnable);
+    private void showOtpSuccess() {
+        if (otpSuccessIcon == null
+                || otpFeedback == null) {
+            return;
+        }
 
-        otpResendAt = System.currentTimeMillis() + 60_000L;
+        otpSuccessIcon.setText("✓");
+        otpSuccessIcon.setTextColor(
+                Color.rgb(28, 145, 75));
+
+        GradientDrawable circle =
+                new GradientDrawable();
+
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(232, 248, 237));
+        circle.setStroke(
+                dp(2), Color.rgb(28, 145, 75));
+
+        otpSuccessIcon.setBackground(circle);
+        otpSuccessIcon.setVisibility(View.VISIBLE);
+
+        otpFeedback.setText("تم التحقق بنجاح");
+        otpFeedback.setTextColor(
+                Color.rgb(28, 145, 75));
+    }
+
+    private void showOtpError() {
+        if (otpSuccessIcon == null
+                || otpFeedback == null) {
+            return;
+        }
+
+        otpSuccessIcon.setText("×");
+        otpSuccessIcon.setTextColor(
+                Color.rgb(200, 55, 55));
+
+        GradientDrawable circle =
+                new GradientDrawable();
+
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(253, 235, 235));
+        circle.setStroke(
+                dp(2), Color.rgb(200, 55, 55));
+
+        otpSuccessIcon.setBackground(circle);
+        otpSuccessIcon.setVisibility(View.VISIBLE);
+
+        otpFeedback.setText(
+                "تعذر التحقق من الرمز");
+
+        otpFeedback.setTextColor(
+                Color.rgb(200, 55, 55));
+    }
+        // ───────────── عداد وإعادة إرسال OTP ─────────────
+
+    private void startOtpCountdown() {
+        otpHandler.removeCallbacks(
+                otpCountdownRunnable);
+
+        otpResendAt =
+                System.currentTimeMillis() + 60_000L;
 
         if (resendOtpButton != null) {
             resendOtpButton.setEnabled(false);
@@ -779,7 +930,7 @@ status.setText(friendly(error));
         }
 
         setBusy(true);
-        status.setText("");
+        showStatus("");
 
         container.auth.resendSignUpOtp(
                 pendingOtpIdentifier,
@@ -789,8 +940,11 @@ status.setText(friendly(error));
                     public void success(Void ignored) {
                         runOnUiThread(() -> {
                             setBusy(false);
+                            resetOtpFeedback();
                             startOtpCountdown();
-                            status.setText("تم إرسال رمز جديد.");
+
+                            showStatus(
+                                    "تم إرسال رمز جديد.");
                         });
                     }
 
@@ -798,28 +952,39 @@ status.setText(friendly(error));
                     public void error(Exception error) {
                         runOnUiThread(() -> {
                             setBusy(false);
-                            status.setText(friendly(error));
+                            showStatus(friendly(error));
 
-                            String message = error == null
-                                    ? ""
-                                    : error.getMessage();
+                            String message =
+                                    error == null
+                                            ? ""
+                                            : error.getMessage();
 
                             if (message != null
-                                    && message.toLowerCase(Locale.ROOT)
-                                            .contains("otp_hourly_limit")) {
+                                    && message.toLowerCase(
+                                            Locale.ROOT)
+                                            .contains(
+                                                    "otp_hourly_limit")) {
+
                                 long retrySeconds =
                                         retryAfterSeconds(message);
 
-                                otpResendAt = System.currentTimeMillis()
-                                        + retrySeconds * 1000L;
+                                otpResendAt =
+                                        System.currentTimeMillis()
+                                                + retrySeconds
+                                                * 1000L;
 
                                 otpHandler.removeCallbacks(
                                         otpCountdownRunnable);
-                                otpHandler.post(otpCountdownRunnable);
 
-                            } else if (System.currentTimeMillis()
+                                otpHandler.post(
+                                        otpCountdownRunnable);
+
+                            } else if (
+                                    System.currentTimeMillis()
                                             >= otpResendAt
-                                    && resendOtpButton != null) {
+                                            && resendOtpButton
+                                            != null) {
+
                                 resendOtpButton.setEnabled(true);
                             }
                         });
@@ -827,16 +992,24 @@ status.setText(friendly(error));
                 });
     }
 
+    // ───────────── حالة تنفيذ الطلب ─────────────
+
     private void setBusy(boolean value) {
         busy = value;
 
         if (primaryButton != null) {
             primaryButton.setEnabled(!value);
-            primaryButton.setAlpha(value ? 0.6f : 1f);
+            primaryButton.setAlpha(
+                    value ? 0.6f : 1f);
         }
 
         if (verifyEmailButton != null) {
-            verifyEmailButton.setEnabled(!value && !awaitingOtp);
+            verifyEmailButton.setEnabled(
+                    !value && !awaitingOtp);
+        }
+
+        if (confirmOtpButton != null) {
+            confirmOtpButton.setEnabled(!value);
         }
 
         if (resendOtpButton != null && value) {
@@ -844,15 +1017,20 @@ status.setText(friendly(error));
         }
     }
 
-    /** يحوّل أي خطأ إلى جملة عربية بسيطة بلا تفاصيل تقنية. */
-    private String friendly(Exception error) {
-        String message = error == null ? null : error.getMessage();
+    // ───────────── رسائل الأخطاء ─────────────
 
-        if (message == null || message.trim().isEmpty()) {
+    /** يحوّل أخطاء الخادم إلى رسائل عربية مفهومة. */
+    private String friendly(Exception error) {
+        String message =
+                error == null ? null : error.getMessage();
+
+        if (message == null
+                || message.trim().isEmpty()) {
             return GENERIC_ERROR;
         }
 
-        String lower = message.toLowerCase(Locale.ROOT);
+        String lower =
+                message.toLowerCase(Locale.ROOT);
 
         if (lower.contains("invalid login")
                 || lower.contains("invalid_credentials")) {
@@ -875,9 +1053,11 @@ status.setText(friendly(error));
         }
 
         if (lower.contains("otp_hourly_limit")) {
-            long seconds = retryAfterSeconds(message);
-            return "وصلت إلى الحد المسموح لإرسال رموز التحقق. "
-                    + "حاول مرة أخرى بعد "
+            long seconds =
+                    retryAfterSeconds(message);
+
+            return "وصلت إلى الحد المسموح لإرسال "
+                    + "رموز التحقق. حاول مرة أخرى بعد "
                     + formatRetryWait(seconds)
                     + ".";
         }
@@ -903,7 +1083,8 @@ status.setText(friendly(error));
     }
 
     private long retryAfterSeconds(String message) {
-        if (message == null || message.trim().isEmpty()) {
+        if (message == null
+                || message.trim().isEmpty()) {
             return 3600L;
         }
 
@@ -912,15 +1093,20 @@ status.setText(friendly(error));
             int end = message.lastIndexOf('}');
 
             if (start >= 0 && end > start) {
-                JSONObject response = new JSONObject(
-                        message.substring(start, end + 1));
+                JSONObject response =
+                        new JSONObject(
+                                message.substring(
+                                        start, end + 1));
 
                 return Math.max(
                         1L,
-                        response.optLong("retry_after_seconds", 3600L));
+                        response.optLong(
+                                "retry_after_seconds",
+                                3600L));
             }
+
         } catch (Exception ignored) {
-            // نستخدم القيمة الافتراضية إذا تعذرت قراءة رد الخادم.
+            // نستخدم القيمة الافتراضية عند تعذر قراءة الرد.
         }
 
         return 3600L;
@@ -929,7 +1115,9 @@ status.setText(friendly(error));
     private String formatRetryWait(long seconds) {
         if (seconds >= 3600L) {
             long hours = seconds / 3600L;
-            long minutes = (seconds % 3600L + 59L) / 60L;
+
+            long minutes =
+                    (seconds % 3600L + 59L) / 60L;
 
             if (minutes == 60L) {
                 hours++;
@@ -938,17 +1126,23 @@ status.setText(friendly(error));
 
             return minutes == 0L
                     ? hours + " ساعة"
-                    : hours + " ساعة و" + minutes + " دقيقة";
+                    : hours + " ساعة و"
+                            + minutes + " دقيقة";
         }
 
         if (seconds >= 60L) {
-            return ((seconds + 59L) / 60L) + " دقيقة";
+            return ((seconds + 59L) / 60L)
+                    + " دقيقة";
         }
 
         return seconds + " ثانية";
     }
-        private void openHome() {
-        Intent intent = new Intent(this, MainActivity.class);
+
+    // ───────────── الانتقال إلى بقية التطبيق ─────────────
+
+    private void openHome() {
+        Intent intent =
+                new Intent(this, MainActivity.class);
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -959,7 +1153,8 @@ status.setText(friendly(error));
     }
 
     private void openProfileSetup() {
-        Intent intent = new Intent(this, ProfileSetupActivity.class);
+        Intent intent =
+                new Intent(this, ProfileSetupActivity.class);
 
         intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
@@ -969,78 +1164,12 @@ status.setText(friendly(error));
         finish();
     }
 
-    // ───────────── أدوات الواجهة ─────────────
+    // ───────────── أدوات مساعدة ─────────────
 
-    private EditText field(String hint) {
-        EditText edit = new EditText(this);
-
-        edit.setHint(hint);
-        edit.setTextSize(16);
-        edit.setSingleLine(true);
-        edit.setPadding(dp(16), dp(8), dp(16), dp(8));
-        edit.setMinHeight(dp(56));
-
-        edit.setTextColor(color(R.color.zajel_ink));
-        edit.setHintTextColor(color(R.color.zajel_muted));
-        edit.setBackgroundTintList(
-                ColorStateList.valueOf(color(R.color.zajel_accent)));
-
-        return edit;
-    }
-
-    private Button button(String label) {
-        Button button = new Button(this);
-
-        button.setText(label);
-        button.setTextSize(15);
-        button.setAllCaps(false);
-        button.setGravity(Gravity.CENTER);
-        button.setSingleLine(false);
-        button.setMinHeight(dp(52));
-        button.setPadding(dp(12), dp(8), dp(12), dp(8));
-
-        button.setTextColor(color(R.color.zajel_accent_text));
-        button.setBackgroundTintList(
-                ColorStateList.valueOf(color(R.color.zajel_accent)));
-
-        return button;
-    }
-
-    private TextView text(String value, int size, int textColor) {
-        TextView view = new TextView(this);
-
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(textColor);
-        view.setPadding(0, dp(8), 0, dp(8));
-
-        return view;
-    }
-
-    private void addText(TextView view) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-
-        params.bottomMargin = dp(8);
-        form.addView(view, params);
-    }
-
-    private void addField(EditText view) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-
-        params.bottomMargin = dp(10);
-        form.addView(view, params);
-    }
-
-    private void addButton(Button view) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-
-        params.bottomMargin = dp(8);
-        form.addView(view, params);
+    private int dp(float value) {
+        return (int) (
+                value * getResources()
+                        .getDisplayMetrics().density
+                        + 0.5f);
     }
 }
