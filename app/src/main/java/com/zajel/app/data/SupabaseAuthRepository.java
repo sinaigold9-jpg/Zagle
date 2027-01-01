@@ -314,13 +314,21 @@ public void resendSignUpOtp(
                         .put("last_name", last)
                         .put("display_name", fullName);
 
-                api.request(
-                        "PATCH",
-                        "/rest/v1/profiles?id=eq."
-                                + verifiedSession.userId,
-                        accessToken,
-                        profileBody
-                );
+                                try {
+                    api.request(
+                            "PATCH",
+                            "/rest/v1/profiles?id=eq."
+                                    + verifiedSession.userId,
+                            accessToken,
+                            profileBody
+                    );
+                } catch (Exception profileError) {
+                    android.util.Log.e(
+                            "SupabaseAuthRepository",
+                            "Profile update failed after successful signup",
+                            profileError
+                    );
+                                }
 
                 callback.success(verifiedSession);
 
