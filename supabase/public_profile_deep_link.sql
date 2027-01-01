@@ -1,5 +1,3 @@
--- Public web profile lookup.
--- Only discoverable profiles are returned.
 create or replace function public.get_public_profile_by_username(
     p_username text
 )
@@ -16,15 +14,18 @@ set search_path = ''
 as $$
     select
         coalesce(
-            nullif(btrim(p.display_name), ''),
-            nullif(btrim(concat_ws(' ', p.first_name, p.last_name)), ''),
-            nullif(btrim(p.username), '')
+            nullif(pg_catalog.btrim(p.display_name), ''),
+            nullif(pg_catalog.btrim(
+                pg_catalog.concat_ws(' ', p.first_name, p.last_name)
+            ), ''),
+            nullif(pg_catalog.btrim(p.username), '')
         ),
         p.username,
         p.bio,
         p.avatar_url
     from public.profiles p
-    where lower(p.username) = lower(btrim(p_username))
+    where pg_catalog.lower(p.username) =
+          pg_catalog.lower(pg_catalog.btrim(p_username))
       and p.is_discoverable = true
     limit 1;
 $$;
